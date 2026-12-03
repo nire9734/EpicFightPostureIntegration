@@ -100,7 +100,7 @@ public final class PvpPostureEngine<P> {
     public boolean blocksRegeneration(P p) {
         if (!eligible(p)) return false;
         State s = states.get(p);
-        return (s != null && (s.delay > 0 || s.pending)) || host.isGuardBreakActive(p) || host.isBeingExecuted(p);
+        return s != null && (s.delay > 0 || s.pending || host.isGuardBreakActive(p) || host.isBeingExecuted(p));
     }
     public void tick(P p) {
         if (!eligible(p)) { forget(p); return; }
@@ -111,7 +111,7 @@ public final class PvpPostureEngine<P> {
             if (!host.isGuardBreakActive(p) && !host.isBeingExecuted(p)) host.applyNeutralize(p);
         }
         if (s.delay > 0) s.delay--;
-        if (s.delay <= 0 && !s.pending) states.remove(p);
+        if (s.delay <= 0 && !s.pending && !host.isGuardBreakActive(p) && !host.isBeingExecuted(p)) states.remove(p);
     }
     public void forget(P p) { states.remove(p); }
 }
