@@ -9,6 +9,11 @@ public final class PvpPostureEngine<P> {
                            float guardAttacker, float guardDefender, float impactAttacker,
                            float impactDefender, float parryAttacker, float armorDivisor,
                            float projectileMultiplier) {}
+    /** Single default balance used by both loader configs and regression tests. */
+    public static final boolean DEFAULT_ENABLED = true;
+    public static final Settings DEFAULT_SETTINGS = new Settings(
+            100F, 100, .75F, 2F, 5F, 3F, 3F, 6F, 20F, 0F);
+
     public interface Host<P> {
         boolean isEnabled();
         boolean isAlive(P player);

@@ -9,7 +9,6 @@ import dev.nire9734.epicfightposture.sync.PostureSyncEvents;
 import dev.nire9734.epicfightposture.sync.RuntimeAccess;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
@@ -20,7 +19,6 @@ import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.attributes.DefaultAttributes;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.entity.projectile.Projectile;
 import net.shelmarow.combat_evolution.ai.CEHumanoidPatch;
 import net.shelmarow.combat_evolution.ai.iml.CustomExecuteEntity;
 import net.shelmarow.combat_evolution.execution.ExecutionHandler;
@@ -29,7 +27,6 @@ import yesman.epicfight.api.animation.types.StaticAnimation;
 import yesman.epicfight.api.asset.AssetAccessor;
 import yesman.epicfight.world.capabilities.EpicFightCapabilities;
 import yesman.epicfight.world.capabilities.entitypatch.LivingEntityPatch;
-import yesman.epicfight.world.capabilities.entitypatch.player.ServerPlayerPatch;
 import yesman.epicfight.world.damagesource.StunType;
 
 import java.util.Map;
@@ -44,7 +41,10 @@ public final class PostureManager {
     private static final Logger LOGGER = LogUtils.getLogger();
     private static final PostureEngine<LivingEntity> ENGINE = new PostureEngine<>(new ForgeHost());
     /** Player-versus-player Posture on Epic Fight stamina. */
-    private static final PvpPostureEngine<Player> PVP = new PvpPostureEngine<>(new ForgePvpHost());
+    private static final PvpPostureEngine<Player> PVP = new PvpPostureEngine<>(
+            new EpicFightPvpHost(() -> PostureServerConfig.PVP_POSTURE_ENABLED.get(),
+                    PostureManager::pvpSettings, PostureManager::pvpStunArmor));
+    private static final EpicFightDefenseHooks DEFENSE = new EpicFightDefenseHooks(ENGINE, PVP, CompatibilityDamage::calculateBaseImpact);
     /** One in-flight LivingDamageEvent per target, resolved after vanilla actually changes HP. */
     private static final Map<LivingEntity, PendingAttack> PENDING_ATTACKS = new WeakHashMap<>();
 
@@ -102,49 +102,11 @@ public final class PostureManager {
         ENGINE.applyAttack(target, pending.healthBefore(), pending.maxHealth(), actualLoss, pending.impact());
     }
 
-    /** {@code defender} parried {@code attacker}'s attack. */
+    public static EpicFightDefenseHooks defenseHooks() { return DEFENSE; }
+
+    /** Successful parries are routed through the same shared defense adapter. */
     public static void onParried(LivingEntity attacker, LivingEntity defender, DamageSource source, float damage) {
-        if (attacker instanceof Player player) {
-            if (defender instanceof Player && defender != attacker) {
-                PVP.onParried(player, CompatibilityDamage.calculateBaseImpact(source, damage), isProjectile(source));
-            }
-            return;
-        }
-        ENGINE.onParried(attacker, isProjectile(source));
-    }
-
-    /** Successful paid normal guard or Impact Guard; caller excluded parries and stamina guard breaks. */
-    public static void onGuarded(LivingEntity attacker, LivingEntity defender, DamageSource source, float impact, boolean impactGuard) {
-        if (attacker instanceof Player player) {
-            if (defender instanceof Player target && defender != attacker) {
-                PVP.onGuarded(player, target, impact, isProjectile(source), impactGuard);
-            }
-            return;
-        }
-        ENGINE.onGuarded(attacker, isProjectile(source));
-    }
-
-    /** Only PvP guards use the normalized replacement cost. */
-    public static boolean replacesPvpGuardCost(Entity attacker, Player defender, DamageSource source) {
-        return attacker instanceof Player player && PVP.replacesGuardCost(player, defender, isProjectile(source));
-    }
-
-    public static float pvpGuardCost(Player defender, DamageSource source, float impact, boolean impactGuard) {
-        return PVP.guardCost(defender, impact, isProjectile(source), impactGuard);
-    }
-
-    public static boolean afterPvpGuardPayment(Player defender, float before, boolean paid, float cost) {
-        return PVP.afterGuardPayment(defender, before, paid, cost);
-    }
-
-    public static boolean blocksPvpStaminaRegeneration(Player player) {
-        return PVP.blocksRegeneration(player);
-    }
-
-    /** Vanilla and modded ranged attacks: the projectile tag, or a projectile direct entity. */
-    private static boolean isProjectile(DamageSource source) {
-        return source != null && (source.is(DamageTypeTags.IS_PROJECTILE)
-                || source.getDirectEntity() instanceof Projectile);
+        DEFENSE.onParried(attacker, defender, source, damage);
     }
 
     /** Returns true while the entity has a Posture state (for periodic sync). */
@@ -257,107 +219,26 @@ public final class PostureManager {
                 PostureServerConfig.PROJECTILE_DEFENSE_POSTURE_MULTIPLIER.get().floatValue());
     }
 
-    private static ServerPlayerPatch playerPatch(Player player) {
-        try {
-            return EpicFightCapabilities.getEntityPatch(player, ServerPlayerPatch.class);
-        } catch (Throwable ignored) {
-            return null;
-        }
-    }
-
     private PostureManager() {
     }
 
-    /** PvP stamina, attributes and stun access. */
-    private static final class ForgePvpHost implements PvpPostureEngine.Host<Player> {
-        @Override
-        public boolean isEnabled() {
-            return PostureServerConfig.PVP_POSTURE_ENABLED.get();
-        }
+    private static PvpPostureEngine.Settings pvpSettings() {
+        return new PvpPostureEngine.Settings(
+            PostureServerConfig.PVP_MAX.get().floatValue(),
+            (int) (PostureServerConfig.PVP_REGEN_DELAY.get() * 20),
+            PostureServerConfig.PVP_HIT_COEFFICIENT.get().floatValue(),
+            PostureServerConfig.PVP_GUARD_ATTACKER.get().floatValue(),
+            PostureServerConfig.PVP_GUARD_DEFENDER.get().floatValue(),
+            PostureServerConfig.PVP_IMPACT_ATTACKER.get().floatValue(),
+            PostureServerConfig.PVP_IMPACT_DEFENDER.get().floatValue(),
+            PostureServerConfig.PVP_PARRY_ATTACKER.get().floatValue(),
+            PostureServerConfig.PVP_ARMOR_DIVISOR.get().floatValue(),
+            PostureServerConfig.PVP_PROJECTILE_MULTIPLIER.get().floatValue());
+    }
 
-        @Override
-        public boolean isAlive(Player player) {
-            return player.isAlive() && !player.isCreative() && !player.isSpectator() && player.getHealth() > 0.0F;
-        }
-
-        @Override
-        public float maxStamina(Player player) {
-            ServerPlayerPatch patch = playerPatch(player);
-            return patch == null ? 0F : patch.getMaxStamina();
-        }
-
-        @Override
-        public float stamina(Player player) {
-            ServerPlayerPatch patch = playerPatch(player);
-            return patch == null ? 0F : patch.getStamina();
-        }
-
-        @Override
-        public void setStamina(Player player, float amount) {
-            ServerPlayerPatch patch = playerPatch(player);
-            if (patch != null) patch.setStamina(amount);
-        }
-
-        @Override
-        public void resetActionTick(Player player) {
-            ServerPlayerPatch patch = playerPatch(player);
-            if (patch != null) patch.resetActionTick();
-        }
-
-        @Override
-        public float stunArmor(Player player) {
-            var attribute = player.getAttribute(yesman.epicfight.world.entity.ai.attribute.EpicFightAttributes.STUN_ARMOR.get());
-            return attribute == null ? 0F : (float) attribute.getValue();
-        }
-
-        @Override
-        public boolean applyNeutralize(Player player) {
-            ServerPlayerPatch patch = playerPatch(player);
-            if (patch == null) return false;
-            stopUsingItem(player);
-            try {
-                return patch.applyStun(StunType.NEUTRALIZE, 0.0F) && isGuardBreakActive(player);
-            } catch (Throwable failure) {
-                LOGGER.warn("PvP neutralize threw for {}", player.getGameProfile().getName(), failure);
-                return false;
-            }
-        }
-
-        @Override
-        public boolean isGuardBreakActive(Player player) {
-            ServerPlayerPatch patch = playerPatch(player);
-            if (patch == null) return false;
-            try {
-                var current = patch.getAnimator().getPlayerFor(null);
-                return current != null && ExecutionHandler.isTargetGuardBreak(current.getRealAnimation(), patch);
-            } catch (Throwable ignored) {
-                return false;
-            }
-        }
-
-        @Override
-        public boolean isBeingExecuted(Player player) {
-            try {
-                return ExecutionHandler.isExecutingTarget(player, player);
-            } catch (Throwable ignored) {
-                return false;
-            }
-        }
-
-        @Override
-        public PvpPostureEngine.Settings settings() {
-            return new PvpPostureEngine.Settings(
-                PostureServerConfig.PVP_MAX.get().floatValue(),
-                (int) (PostureServerConfig.PVP_REGEN_DELAY.get() * 20),
-                PostureServerConfig.PVP_HIT_COEFFICIENT.get().floatValue(),
-                PostureServerConfig.PVP_GUARD_ATTACKER.get().floatValue(),
-                PostureServerConfig.PVP_GUARD_DEFENDER.get().floatValue(),
-                PostureServerConfig.PVP_IMPACT_ATTACKER.get().floatValue(),
-                PostureServerConfig.PVP_IMPACT_DEFENDER.get().floatValue(),
-                PostureServerConfig.PVP_PARRY_ATTACKER.get().floatValue(),
-                PostureServerConfig.PVP_ARMOR_DIVISOR.get().floatValue(),
-                PostureServerConfig.PVP_PROJECTILE_MULTIPLIER.get().floatValue());
-        }
+    private static double pvpStunArmor(Player player) {
+        var attribute = player.getAttribute(yesman.epicfight.world.entity.ai.attribute.EpicFightAttributes.STUN_ARMOR.get());
+        return attribute == null ? 0D : attribute.getValue();
     }
 
     private record PendingAttack(float healthBefore, float maxHealth, float impact) {

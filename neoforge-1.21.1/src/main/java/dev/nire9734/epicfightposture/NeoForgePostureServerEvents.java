@@ -12,7 +12,6 @@ import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
@@ -23,7 +22,6 @@ import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.attributes.DefaultAttributes;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.entity.projectile.Projectile;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
 import net.neoforged.neoforge.event.tick.EntityTickEvent;
@@ -35,7 +33,6 @@ import org.slf4j.Logger;
 import yesman.epicfight.skill.guard.GuardSkill;
 import yesman.epicfight.world.capabilities.EpicFightCapabilities;
 import yesman.epicfight.world.capabilities.entitypatch.LivingEntityPatch;
-import yesman.epicfight.world.capabilities.entitypatch.player.ServerPlayerPatch;
 import yesman.epicfight.world.damagesource.StunType;
 
 /**
@@ -48,7 +45,10 @@ public final class NeoForgePostureServerEvents {
     private static final Logger LOGGER = LogUtils.getLogger();
     private static final PostureEngine<LivingEntity> ENGINE = new PostureEngine<>(new NeoForgeHost());
     /** Player-versus-player Posture on Epic Fight stamina. */
-    private static final PvpPostureEngine<Player> PVP = new PvpPostureEngine<>(new NeoForgePvpHost());
+    private static final PvpPostureEngine<Player> PVP = new PvpPostureEngine<>(
+            new EpicFightPvpHost(() -> NeoForgePostureConfig.PVP_POSTURE_ENABLED.get(),
+                    NeoForgePostureServerEvents::pvpSettings, NeoForgePostureServerEvents::pvpStunArmor));
+    private static final EpicFightDefenseHooks DEFENSE = new EpicFightDefenseHooks(ENGINE, PVP, NeoForgeCompatibilityDamage::calculateBaseImpact);
     private static boolean registered;
 
     public static synchronized void register() {
@@ -99,50 +99,11 @@ public final class NeoForgePostureServerEvents {
         }
     }
 
-    /** {@code defender} parried {@code attacker}'s attack; called once per event. */
+    public static EpicFightDefenseHooks defenseHooks() { return DEFENSE; }
+
+    /** Successful parries are routed through the same shared defense adapter. */
     public static void onParried(LivingEntity attacker, LivingEntity defender, DamageSource source, float damage) {
-        if (attacker instanceof Player player) {
-            if (defender instanceof Player && defender != attacker) {
-                PVP.onParried(player, NeoForgeCompatibilityDamage.calculateBaseImpact(source, damage),
-                        isProjectile(source));
-            }
-            return;
-        }
-        ENGINE.onParried(attacker, isProjectile(source));
-    }
-
-    /** Successful paid normal guard or Impact Guard; caller excluded parries and stamina guard breaks. */
-    public static void onGuarded(LivingEntity attacker, LivingEntity defender, DamageSource source, float impact, boolean impactGuard) {
-        if (attacker instanceof Player player) {
-            if (defender instanceof Player target && defender != attacker) {
-                PVP.onGuarded(player, target, impact, isProjectile(source), impactGuard);
-            }
-            return;
-        }
-        ENGINE.onGuarded(attacker, isProjectile(source));
-    }
-
-    /** Only PvP guards use the normalized replacement cost. */
-    public static boolean replacesPvpGuardCost(Entity attacker, Player defender, DamageSource source) {
-        return attacker instanceof Player player && PVP.replacesGuardCost(player, defender, isProjectile(source));
-    }
-
-    public static float pvpGuardCost(Player defender, DamageSource source, float impact, boolean impactGuard) {
-        return PVP.guardCost(defender, impact, isProjectile(source), impactGuard);
-    }
-
-    public static boolean afterPvpGuardPayment(Player defender, float before, boolean paid, float cost) {
-        return PVP.afterGuardPayment(defender, before, paid, cost);
-    }
-
-    public static boolean blocksPvpStaminaRegeneration(Player player) {
-        return PVP.blocksRegeneration(player);
-    }
-
-    /** Vanilla and modded ranged attacks: the projectile tag, or a projectile direct entity. */
-    private static boolean isProjectile(DamageSource source) {
-        return source != null && (source.is(DamageTypeTags.IS_PROJECTILE)
-                || source.getDirectEntity() instanceof Projectile);
+        DEFENSE.onParried(attacker, defender, source, damage);
     }
 
     private static void onExecutionStart(OnExecutionStartEvent event) {
@@ -219,106 +180,25 @@ public final class NeoForgePostureServerEvents {
                 NeoForgePostureConfig.PROJECTILE_DEFENSE_POSTURE_MULTIPLIER.get().floatValue());
     }
 
-    private static ServerPlayerPatch playerPatch(Player player) {
-        try {
-            return EpicFightCapabilities.getEntityPatch(player, ServerPlayerPatch.class);
-        } catch (Throwable ignored) {
-            return null;
-        }
-    }
-
     private NeoForgePostureServerEvents() {}
 
-    /** PvP stamina, attributes and stun access. */
-    private static final class NeoForgePvpHost implements PvpPostureEngine.Host<Player> {
-        @Override
-        public boolean isEnabled() {
-            return NeoForgePostureConfig.PVP_POSTURE_ENABLED.get();
-        }
+    private static PvpPostureEngine.Settings pvpSettings() {
+        return new PvpPostureEngine.Settings(
+            NeoForgePostureConfig.PVP_MAX.get().floatValue(),
+            (int) (NeoForgePostureConfig.PVP_REGEN_DELAY.get() * 20),
+            NeoForgePostureConfig.PVP_HIT_COEFFICIENT.get().floatValue(),
+            NeoForgePostureConfig.PVP_GUARD_ATTACKER.get().floatValue(),
+            NeoForgePostureConfig.PVP_GUARD_DEFENDER.get().floatValue(),
+            NeoForgePostureConfig.PVP_IMPACT_ATTACKER.get().floatValue(),
+            NeoForgePostureConfig.PVP_IMPACT_DEFENDER.get().floatValue(),
+            NeoForgePostureConfig.PVP_PARRY_ATTACKER.get().floatValue(),
+            NeoForgePostureConfig.PVP_ARMOR_DIVISOR.get().floatValue(),
+            NeoForgePostureConfig.PVP_PROJECTILE_MULTIPLIER.get().floatValue());
+    }
 
-        @Override
-        public boolean isAlive(Player player) {
-            return player.isAlive() && !player.isCreative() && !player.isSpectator() && player.getHealth() > 0.0F;
-        }
-
-        @Override
-        public float maxStamina(Player player) {
-            ServerPlayerPatch patch = playerPatch(player);
-            return patch == null ? 0F : patch.getMaxStamina();
-        }
-
-        @Override
-        public float stamina(Player player) {
-            ServerPlayerPatch patch = playerPatch(player);
-            return patch == null ? 0F : patch.getStamina();
-        }
-
-        @Override
-        public void setStamina(Player player, float amount) {
-            ServerPlayerPatch patch = playerPatch(player);
-            if (patch != null) patch.setStamina(amount);
-        }
-
-        @Override
-        public void resetActionTick(Player player) {
-            ServerPlayerPatch patch = playerPatch(player);
-            if (patch != null) patch.resetActionTick();
-        }
-
-        @Override
-        public float stunArmor(Player player) {
-            var attribute = player.getAttribute(yesman.epicfight.registry.entries.EpicFightAttributes.STUN_ARMOR);
-            return attribute == null ? 0F : (float) attribute.getValue();
-        }
-
-        @Override
-        public boolean applyNeutralize(Player player) {
-            ServerPlayerPatch patch = playerPatch(player);
-            if (patch == null) return false;
-            if (player.isUsingItem()) player.stopUsingItem();
-            try {
-                return patch.applyStun(StunType.NEUTRALIZE, 0.0F) && isGuardBreakActive(player);
-            } catch (Throwable failure) {
-                LOGGER.warn("PvP neutralize threw for {}", player.getGameProfile().getName(), failure);
-                return false;
-            }
-        }
-
-        @Override
-        public boolean isGuardBreakActive(Player player) {
-            ServerPlayerPatch patch = playerPatch(player);
-            if (patch == null) return false;
-            try {
-                var current = patch.getAnimator().getPlayerFor(null);
-                return current != null && current.getRealAnimation() == patch.getHitAnimation(StunType.NEUTRALIZE);
-            } catch (Throwable ignored) {
-                return false;
-            }
-        }
-
-        @Override
-        public boolean isBeingExecuted(Player player) {
-            try {
-                return ExecutionHandler.isExecutingTarget(player, player);
-            } catch (Throwable ignored) {
-                return false;
-            }
-        }
-
-        @Override
-        public PvpPostureEngine.Settings settings() {
-            return new PvpPostureEngine.Settings(
-                NeoForgePostureConfig.PVP_MAX.get().floatValue(),
-                (int) (NeoForgePostureConfig.PVP_REGEN_DELAY.get() * 20),
-                NeoForgePostureConfig.PVP_HIT_COEFFICIENT.get().floatValue(),
-                NeoForgePostureConfig.PVP_GUARD_ATTACKER.get().floatValue(),
-                NeoForgePostureConfig.PVP_GUARD_DEFENDER.get().floatValue(),
-                NeoForgePostureConfig.PVP_IMPACT_ATTACKER.get().floatValue(),
-                NeoForgePostureConfig.PVP_IMPACT_DEFENDER.get().floatValue(),
-                NeoForgePostureConfig.PVP_PARRY_ATTACKER.get().floatValue(),
-                NeoForgePostureConfig.PVP_ARMOR_DIVISOR.get().floatValue(),
-                NeoForgePostureConfig.PVP_PROJECTILE_MULTIPLIER.get().floatValue());
-        }
+    private static double pvpStunArmor(Player player) {
+        var attribute = player.getAttribute(yesman.epicfight.registry.entries.EpicFightAttributes.STUN_ARMOR);
+        return attribute == null ? 0D : attribute.getValue();
     }
 
     /** NeoForge 1.21.1, Epic Fight and Combat Evolution access for the shared engine. */

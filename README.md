@@ -60,7 +60,7 @@ CI (`.github/workflows/build-neoforge-port.yml`) runs on pull requests, on pushe
 | Attribute inputs and maximum Posture | `PostureInputs` |
 | Fixed constants | `PostureTuning` |
 | Defense policy (normal guard, projectile multiplier) | `GuardPosturePolicy` |
-| PvP Posture on Epic Fight stamina | `PvpPostureEngine` |
+| PvP Posture on Epic Fight stamina | `PvpPostureEngine`, `EpicFightPvpHost`, `EpicFightDefenseHooks` |
 | Loader adapters: event wiring, damage detection, `PostureHost` implementation | `PostureManager` (Forge), `NeoForgePostureServerEvents` (NeoForge) |
 
 - **One engine:** both loaders run the same `PostureEngine`; only damage detection differs (see below). Change Posture behaviour there, and cover it with `PostureEngineTest`, which drives the flow through a fake host.

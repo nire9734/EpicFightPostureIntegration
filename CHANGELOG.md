@@ -16,7 +16,9 @@ Each release lists **Added**, **Changed**, **Fixed** and **Removed** items. A **
 - Links to the CurseForge page and the issue tracker in the mod list and on version mismatch screens.
 
 ### Changed
+- Forge and NeoForge now share PvP stamina access, Combat Evolution guard-break detection (including weapon-specific breaks), defense routing, regeneration interception, and default PvP balance values.
 - Rebalance PvP Impact Guard: attacker and defender coefficients are now both 3.0 (previously 3.5 and 2.5); defender Stun Armor mitigation remains unchanged.
+- PvP normal and effective Impact Guard use a replacement stamina cost instead of cumulative native consumption. Successful parry defender costs and ordinary skill costs stay unchanged; natural stamina recovery is delayed after EFPI pressure.
 - Player HUD: other players show health and EF stamina overhead; local player uses the original EF stamina bar.
 - `guard_posture_damage_enabled` now defaults to `true`: successful normal guards damage the attacker's Posture (25% of a parry by default).
 - Normal guards and Impact Guard now damage Posture with every weapon, including weapons that can parry (for example swords, longswords and tachis).
@@ -93,6 +95,3 @@ Each release lists **Added**, **Changed**, **Fixed** and **Removed** items. A **
 - The maximum-Posture multiplier (fixed at 1.0).
 
 Earlier releases are available in the repository's Git tags.
-
-
-- Replace only player-versus-player normal and effective Impact Guard payment, avoid double charging, preserve successful parry defender costs and EF's ordinary skill costs, and delay natural stamina recovery following EFPI pressure.

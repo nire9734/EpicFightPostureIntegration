@@ -56,6 +56,8 @@ sourceSets {
             include 'dev/nire9734/epicfightposture/PostureRuntimeState.java'
             include 'dev/nire9734/epicfightposture/PostureEngine.java'
             include 'dev/nire9734/epicfightposture/PvpPostureEngine.java'
+            include 'dev/nire9734/epicfightposture/EpicFightPvpHost.java'
+            include 'dev/nire9734/epicfightposture/EpicFightDefenseHooks.java'
             include 'dev/nire9734/epicfightposture/PvpStaminaPolicy.java'
             include 'dev/nire9734/epicfightposture/PostureHost.java'
             include 'dev/nire9734/epicfightposture/PostureSettings.java'

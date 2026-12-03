@@ -1,5 +1,7 @@
 package dev.nire9734.epicfightposture.neoforge;
 
+import dev.nire9734.epicfightposture.PvpPostureEngine;
+
 import dev.nire9734.epicfightposture.ExecutionRangePolicy;
 import dev.nire9734.epicfightposture.PostureConfigDescriptions;
 import java.util.List;
@@ -65,17 +67,17 @@ public final class NeoForgePostureConfig {
                 .defineInRange("projectile_defense_posture_multiplier", 0.0D, 0.0D, 100.0D);
         PVP_POSTURE_ENABLED = builder
                 .comment(PostureConfigDescriptions.PVP_POSTURE_ENABLED)
-                .define("pvp_posture_enabled", true);
-        PVP_MAX = builder.comment("Reference posture points used to convert guard/parry costs into a fraction of maximum EF stamina").defineInRange("pvp_max", 100D, 1D, 10000D);
-        PVP_REGEN_DELAY = builder.comment("Minimum seconds before natural stamina regeneration after PvP posture damage").defineInRange("pvp_regen_delay", 5D, 0D, 120D);
-        PVP_HIT_COEFFICIENT = builder.comment("Direct hit posture coefficient").defineInRange("pvp_hit_coefficient", 0.75D, 0D, 100D);
-        PVP_GUARD_ATTACKER = builder.comment("Posture damage per Impact to blocked attacker").defineInRange("pvp_guard_attacker", 2D, 0D, 100D);
-        PVP_GUARD_DEFENDER = builder.comment("Posture damage per Impact to normal guard defender").defineInRange("pvp_guard_defender", 5D, 0D, 100D);
-        PVP_IMPACT_ATTACKER = builder.comment("Posture damage per Impact to attacker blocked by effective Impact Guard").defineInRange("pvp_impact_attacker", 3.0D, 0D, 100D);
-        PVP_IMPACT_DEFENDER = builder.comment("Posture damage per Impact to effective Impact Guard defender").defineInRange("pvp_impact_defender", 3.0D, 0D, 100D);
-        PVP_PARRY_ATTACKER = builder.comment("Posture damage per Impact to parried attacker").defineInRange("pvp_parry_attacker", 6D, 0D, 100D);
-        PVP_ARMOR_DIVISOR = builder.comment("Stun armor divisor for defender posture mitigation").defineInRange("pvp_armor_divisor", 20D, 0.01D, 10000D);
-        PVP_PROJECTILE_MULTIPLIER = builder.comment("Projectile defense posture damage multiplier").defineInRange("pvp_projectile_multiplier", 0D, 0D, 100D);
+                .define("pvp_posture_enabled", PvpPostureEngine.DEFAULT_ENABLED);
+        PVP_MAX = builder.comment("Reference posture points used to convert guard/parry costs into a fraction of maximum EF stamina").defineInRange("pvp_max", PvpPostureEngine.DEFAULT_SETTINGS.referenceMax(), 1D, 10000D);
+        PVP_REGEN_DELAY = builder.comment("Minimum seconds before natural stamina regeneration after PvP posture damage").defineInRange("pvp_regen_delay", PvpPostureEngine.DEFAULT_SETTINGS.regenDelayTicks() / 20D, 0D, 120D);
+        PVP_HIT_COEFFICIENT = builder.comment("Direct hit posture coefficient").defineInRange("pvp_hit_coefficient", PvpPostureEngine.DEFAULT_SETTINGS.hitCoefficient(), 0D, 100D);
+        PVP_GUARD_ATTACKER = builder.comment("Posture damage per Impact to blocked attacker").defineInRange("pvp_guard_attacker", PvpPostureEngine.DEFAULT_SETTINGS.guardAttacker(), 0D, 100D);
+        PVP_GUARD_DEFENDER = builder.comment("Posture damage per Impact to normal guard defender").defineInRange("pvp_guard_defender", PvpPostureEngine.DEFAULT_SETTINGS.guardDefender(), 0D, 100D);
+        PVP_IMPACT_ATTACKER = builder.comment("Posture damage per Impact to attacker blocked by effective Impact Guard").defineInRange("pvp_impact_attacker", PvpPostureEngine.DEFAULT_SETTINGS.impactAttacker(), 0D, 100D);
+        PVP_IMPACT_DEFENDER = builder.comment("Posture damage per Impact to effective Impact Guard defender").defineInRange("pvp_impact_defender", PvpPostureEngine.DEFAULT_SETTINGS.impactDefender(), 0D, 100D);
+        PVP_PARRY_ATTACKER = builder.comment("Posture damage per Impact to parried attacker").defineInRange("pvp_parry_attacker", PvpPostureEngine.DEFAULT_SETTINGS.parryAttacker(), 0D, 100D);
+        PVP_ARMOR_DIVISOR = builder.comment("Stun armor divisor for defender posture mitigation").defineInRange("pvp_armor_divisor", PvpPostureEngine.DEFAULT_SETTINGS.armorDivisor(), 0.01D, 10000D);
+        PVP_PROJECTILE_MULTIPLIER = builder.comment("Projectile defense posture damage multiplier").defineInRange("pvp_projectile_multiplier", PvpPostureEngine.DEFAULT_SETTINGS.projectileMultiplier(), 0D, 100D);
         EXECUTION_RANGE_SCALING_ENABLED = builder
                 .comment(PostureConfigDescriptions.EXECUTION_RANGE_SCALING_ENABLED)
                 .define("execution_range_scaling_enabled", true);

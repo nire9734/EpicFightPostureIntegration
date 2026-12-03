@@ -16,7 +16,7 @@ class PvpPostureEngineTest {
         public void setStamina(Fighter p,float v){p.stamina=v;}
         public void resetActionTick(Fighter p){}
         public float stunArmor(Fighter p){return p.armor;}
-        public PvpPostureEngine.Settings settings(){return new PvpPostureEngine.Settings(100,100,.75F,2,5,3F,3F,6,20,0);}
+        public PvpPostureEngine.Settings settings(){return PvpPostureEngine.DEFAULT_SETTINGS;}
         public boolean applyNeutralize(Fighter p){p.stunned=true;return true;}
         public boolean isGuardBreakActive(Fighter p){return p.stunned;}
         public boolean isBeingExecuted(Fighter p){return p.executed;}
@@ -55,6 +55,30 @@ class PvpPostureEngineTest {
         for(int i=0;i<99;i++)e.tick(a);assertTrue(e.blocksRegeneration(a));
         e.tick(a);assertFalse(e.blocksRegeneration(a));assertEquals(13.38F,a.stamina,.001F);
         h.enabled=false;assertNull(e.snapshot(a));assertFalse(e.replacesGuardCost(a,new Fighter(),false));
+    }
+    @Test void nativeBreakSnapshotAndPendingBreakHaveSameDisplay(){
+        var e=new PvpPostureEngine<Fighter>(new Host());var a=new Fighter();
+        a.stunned=true;
+        assertTrue(e.snapshot(a).broken());
+        assertEquals(15F,e.snapshot(a).current());
+        assertFalse(e.accepts(a));
+        a.stunned=false;a.stamina=.5F;
+        e.onParried(a,1.8F,false);
+        assertTrue(e.snapshot(a).broken());
+        e.tick(a);
+        assertTrue(e.snapshot(a).broken());
+        assertEquals(0F,e.snapshot(a).current());
+    }
+    @Test void effectiveImpactGuardBreaksAfterNineteenPaidBlocks(){
+        var e=new PvpPostureEngine<Fighter>(new Host());var a=new Fighter();var b=new Fighter();b.armor=15F;
+        for(int i=0;i<19;i++){
+            float before=b.stamina,cost=e.guardCost(b,1.8F,false,true);
+            b.stamina-=cost;assertTrue(e.afterGuardPayment(b,before,true,cost));
+            e.onGuarded(a,b,1.8F,false,true);
+            if(i<18)assertFalse(e.snapshot(a).broken());
+        }
+        assertTrue(e.snapshot(a).broken());
+        assertEquals(6.2057F,b.stamina,.001F);
     }
     @Test void projectileDefaultsKeepNativeGuardAndMaxStaminaScales(){
         var e=new PvpPostureEngine<Fighter>(new Host());var a=new Fighter();var b=new Fighter();
