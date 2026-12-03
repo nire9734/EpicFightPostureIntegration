@@ -3,14 +3,12 @@ package dev.nire9734.epicfightposture;
 /** Pure normal-guard eligibility shared by both Epic Fight loader adapters. */
 public final class GuardPosturePolicy {
     /**
-     * A paid normal guard applies pressure unless it was a parry. With Guard,
-     * weapons that can perform the standard parry are excluded (they should
-     * parry instead). Impact Guard cannot parry at all, so it is never excluded
-     * on that basis.
+     * A paid normal guard (Guard, Impact Guard, or a failed-timing guard with
+     * Parrying) applies pressure; parries are handled separately and stamina
+     * guard breaks give nothing. The held weapon does not matter.
      */
-    public static boolean shouldApply(boolean paidNormalGuard, boolean parried,
-                                      boolean weaponSupportsStandardParry, boolean impactGuard) {
-        return paidNormalGuard && !parried && (impactGuard || !weaponSupportsStandardParry);
+    public static boolean shouldApply(boolean paidNormalGuard, boolean parried) {
+        return paidNormalGuard && !parried;
     }
 
     /**

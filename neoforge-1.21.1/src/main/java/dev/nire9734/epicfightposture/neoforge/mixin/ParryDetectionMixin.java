@@ -27,6 +27,7 @@ public abstract class ParryDetectionMixin {
         Entity attacker = GuardSkill.getOffender(event.getDamageSource());
         if (!(attacker instanceof LivingEntity living)) return;
         this.efpi$parryHandled = true;
-        HookGuard.run("parry", () -> NeoForgePostureServerEvents.onParried(living, event.getDamageSource()));
+        HookGuard.run("parry", () -> NeoForgePostureServerEvents.onParried(
+                living, event.getEntityPatch().getOriginal(), event.getDamageSource(), event.getDamage()));
     }
 }

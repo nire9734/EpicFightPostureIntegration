@@ -12,7 +12,7 @@ public final class PostureConfigDescriptions {
     public static final String PARRY_MULTIPLIER =
             "Posture damage from parries (1.0 = normal, 0.0 = none).";
     public static final String GUARD_ENABLED =
-            "Let successful normal guards damage the attacker's Posture (Guard: only weapons that cannot parry; Impact Guard: all weapons).";
+            "Let successful normal guards and Impact Guard damage the attacker's Posture.";
     public static final String GUARD_MULTIPLIER =
             "Posture damage from normal guards, relative to a parry (0.25 = 25%).";
     public static final String PROJECTILE_DEFENSE_MULTIPLIER =
@@ -22,6 +22,8 @@ public final class PostureConfigDescriptions {
                     + " To disable executions or assassinations, use Combat Evolution's enabledExecution / enabledAssassination.";
     public static final String EXECUTION_RANGE_MULTIPLIER =
             "Execution and assassination range multiplier (1.0 = normal, 2.0 = double, minimum 0.5).";
+    public static final String PVP_POSTURE_ENABLED =
+            "PvP Posture using Epic Fight stamina: hits drain the defender, parries and guards drain the attacker, zero stamina guard breaks.";
     public static final String PARRY_BASE_MAX =
             "Parry damage against weak mobs (low base health and armor), in % of max Posture.";
     public static final String PARRY_BASE_MIN =

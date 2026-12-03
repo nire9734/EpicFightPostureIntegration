@@ -41,6 +41,7 @@ public final class PostureServerConfig {
     public static final ForgeConfigSpec.DoubleValue GUARD_POSTURE_DAMAGE_MULTIPLIER;
     public static final ForgeConfigSpec.DoubleValue PROJECTILE_DEFENSE_POSTURE_MULTIPLIER;
     public static final ForgeConfigSpec.BooleanValue EXECUTION_RANGE_SCALING_ENABLED;
+    public static final ForgeConfigSpec.BooleanValue PVP_POSTURE_ENABLED;
     public static final ForgeConfigSpec.DoubleValue EXECUTION_RANGE_MULTIPLIER;
     public static final ForgeConfigSpec.DoubleValue PARRY_BASE_MAX_PERCENT;
     public static final ForgeConfigSpec.DoubleValue PARRY_BASE_MIN_PERCENT;
@@ -91,6 +92,9 @@ public final class PostureServerConfig {
         PROJECTILE_DEFENSE_POSTURE_MULTIPLIER = BUILDER
                 .comment(PostureConfigDescriptions.PROJECTILE_DEFENSE_MULTIPLIER)
                 .defineInRange("projectile_defense_posture_multiplier", 0.0D, 0.0D, 100.0D);
+        PVP_POSTURE_ENABLED = BUILDER
+                .comment(PostureConfigDescriptions.PVP_POSTURE_ENABLED)
+                .define("pvp_posture_enabled", false);
         EXECUTION_RANGE_SCALING_ENABLED = BUILDER
                 .comment(PostureConfigDescriptions.EXECUTION_RANGE_SCALING_ENABLED)
                 .define("execution_range_scaling_enabled", true);

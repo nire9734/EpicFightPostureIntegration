@@ -9,10 +9,8 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import yesman.epicfight.api.event.types.entity.TakeDamageEvent;
-import yesman.epicfight.registry.entries.EpicFightSkills;
 import yesman.epicfight.skill.SkillContainer;
 import yesman.epicfight.skill.guard.GuardSkill;
-import yesman.epicfight.skill.guard.ImpactGuardSkill;
 import yesman.epicfight.skill.guard.ParryingSkill;
 import yesman.epicfight.world.capabilities.entitypatch.player.ServerPlayerPatch;
 import yesman.epicfight.world.capabilities.item.CapabilityItem;
@@ -28,27 +26,14 @@ public abstract class NormalGuardDetectionMixin {
             GuardSkill.BlockType blockType, SkillContainer container,
             CapabilityItem itemCapability, ServerPlayerPatch playerPatch,
             TakeDamageEvent.Income event, float knockback, float impact, boolean advanced) {
-        // With Guard, the default parrying skill defines weapon eligibility regardless
-        // of which guard skill is equipped. Impact Guard cannot parry, so it skips
-        // that check. Treat unknown capabilities conservatively.
-        if (blockType != GuardSkill.BlockType.GUARD || event.isParried()) return blockType;
-        boolean impactGuard = (Object) this instanceof ImpactGuardSkill;
-        boolean canParry = false;
-        if (!impactGuard) {
-            try {
-                ParryingSkill parrySkill = EpicFightSkills.PARRYING.get();
-                if (parrySkill == null) return blockType;
-                canParry = parrySkill.isHoldingWeaponAvailable(
-                        playerPatch, itemCapability, GuardSkill.BlockType.ADVANCED_GUARD);
-            } catch (RuntimeException | LinkageError ignored) {
-                return blockType;
-            }
+        // Any paid normal guard counts, with any weapon (Guard and Impact Guard).
+        if (!GuardPosturePolicy.shouldApply(blockType == GuardSkill.BlockType.GUARD, event.isParried())) {
+            return blockType;
         }
-        if (!GuardPosturePolicy.shouldApply(true, event.isParried(), canParry, impactGuard)) return blockType;
-
         Entity attacker = GuardSkill.getOffender(event.getDamageSource());
-        if (attacker instanceof LivingEntity mob) {
-            HookGuard.run("normal guard", () -> NeoForgePostureServerEvents.onGuarded(mob, event.getDamageSource()));
+        if (attacker instanceof LivingEntity living) {
+            HookGuard.run("normal guard", () -> NeoForgePostureServerEvents.onGuarded(
+                    living, playerPatch.getOriginal(), event.getDamageSource(), impact));
         }
         return blockType;
     }

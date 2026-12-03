@@ -28,6 +28,7 @@ import yesman.epicfight.api.animation.types.StaticAnimation;
 import yesman.epicfight.api.asset.AssetAccessor;
 import yesman.epicfight.world.capabilities.EpicFightCapabilities;
 import yesman.epicfight.world.capabilities.entitypatch.LivingEntityPatch;
+import yesman.epicfight.world.capabilities.entitypatch.player.ServerPlayerPatch;
 import yesman.epicfight.world.damagesource.StunType;
 
 import java.util.Map;
@@ -41,6 +42,8 @@ import java.util.WeakHashMap;
 public final class PostureManager {
     private static final Logger LOGGER = LogUtils.getLogger();
     private static final PostureEngine<LivingEntity> ENGINE = new PostureEngine<>(new ForgeHost());
+    /** Player-versus-player Posture on Epic Fight stamina. */
+    private static final PvpPostureEngine<Player> PVP = new PvpPostureEngine<>(new ForgePvpHost());
     /** One in-flight LivingDamageEvent per target, resolved after vanilla actually changes HP. */
     private static final Map<LivingEntity, PendingAttack> PENDING_ATTACKS = new WeakHashMap<>();
 
@@ -63,7 +66,12 @@ public final class PostureManager {
             return;
         }
         float impact = CompatibilityDamage.calculateBaseImpact(source, eventDamage);
-        if (!Float.isFinite(impact) || impact <= 0.0F || !ENGINE.acceptsAttack(target)) {
+        if (!Float.isFinite(impact) || impact <= 0.0F) {
+            return;
+        }
+        // Players use PvP Posture (stamina); mobs use the Posture engine.
+        boolean accepted = target instanceof Player defender ? PVP.accepts(defender) : ENGINE.acceptsAttack(target);
+        if (!accepted) {
             return;
         }
         PENDING_ATTACKS.put(target, new PendingAttack(
@@ -83,17 +91,36 @@ public final class PostureManager {
         if (actualLoss <= 0.0F) {
             return;
         }
+        if (target instanceof Player defender) {
+            if (defender.isAlive() && defender.getHealth() > 0.0F) {
+                PVP.onHit(defender, pending.healthBefore(), pending.maxHealth(), actualLoss, pending.impact());
+            }
+            return;
+        }
         // The engine refuses dead targets: a lethal hit must never start NEUTRALIZE.
         ENGINE.applyAttack(target, pending.healthBefore(), pending.maxHealth(), actualLoss, pending.impact());
     }
 
-    public static void onParried(LivingEntity target, DamageSource source) {
-        ENGINE.onParried(target, isProjectile(source));
+    /** {@code defender} parried {@code attacker}'s attack. */
+    public static void onParried(LivingEntity attacker, LivingEntity defender, DamageSource source, float damage) {
+        if (attacker instanceof Player player) {
+            if (defender instanceof Player && defender != attacker) {
+                PVP.onParried(player, CompatibilityDamage.calculateBaseImpact(source, damage), isProjectile(source));
+            }
+            return;
+        }
+        ENGINE.onParried(attacker, isProjectile(source));
     }
 
-    /** Successful normal guard; caller already excluded parry and stamina guard-break. */
-    public static void onGuarded(LivingEntity target, DamageSource source) {
-        ENGINE.onGuarded(target, isProjectile(source));
+    /** Successful paid normal guard or Impact Guard; caller excluded parries and stamina guard breaks. */
+    public static void onGuarded(LivingEntity attacker, LivingEntity defender, DamageSource source, float impact) {
+        if (attacker instanceof Player player) {
+            if (defender instanceof Player && defender != attacker) {
+                PVP.onGuarded(player, impact, isProjectile(source));
+            }
+            return;
+        }
+        ENGINE.onGuarded(attacker, isProjectile(source));
     }
 
     /** Vanilla and modded ranged attacks: the projectile tag, or a projectile direct entity. */
@@ -105,6 +132,11 @@ public final class PostureManager {
     /** Returns true while the entity has a Posture state (for periodic sync). */
     public static boolean tick(LivingEntity entity) {
         if (entity == null || !RuntimeAccess.isServerEntity(entity)) {
+            return false;
+        }
+        if (entity instanceof Player player) {
+            flushPendingDamage(player);
+            PVP.tick(player);
             return false;
         }
         if (canReceivePosture(entity)) {
@@ -133,6 +165,10 @@ public final class PostureManager {
             return;
         }
         PENDING_ATTACKS.remove(entity);
+        if (entity instanceof Player player) {
+            PVP.forget(player);
+            return;
+        }
         ENGINE.forget(entity, notifyClients);
     }
 
@@ -190,7 +226,116 @@ public final class PostureManager {
         }
     }
 
+    private static PostureSettings currentSettings() {
+        return new PostureSettings(
+                PostureServerConfig.parryBaseMaxFraction(),
+                PostureServerConfig.parryBaseMinFraction(),
+                PostureServerConfig.postureBreakResistanceStep(),
+                PostureServerConfig.postureBreakResistanceMax(),
+                PostureBalance.regenDelayTicks(PostureServerConfig.postureRegenDelaySeconds()),
+                PostureServerConfig.postureRegenFractionPerSecond(),
+                PostureServerConfig.GUARD_POSTURE_DAMAGE_ENABLED.get(),
+                PostureServerConfig.GUARD_POSTURE_DAMAGE_MULTIPLIER.get().floatValue(),
+                PostureServerConfig.PROJECTILE_DEFENSE_POSTURE_MULTIPLIER.get().floatValue());
+    }
+
+    private static ServerPlayerPatch playerPatch(Player player) {
+        try {
+            return EpicFightCapabilities.getEntityPatch(player, ServerPlayerPatch.class);
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
     private PostureManager() {
+    }
+
+    /** Epic Fight stamina and stun access for PvP Posture. */
+    private static final class ForgePvpHost implements PvpPostureEngine.Host<Player> {
+        @Override
+        public boolean isEnabled() {
+            return PostureServerConfig.PVP_POSTURE_ENABLED.get();
+        }
+
+        @Override
+        public boolean isAlive(Player player) {
+            return player.isAlive() && player.getHealth() > 0.0F;
+        }
+
+        @Override
+        public float maxStamina(Player player) {
+            ServerPlayerPatch patch = playerPatch(player);
+            return patch == null ? 0.0F : patch.getMaxStamina();
+        }
+
+        @Override
+        public float stamina(Player player) {
+            ServerPlayerPatch patch = playerPatch(player);
+            return patch == null ? 0.0F : patch.getStamina();
+        }
+
+        @Override
+        public void setStamina(Player player, float stamina) {
+            ServerPlayerPatch patch = playerPatch(player);
+            if (patch != null) patch.setStamina(stamina);
+        }
+
+        @Override
+        public void delayStaminaRegeneration(Player player) {
+            ServerPlayerPatch patch = playerPatch(player);
+            if (patch != null) patch.resetActionTick();
+        }
+
+        @Override
+        public float weightAdjustedCost(Player player, float cost) {
+            ServerPlayerPatch patch = playerPatch(player);
+            return patch == null ? cost : patch.getModifiedStaminaConsume(cost);
+        }
+
+        @Override
+        public boolean applyNeutralize(Player player) {
+            ServerPlayerPatch patch = playerPatch(player);
+            if (patch == null) return false;
+            stopUsingItem(player);
+            try {
+                return patch.applyStun(StunType.NEUTRALIZE, 0.0F) && isNeutralizeActive(player);
+            } catch (Throwable failure) {
+                LOGGER.warn("PvP neutralize threw for {}", player.getGameProfile().getName(), failure);
+                return false;
+            }
+        }
+
+        @Override
+        public boolean isNeutralizeActive(Player player) {
+            ServerPlayerPatch patch = playerPatch(player);
+            if (patch == null) return false;
+            try {
+                var current = patch.getAnimator().getPlayerFor(null);
+                return current != null && current.getRealAnimation() == patch.getHitAnimation(StunType.NEUTRALIZE);
+            } catch (Throwable ignored) {
+                return false;
+            }
+        }
+
+        @Override
+        public boolean isBeingExecuted(Player player) {
+            try {
+                return ExecutionHandler.isExecutingTarget(player, player);
+            } catch (Throwable ignored) {
+                return false;
+            }
+        }
+
+        @Override
+        public PostureSettings settings() {
+            return currentSettings();
+        }
+
+        @Override
+        public float attackCoefficient() {
+            return PostureServerConfig.attackPostureCoefficient(
+                    BuiltInRegistries.ENTITY_TYPE.getKey(EntityType.PLAYER));
+        }
     }
 
     private record PendingAttack(float healthBefore, float maxHealth, float impact) {
@@ -347,16 +492,7 @@ public final class PostureManager {
 
         @Override
         public PostureSettings settings() {
-            return new PostureSettings(
-                    PostureServerConfig.parryBaseMaxFraction(),
-                    PostureServerConfig.parryBaseMinFraction(),
-                    PostureServerConfig.postureBreakResistanceStep(),
-                    PostureServerConfig.postureBreakResistanceMax(),
-                    PostureBalance.regenDelayTicks(PostureServerConfig.postureRegenDelaySeconds()),
-                    PostureServerConfig.postureRegenFractionPerSecond(),
-                    PostureServerConfig.GUARD_POSTURE_DAMAGE_ENABLED.get(),
-                    PostureServerConfig.GUARD_POSTURE_DAMAGE_MULTIPLIER.get().floatValue(),
-                    PostureServerConfig.PROJECTILE_DEFENSE_POSTURE_MULTIPLIER.get().floatValue());
+            return currentSettings();
         }
 
         @Override

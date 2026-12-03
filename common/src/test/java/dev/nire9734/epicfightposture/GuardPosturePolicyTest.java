@@ -7,22 +7,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class GuardPosturePolicyTest {
     @Test
-    void onlyPaidNormalGuardsWithNonParryWeaponsGeneratePressure() {
-        assertTrue(GuardPosturePolicy.shouldApply(true, false, false, false));
-        assertFalse(GuardPosturePolicy.shouldApply(true, false, true, false));
-        assertFalse(GuardPosturePolicy.shouldApply(true, true, false, false));
-        assertFalse(GuardPosturePolicy.shouldApply(true, true, true, false));
-        assertFalse(GuardPosturePolicy.shouldApply(false, false, false, false));
-    }
-
-    @Test
-    void impactGuardIgnoresWhetherTheWeaponCouldParry() {
-        // e.g. a longsword or tachi: parry-capable, but Impact Guard never parries.
-        assertTrue(GuardPosturePolicy.shouldApply(true, false, true, true));
-        assertTrue(GuardPosturePolicy.shouldApply(true, false, false, true));
-        // Stamina guard breaks still give nothing.
-        assertFalse(GuardPosturePolicy.shouldApply(false, false, true, true));
-        assertFalse(GuardPosturePolicy.shouldApply(false, false, false, true));
+    void paidNormalGuardsGeneratePressureWithAnyWeapon() {
+        assertTrue(GuardPosturePolicy.shouldApply(true, false));
+        assertFalse(GuardPosturePolicy.shouldApply(true, true), "parries are counted separately");
+        assertFalse(GuardPosturePolicy.shouldApply(false, false), "stamina guard breaks give nothing");
     }
 
     @Test

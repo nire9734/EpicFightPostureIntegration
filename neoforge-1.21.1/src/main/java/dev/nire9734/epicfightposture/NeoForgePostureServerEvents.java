@@ -35,6 +35,7 @@ import org.slf4j.Logger;
 import yesman.epicfight.skill.guard.GuardSkill;
 import yesman.epicfight.world.capabilities.EpicFightCapabilities;
 import yesman.epicfight.world.capabilities.entitypatch.LivingEntityPatch;
+import yesman.epicfight.world.capabilities.entitypatch.player.ServerPlayerPatch;
 import yesman.epicfight.world.damagesource.StunType;
 
 /**
@@ -46,6 +47,8 @@ import yesman.epicfight.world.damagesource.StunType;
 public final class NeoForgePostureServerEvents {
     private static final Logger LOGGER = LogUtils.getLogger();
     private static final PostureEngine<LivingEntity> ENGINE = new PostureEngine<>(new NeoForgeHost());
+    /** Player-versus-player Posture on Epic Fight stamina. */
+    private static final PvpPostureEngine<Player> PVP = new PvpPostureEngine<>(new NeoForgePvpHost());
     private static boolean registered;
 
     public static synchronized void register() {
@@ -76,23 +79,45 @@ public final class NeoForgePostureServerEvents {
 
         float maxHealth = mob.getMaxHealth();
         float before = Math.min(maxHealth, mob.getHealth() + loss);
+        if (mob instanceof Player defender) {
+            // Lethal hits never break: the engine checks the defender is alive.
+            PVP.onHit(defender, before, maxHealth, loss, impact);
+            return;
+        }
         ENGINE.applyAttack(mob, before, maxHealth, loss, impact);
     }
 
     private static void onTick(EntityTickEvent.Post event) {
         if (!(event.getEntity() instanceof LivingEntity mob) || !(mob.level() instanceof ServerLevel)) return;
+        if (mob instanceof Player player) {
+            PVP.tick(player);
+            return;
+        }
         if (ENGINE.tick(mob)) {
             NeoForgePostureSync.syncPeriodic(mob, stateForSync(mob));
         }
     }
 
-    /** Called exactly once by the Epic Fight parry event's setParried(true) hook. */
-    public static void onParried(LivingEntity attacker, DamageSource source) {
+    /** {@code defender} parried {@code attacker}'s attack; called once per event. */
+    public static void onParried(LivingEntity attacker, LivingEntity defender, DamageSource source, float damage) {
+        if (attacker instanceof Player player) {
+            if (defender instanceof Player && defender != attacker) {
+                PVP.onParried(player, NeoForgeCompatibilityDamage.calculateBaseImpact(source, damage),
+                        isProjectile(source));
+            }
+            return;
+        }
         ENGINE.onParried(attacker, isProjectile(source));
     }
 
-    /** Successful normal guard; caller already excluded parry and stamina guard-break. */
-    public static void onGuarded(LivingEntity attacker, DamageSource source) {
+    /** Successful paid normal guard or Impact Guard; caller excluded parries and stamina guard breaks. */
+    public static void onGuarded(LivingEntity attacker, LivingEntity defender, DamageSource source, float impact) {
+        if (attacker instanceof Player player) {
+            if (defender instanceof Player && defender != attacker) {
+                PVP.onGuarded(player, impact, isProjectile(source));
+            }
+            return;
+        }
         ENGINE.onGuarded(attacker, isProjectile(source));
     }
 
@@ -124,6 +149,10 @@ public final class NeoForgePostureServerEvents {
 
     /** Clear per-mob posture state when the entity leaves the server level. */
     public static void forget(LivingEntity mob) {
+        if (mob instanceof Player player) {
+            PVP.forget(player);
+            return;
+        }
         ENGINE.forget(mob, false);
     }
 
@@ -159,7 +188,117 @@ public final class NeoForgePostureServerEvents {
         }
     }
 
+    private static PostureSettings currentSettings() {
+        return new PostureSettings(
+                NeoForgePostureConfig.PARRY_BASE_MAX_PERCENT.get().floatValue() / 100.0F,
+                NeoForgePostureConfig.PARRY_BASE_MIN_PERCENT.get().floatValue() / 100.0F,
+                NeoForgePostureConfig.POSTURE_BREAK_RESISTANCE_STEP.get().floatValue(),
+                NeoForgePostureConfig.POSTURE_BREAK_RESISTANCE_MAX.get().floatValue(),
+                PostureBalance.regenDelayTicks(NeoForgePostureConfig.REGEN_DELAY_SECONDS.get().floatValue()),
+                NeoForgePostureConfig.REGEN_PERCENT_PER_SECOND.get().floatValue() / 100.0F,
+                NeoForgePostureConfig.GUARD_POSTURE_DAMAGE_ENABLED.get(),
+                NeoForgePostureConfig.GUARD_POSTURE_DAMAGE_MULTIPLIER.get().floatValue(),
+                NeoForgePostureConfig.PROJECTILE_DEFENSE_POSTURE_MULTIPLIER.get().floatValue());
+    }
+
+    private static ServerPlayerPatch playerPatch(Player player) {
+        try {
+            return EpicFightCapabilities.getEntityPatch(player, ServerPlayerPatch.class);
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
     private NeoForgePostureServerEvents() {}
+
+    /** Epic Fight stamina and stun access for PvP Posture. */
+    private static final class NeoForgePvpHost implements PvpPostureEngine.Host<Player> {
+        @Override
+        public boolean isEnabled() {
+            return NeoForgePostureConfig.PVP_POSTURE_ENABLED.get();
+        }
+
+        @Override
+        public boolean isAlive(Player player) {
+            return player.isAlive() && player.getHealth() > 0.0F;
+        }
+
+        @Override
+        public float maxStamina(Player player) {
+            ServerPlayerPatch patch = playerPatch(player);
+            return patch == null ? 0.0F : patch.getMaxStamina();
+        }
+
+        @Override
+        public float stamina(Player player) {
+            ServerPlayerPatch patch = playerPatch(player);
+            return patch == null ? 0.0F : patch.getStamina();
+        }
+
+        @Override
+        public void setStamina(Player player, float stamina) {
+            ServerPlayerPatch patch = playerPatch(player);
+            if (patch != null) patch.setStamina(stamina);
+        }
+
+        @Override
+        public void delayStaminaRegeneration(Player player) {
+            ServerPlayerPatch patch = playerPatch(player);
+            if (patch != null) patch.resetActionTick();
+        }
+
+        @Override
+        public float weightAdjustedCost(Player player, float cost) {
+            ServerPlayerPatch patch = playerPatch(player);
+            return patch == null ? cost : patch.getModifiedStaminaConsume(cost);
+        }
+
+        @Override
+        public boolean applyNeutralize(Player player) {
+            ServerPlayerPatch patch = playerPatch(player);
+            if (patch == null) return false;
+            if (player.isUsingItem()) player.stopUsingItem();
+            try {
+                return patch.applyStun(StunType.NEUTRALIZE, 0.0F) && isNeutralizeActive(player);
+            } catch (Throwable failure) {
+                LOGGER.warn("PvP neutralize threw for {}", player.getGameProfile().getName(), failure);
+                return false;
+            }
+        }
+
+        @Override
+        public boolean isNeutralizeActive(Player player) {
+            ServerPlayerPatch patch = playerPatch(player);
+            if (patch == null) return false;
+            try {
+                var current = patch.getAnimator().getPlayerFor(null);
+                return current != null && current.getRealAnimation() == patch.getHitAnimation(StunType.NEUTRALIZE);
+            } catch (Throwable ignored) {
+                return false;
+            }
+        }
+
+        @Override
+        public boolean isBeingExecuted(Player player) {
+            try {
+                return ExecutionHandler.isExecutingTarget(player, player);
+            } catch (Throwable ignored) {
+                return false;
+            }
+        }
+
+        @Override
+        public PostureSettings settings() {
+            return currentSettings();
+        }
+
+        @Override
+        public float attackCoefficient() {
+            return PostureTuning.BASE_ATTACK_POSTURE_COEFFICIENT
+                    * NeoForgeServerSettings.attackPostureDamageMultiplier(
+                            BuiltInRegistries.ENTITY_TYPE.getKey(EntityType.PLAYER));
+        }
+    }
 
     /** NeoForge 1.21.1, Epic Fight and Combat Evolution access for the shared engine. */
     private static final class NeoForgeHost implements PostureHost<LivingEntity> {
@@ -310,16 +449,7 @@ public final class NeoForgePostureServerEvents {
 
         @Override
         public PostureSettings settings() {
-            return new PostureSettings(
-                    NeoForgePostureConfig.PARRY_BASE_MAX_PERCENT.get().floatValue() / 100.0F,
-                    NeoForgePostureConfig.PARRY_BASE_MIN_PERCENT.get().floatValue() / 100.0F,
-                    NeoForgePostureConfig.POSTURE_BREAK_RESISTANCE_STEP.get().floatValue(),
-                    NeoForgePostureConfig.POSTURE_BREAK_RESISTANCE_MAX.get().floatValue(),
-                    PostureBalance.regenDelayTicks(NeoForgePostureConfig.REGEN_DELAY_SECONDS.get().floatValue()),
-                    NeoForgePostureConfig.REGEN_PERCENT_PER_SECOND.get().floatValue() / 100.0F,
-                    NeoForgePostureConfig.GUARD_POSTURE_DAMAGE_ENABLED.get(),
-                    NeoForgePostureConfig.GUARD_POSTURE_DAMAGE_MULTIPLIER.get().floatValue(),
-                    NeoForgePostureConfig.PROJECTILE_DEFENSE_POSTURE_MULTIPLIER.get().floatValue());
+            return currentSettings();
         }
 
         @Override

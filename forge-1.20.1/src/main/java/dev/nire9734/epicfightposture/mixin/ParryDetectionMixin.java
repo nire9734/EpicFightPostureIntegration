@@ -35,6 +35,7 @@ public abstract class ParryDetectionMixin {
         }
 
         this.efpi$parryHandled = true;
-        HookGuard.run("parry", () -> PostureManager.onParried(livingEntity, event.getDamageSource()));
+        HookGuard.run("parry", () -> PostureManager.onParried(
+                livingEntity, event.getPlayerPatch().getOriginal(), event.getDamageSource(), event.getDamage()));
     }
 }

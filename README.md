@@ -60,12 +60,14 @@ CI (`.github/workflows/build-neoforge-port.yml`) runs on pull requests, on pushe
 | Attribute inputs and maximum Posture | `PostureInputs` |
 | Fixed constants | `PostureTuning` |
 | Defense policy (normal guard, projectile multiplier) | `GuardPosturePolicy` |
+| PvP Posture on Epic Fight stamina | `PvpPostureEngine`, `PvpStaminaPolicy` |
 | Loader adapters: event wiring, damage detection, `PostureHost` implementation | `PostureManager` (Forge), `NeoForgePostureServerEvents` (NeoForge) |
 
 - **One engine:** both loaders run the same `PostureEngine`; only damage detection differs (see below). Change Posture behaviour there, and cover it with `PostureEngineTest`, which drives the flow through a fake host.
 - **Attacks** add Posture damage from the HP actually lost, scaled by Epic Fight Impact. On Forge the HP loss is measured at the next entity tick; on NeoForge from `LivingDamageEvent.Post`.
 - **Parries** and paid **normal guards** are detected by mixins on Epic Fight's `TakeDamageEvent` and `GuardSkill`/`ParryingSkill`. Their damage is a percentage of max Posture, based on the mob type's base EHP.
 - **Guard breaks** apply Epic Fight's `NEUTRALIZE` stun; only a confirmed break counts toward guard break resistance.
+- **PvP** (`pvp_posture_enabled`): players have no Posture bar; `PvpPostureEngine` uses Epic Fight stamina instead. A player's hit drains the defending player's stamina with the mob attack formula (max stamina in place of max Posture). A parry drains the attacker by the attack's Impact, a paid guard or Impact Guard by Impact × `guard_posture_damage_multiplier`, both adjusted by Epic Fight's equipment-weight stamina rule. At zero stamina the player gets `NEUTRALIZE`, which Combat Evolution accepts for executions. No drain while the stun or an execution lasts, or for 60 ticks after. Mob attacks never drain stamina, and players have no guard break resistance.
 - **States** are kept per entity in weak maps. A state that has fully regenerated and was never guard broken is dropped after one final sync.
 
 ### Execution range
@@ -123,9 +125,10 @@ To capture a new model, start the client with `-Defpi.rigFixtureDirectory=<folde
 | --- | --- | --- |
 | `posture.attack_posture_damage_multiplier` | 1.0 | Posture damage from attacks |
 | `posture.parry_posture_damage_multiplier` | 1.0 | Posture damage from parries |
-| `posture.guard_posture_damage_enabled` | true | Normal guards damage Posture (Guard: only weapons that cannot parry; Impact Guard: all weapons) |
+| `posture.guard_posture_damage_enabled` | true | Paid normal guards and Impact Guard damage the attacker's Posture, with any weapon |
 | `posture.guard_posture_damage_multiplier` | 0.25 | Normal guard damage relative to a parry |
 | `posture.projectile_defense_posture_multiplier` | 0.0 | Parry/guard damage against projectiles, relative to melee |
+| `posture.pvp_posture_enabled` | false | PvP Posture on Epic Fight stamina (players only affect players) |
 | `posture.execution_range_scaling_enabled` | true | Scale execution/assassination range by weapon reach (false = Combat Evolution's ranges) |
 | `posture.execution_range_multiplier` | 1.0 | Execution/assassination range multiplier, 0.5–2.0 |
 | `posture.parry_base_max_percent` | 22.0 | Parry damage against weak mobs (% of max Posture) |
