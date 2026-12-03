@@ -170,8 +170,8 @@ All keys are in `[posture]` and only apply with `pvp_posture_enabled = true`.
 | `pvp_hit_coefficient` | 0.75 | Direct hit coefficient |
 | `pvp_guard_attacker` | 2 | Normal guard attacker damage per Impact |
 | `pvp_guard_defender` | 5 | Normal guard defender damage per Impact |
-| `pvp_impact_attacker` | 3.5 | Impact Guard attacker damage per Impact |
-| `pvp_impact_defender` | 2.5 | Impact Guard defender damage per Impact |
+| `pvp_impact_attacker` | 3.0 | Impact Guard attacker damage per Impact |
+| `pvp_impact_defender` | 3.0 | Impact Guard defender damage per Impact |
 | `pvp_parry_attacker` | 6 | Parried attacker damage per Impact |
 | `pvp_armor_divisor` | 20 | Stun armor mitigation divisor |
 | `pvp_projectile_multiplier` | 0 | Projectile defense multiplier |

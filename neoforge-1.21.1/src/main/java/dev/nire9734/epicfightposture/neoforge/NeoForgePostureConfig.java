@@ -71,8 +71,8 @@ public final class NeoForgePostureConfig {
         PVP_HIT_COEFFICIENT = builder.comment("Direct hit posture coefficient").defineInRange("pvp_hit_coefficient", 0.75D, 0D, 100D);
         PVP_GUARD_ATTACKER = builder.comment("Posture damage per Impact to blocked attacker").defineInRange("pvp_guard_attacker", 2D, 0D, 100D);
         PVP_GUARD_DEFENDER = builder.comment("Posture damage per Impact to normal guard defender").defineInRange("pvp_guard_defender", 5D, 0D, 100D);
-        PVP_IMPACT_ATTACKER = builder.comment("Posture damage per Impact to attacker blocked by effective Impact Guard").defineInRange("pvp_impact_attacker", 3.5D, 0D, 100D);
-        PVP_IMPACT_DEFENDER = builder.comment("Posture damage per Impact to effective Impact Guard defender").defineInRange("pvp_impact_defender", 2.5D, 0D, 100D);
+        PVP_IMPACT_ATTACKER = builder.comment("Posture damage per Impact to attacker blocked by effective Impact Guard").defineInRange("pvp_impact_attacker", 3.0D, 0D, 100D);
+        PVP_IMPACT_DEFENDER = builder.comment("Posture damage per Impact to effective Impact Guard defender").defineInRange("pvp_impact_defender", 3.0D, 0D, 100D);
         PVP_PARRY_ATTACKER = builder.comment("Posture damage per Impact to parried attacker").defineInRange("pvp_parry_attacker", 6D, 0D, 100D);
         PVP_ARMOR_DIVISOR = builder.comment("Stun armor divisor for defender posture mitigation").defineInRange("pvp_armor_divisor", 20D, 0.01D, 10000D);
         PVP_PROJECTILE_MULTIPLIER = builder.comment("Projectile defense posture damage multiplier").defineInRange("pvp_projectile_multiplier", 0D, 0D, 100D);

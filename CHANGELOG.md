@@ -16,6 +16,7 @@ Each release lists **Added**, **Changed**, **Fixed** and **Removed** items. A **
 - Links to the CurseForge page and the issue tracker in the mod list and on version mismatch screens.
 
 ### Changed
+- Rebalance PvP Impact Guard: attacker and defender coefficients are now both 3.0 (previously 3.5 and 2.5); defender Stun Armor mitigation remains unchanged.
 - Player HUD: other players show health and EF stamina overhead; local player uses the original EF stamina bar.
 - `guard_posture_damage_enabled` now defaults to `true`: successful normal guards damage the attacker's Posture (25% of a parry by default).
 - Normal guards and Impact Guard now damage Posture with every weapon, including weapons that can parry (for example swords, longswords and tachis).

@@ -16,7 +16,7 @@ class PvpPostureEngineTest {
         public void setStamina(Fighter p,float v){p.stamina=v;}
         public void resetActionTick(Fighter p){}
         public float stunArmor(Fighter p){return p.armor;}
-        public PvpPostureEngine.Settings settings(){return new PvpPostureEngine.Settings(100,100,.75F,2,5,3.5F,2.5F,6,20,0);}
+        public PvpPostureEngine.Settings settings(){return new PvpPostureEngine.Settings(100,100,.75F,2,5,3F,3F,6,20,0);}
         public boolean applyNeutralize(Fighter p){p.stunned=true;return true;}
         public boolean isGuardBreakActive(Fighter p){return p.stunned;}
         public boolean isBeingExecuted(Fighter p){return p.executed;}
@@ -24,12 +24,12 @@ class PvpPostureEngineTest {
     @Test void guardCostsAndNoDoubleCharge(){
         var e=new PvpPostureEngine<Fighter>(new Host());var a=new Fighter();var b=new Fighter();b.armor=15;
         assertEquals(.7714286F,e.guardCost(b,1.8F,false,false),.001F);
-        assertEquals(.3857143F,e.guardCost(b,1.8F,false,true),.001F);
+        assertEquals(.4628571F,e.guardCost(b,1.8F,false,true),.001F);
         float before=b.stamina,cost=e.guardCost(b,1.8F,false,false);b.stamina-=cost;
         assertTrue(e.afterGuardPayment(b,before,true,cost));
         e.onGuarded(a,b,1.8F,false,false);
         assertEquals(14.46F,a.stamina,.001F);assertEquals(15-cost,b.stamina,.001F);
-        e.onGuarded(a,b,1.8F,false,true);assertEquals(13.515F,a.stamina,.001F);
+        e.onGuarded(a,b,1.8F,false,true);assertEquals(13.65F,a.stamina,.001F);
     }
     @Test void parryBreakAndNoFreeRefill(){
         var e=new PvpPostureEngine<Fighter>(new Host());var a=new Fighter();a.armor=15;
