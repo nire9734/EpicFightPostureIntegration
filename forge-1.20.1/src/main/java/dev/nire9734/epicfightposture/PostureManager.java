@@ -123,6 +123,14 @@ public final class PostureManager {
         ENGINE.onGuarded(attacker, isProjectile(source));
     }
 
+    /** Epic Fight has already decided to break a player's guard. Do not replay the animation. */
+    public static void onNativeGuardBreak(LivingEntity attacker, LivingEntity defender) {
+        if (attacker instanceof Player source && defender instanceof Player target
+                && source != target && !target.level().isClientSide()) {
+            PVP.onNativeGuardBreak(source, target);
+        }
+    }
+
     /** Vanilla and modded ranged attacks: the projectile tag, or a projectile direct entity. */
     private static boolean isProjectile(DamageSource source) {
         return source != null && (source.is(DamageTypeTags.IS_PROJECTILE)
@@ -314,6 +322,18 @@ public final class PostureManager {
                 return current != null && current.getRealAnimation() == patch.getHitAnimation(StunType.NEUTRALIZE);
             } catch (Throwable ignored) {
                 return false;
+            }
+        }
+
+        @Override
+        public boolean isGuardBreakActive(Player player) {
+            ServerPlayerPatch patch = playerPatch(player);
+            if (patch == null) return false;
+            try {
+                var current = patch.getAnimator().getPlayerFor(null);
+                return current != null && ExecutionHandler.isTargetGuardBreak(current.getRealAnimation(), patch);
+            } catch (Throwable ignored) {
+                return isNeutralizeActive(player);
             }
         }
 

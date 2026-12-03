@@ -44,6 +44,9 @@ public final class PvpPostureEngine<P> {
 
         boolean isNeutralizeActive(P player);
 
+        /** Includes Epic Fight's native guard-skill break animations. */
+        boolean isGuardBreakActive(P player);
+
         /** Whether Combat Evolution is executing this player right now. */
         boolean isBeingExecuted(P player);
 
@@ -100,6 +103,20 @@ public final class PvpPostureEngine<P> {
                 settings.guardPostureMultiplier(), projectile, settings.projectileDefenseMultiplier()));
     }
 
+    /**
+     * Epic Fight has already selected GUARD_BREAK against another player.
+     * Clear the unpaid remainder without applying NEUTRALIZE or changing skill
+     * affordability. Native guard breaks still occur during EFPI recovery.
+     */
+    public void onNativeGuardBreak(P attacker, P defender) {
+        if (attacker == null || defender == null || attacker == defender
+                || !host.isEnabled() || !host.isAlive(defender)
+                || !(host.maxStamina(defender) > 0.0F)) return;
+        host.setStamina(defender, 0.0F);
+        host.delayStaminaRegeneration(defender);
+        locks.put(defender, new Lock(Phase.BROKEN));
+    }
+
     private void onDefended(P attacker, float impact, float multiplier) {
         if (!accepts(attacker)) return;
         float cost = PvpStaminaPolicy.defendedCost(impact, multiplier);
@@ -129,8 +146,8 @@ public final class PvpPostureEngine<P> {
             return;
         }
         if (lock.phase == Phase.BROKEN) {
-            // An execution replaces NEUTRALIZE; keep the lock until it ends too.
-            if (!host.isNeutralizeActive(player) && !host.isBeingExecuted(player)) {
+            // Keep the lock through both kinds of break and any subsequent execution.
+            if (!host.isGuardBreakActive(player) && !host.isBeingExecuted(player)) {
                 lock.phase = Phase.RECOVERING;
                 lock.recoveryTicks = PostureTuning.BREAK_RECOVERY_TICKS;
             }

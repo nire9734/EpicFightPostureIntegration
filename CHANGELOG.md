@@ -16,6 +16,7 @@ Each release lists **Added**, **Changed**, **Fixed** and **Removed** items. A **
 - Links to the CurseForge page and the issue tracker in the mod list and on version mismatch screens.
 
 ### Changed
+- With PvP Posture enabled, Epic Fight's native guard breaks caused by another player also clear the defender's remaining stamina and trigger EFPI's recovery protection. The original guard-break animation, skill and dodge requirements, and PvE behavior are unchanged.
 - `guard_posture_damage_enabled` now defaults to `true`: successful normal guards damage the attacker's Posture (25% of a parry by default).
 - Normal guards and Impact Guard now damage Posture with every weapon, including weapons that can parry (for example swords, longswords and tachis).
 - Parrying or guarding a projectile no longer damages the shooter's Posture by default, so ranged mobs are not guard broken from a distance. Set the new multiplier to `1.0` for the previous behavior.

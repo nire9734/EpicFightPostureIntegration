@@ -15,6 +15,7 @@ class PvpPostureEngineTest {
         float weight = 1.0F;
         boolean stunApplies = true;
         boolean stunned;
+        boolean nativeGuardBroken;
         boolean executed;
         int regenDelays;
     }
@@ -32,6 +33,7 @@ class PvpPostureEngineTest {
         @Override public float weightAdjustedCost(Fighter p, float cost) { return cost * p.weight; }
         @Override public boolean applyNeutralize(Fighter p) { p.stunned = p.stunApplies; return p.stunApplies; }
         @Override public boolean isNeutralizeActive(Fighter p) { return p.stunned; }
+        @Override public boolean isGuardBreakActive(Fighter p) { return p.stunned || p.nativeGuardBroken; }
         @Override public boolean isBeingExecuted(Fighter p) { return p.executed; }
         @Override public PostureSettings settings() { return settings; }
         @Override public float attackCoefficient() { return PostureTuning.BASE_ATTACK_POSTURE_COEFFICIENT; }
@@ -122,6 +124,61 @@ class PvpPostureEngineTest {
         player.alive = false;
         engine.onParried(player, 3.0F, false);
         assertEquals(15.0F, player.stamina);
+    }
+
+    @Test
+    void nativePvpGuardBreakClearsRemainderAndPreservesNativeAnimation() {
+        Fighter attacker = new Fighter();
+        player.stamina = 4.0F;
+        player.nativeGuardBroken = true;
+        engine.onNativeGuardBreak(attacker, player);
+        assertEquals(0.0F, player.stamina);
+        assertEquals(15.0F, attacker.stamina, "failed guards do not drain the attacker");
+        assertFalse(player.stunned, "do not replace the native animation with NEUTRALIZE");
+        assertEquals(1, player.regenDelays);
+        for (int i = 0; i < 100; i++) engine.tick(player);
+        assertTrue(engine.isLocked(player), "protect throughout native guard break");
+
+        player.stamina = 10.0F;
+        engine.onHit(player, 20.0F, 20.0F, 5.0F, 3.0F);
+        assertEquals(10.0F, player.stamina);
+        player.nativeGuardBroken = false;
+        player.executed = true;
+        for (int i = 0; i < 100; i++) engine.tick(player);
+        assertTrue(engine.isLocked(player), "protect through execution");
+        player.executed = false;
+        engine.tick(player);
+        for (int i = 0; i < PostureTuning.BREAK_RECOVERY_TICKS - 1; i++) engine.tick(player);
+        assertTrue(engine.isLocked(player));
+        engine.tick(player);
+        assertFalse(engine.isLocked(player));
+    }
+
+    @Test
+    void nativeGuardBreakIgnoresDisabledSelfAndNonPlayerSources() {
+        Fighter attacker = new Fighter();
+        player.stamina = 4.0F;
+        host.enabled = false;
+        engine.onNativeGuardBreak(attacker, player);
+        host.enabled = true;
+        engine.onNativeGuardBreak(player, player);
+        engine.onNativeGuardBreak(null, player);
+        assertEquals(4.0F, player.stamina);
+        assertEquals(0, player.regenDelays);
+        assertFalse(engine.isLocked(player));
+    }
+
+    @Test
+    void nativeGuardBreakStillClearsStaminaDuringRecovery() {
+        Fighter attacker = new Fighter();
+        engine.onNativeGuardBreak(attacker, player);
+        engine.tick(player);
+        player.stamina = 4.0F;
+        player.nativeGuardBroken = true;
+        engine.onNativeGuardBreak(attacker, player);
+        assertEquals(0.0F, player.stamina);
+        for (int i = 0; i < 100; i++) engine.tick(player);
+        assertTrue(engine.isLocked(player));
     }
 
     @Test
