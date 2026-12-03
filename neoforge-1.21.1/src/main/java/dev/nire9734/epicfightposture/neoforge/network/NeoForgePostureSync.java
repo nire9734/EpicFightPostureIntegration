@@ -2,7 +2,10 @@ package dev.nire9734.epicfightposture.neoforge.network;
 
 import java.util.Map;
 import java.util.WeakHashMap;
+import dev.nire9734.epicfightposture.HookGuard;
 import dev.nire9734.epicfightposture.NeoForgePostureServerEvents;
+import dev.nire9734.epicfightposture.PostureEngine;
+import dev.nire9734.epicfightposture.PostureTuning;
 import dev.nire9734.epicfightposture.client.ClientPostureStore;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
@@ -28,33 +31,41 @@ public final class NeoForgePostureSync {
     public static synchronized void register() {
         if (registered) return;
         registered = true;
-        NeoForge.EVENT_BUS.addListener(NeoForgePostureSync::onStartTracking);
+        NeoForge.EVENT_BUS.addListener(PlayerEvent.StartTracking.class,
+                event -> HookGuard.run("start tracking", () -> onStartTracking(event)));
         NeoForge.EVENT_BUS.addListener(NeoForgePostureSync::onLeave);
     }
 
-    public static void syncPeriodic(LivingEntity mob, NeoForgePostureServerEvents.SyncState state) {
-        if (Math.floorMod(mob.tickCount + mob.getId(), 4) == 0) syncNow(mob, state);
+    public static void syncPeriodic(LivingEntity mob, PostureEngine.SyncState state) {
+        if (Math.floorMod(mob.tickCount + mob.getId(), PostureTuning.SYNC_INTERVAL_TICKS) != 0) return;
+        if (state == null) {
+            // As in Forge: a state that became unavailable clears the client HUD entry.
+            removeNow(mob);
+            return;
+        }
+        syncNow(mob, state);
     }
 
-    public static void syncNow(LivingEntity mob, NeoForgePostureServerEvents.SyncState state) {
-        if (mob.level().isClientSide()) return;
+    /** A null state (blacklisted or untracked mob) has nothing to send. */
+    public static void syncNow(LivingEntity mob, PostureEngine.SyncState state) {
+        if (state == null || mob.level().isClientSide()) return;
         Snapshot next = new Snapshot(state.current(), state.max(), state.broken());
         if (next.same(LAST.get(mob))) return;
         LAST.put(mob, next);
-        PacketDistributor.sendToPlayersTrackingEntity(mob, packet(mob, next, true));
+        PacketDistributor.sendToPlayersTrackingEntityAndSelf(mob, packet(mob, next, true));
     }
 
     public static void removeNow(LivingEntity mob) {
         Snapshot old = LAST.remove(mob);
         if (old != null && !mob.level().isClientSide()) {
-            PacketDistributor.sendToPlayersTrackingEntity(mob, packet(mob, old, false));
+            PacketDistributor.sendToPlayersTrackingEntityAndSelf(mob, packet(mob, old, false));
         }
     }
 
     private static void onStartTracking(PlayerEvent.StartTracking event) {
         if (!(event.getEntity() instanceof ServerPlayer player) ||
                 !(event.getTarget() instanceof LivingEntity mob)) return;
-        NeoForgePostureServerEvents.SyncState state = NeoForgePostureServerEvents.stateForTracking(mob);
+        PostureEngine.SyncState state = NeoForgePostureServerEvents.stateForTracking(mob);
         if (state != null) {
             Snapshot snapshot = new Snapshot(state.current(), state.max(), state.broken());
             PacketDistributor.sendToPlayer(player, packet(mob, snapshot, true));

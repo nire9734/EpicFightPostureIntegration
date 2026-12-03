@@ -42,6 +42,10 @@ public final class EpicFightPostureIntegration {
             ClientConfigRegistration.register(context);
         }
 
+        ExecutionRange.install(PostureServerConfig::serverExecutionRangeMultiplier,
+                PostureServerConfig::clientExecutionRangeMultiplier);
+        ExecutionRange.installPvpPolicy(PostureServerConfig::serverPvpEnabled, PostureServerConfig::clientPvpEnabled);
+        ExecutionRange.installAssassinationPolicy(PostureServerConfig::serverPvpAssassinationEnabled, PostureServerConfig::clientPvpAssassinationEnabled);
         VanillaHumanoidCompat.bootstrap();
         BridgeNetwork.init();
     }

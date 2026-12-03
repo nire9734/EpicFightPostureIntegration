@@ -4,6 +4,7 @@ import java.util.ArrayDeque;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.Set;
+import net.shelmarow.combat_evolution.execution.ExecutionHandler;
 import yesman.epicfight.api.animation.Joint;
 import yesman.epicfight.api.animation.types.StaticAnimation;
 import yesman.epicfight.api.asset.AssetAccessor;
@@ -113,6 +114,20 @@ public final class PostureExecutionEligibility {
             return pending(Reason.ANIMATOR_NOT_READY);
         }
         return READY;
+    }
+
+    /** CE is the authority on whether the current animation permits execution.
+     * Callers still require a distinct neutralize animation before admitting a mob.
+     */
+    public static boolean isGuardBreakActive(LivingEntityPatch<?> patch) {
+        if (patch == null) return false;
+        try {
+            var current = patch.getAnimator().getPlayerFor(null);
+            return current != null && ExecutionHandler.isTargetGuardBreak(current.getRealAnimation(), patch);
+        } catch (RuntimeException | LinkageError failure) {
+            HookGuard.report("mob guard-break detection", failure);
+            return false;
+        }
     }
 
     /** Check the animation reference independently of patch/Animator readiness. */

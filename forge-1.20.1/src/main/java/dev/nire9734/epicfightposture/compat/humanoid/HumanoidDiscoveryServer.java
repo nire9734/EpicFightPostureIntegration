@@ -5,7 +5,6 @@ import dev.nire9734.epicfightposture.EpicFightPostureIntegration;
 import dev.nire9734.epicfightposture.network.BridgeNetwork;
 import dev.nire9734.epicfightposture.network.HumanoidDiscoveryRequestPacket;
 import dev.nire9734.epicfightposture.sync.ForgePostureCoverage;
-import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.EntityType;
@@ -27,6 +26,8 @@ public final class HumanoidDiscoveryServer {
     private static final Logger LOGGER = LogUtils.getLogger();
     private static final int REQUIRED_PERMISSION_LEVEL = 2;
     private static final RendererDiscoverySessions SESSIONS = new RendererDiscoverySessions();
+    private static final RendererDiscoveryUpload.Assembler<ResourceLocation> UPLOADS =
+            new RendererDiscoveryUpload.Assembler<>();
 
     @SubscribeEvent
     public static void onPlayerLogin(PlayerEvent.PlayerLoggedInEvent event) {
@@ -58,6 +59,7 @@ public final class HumanoidDiscoveryServer {
     public static synchronized void onPlayerLogout(PlayerEvent.PlayerLoggedOutEvent event) {
         if (event.getEntity() instanceof ServerPlayer player) {
             SESSIONS.clear(player.getUUID());
+            UPLOADS.clear(player.getUUID());
         }
     }
 
@@ -80,25 +82,49 @@ public final class HumanoidDiscoveryServer {
         BridgeNetwork.sendPlayer(player, new HumanoidDiscoveryRequestPacket(nonce));
     }
 
+    /** Buffers one chunk; the report is processed once every chunk for the nonce has arrived. */
     public static synchronized void handleUpload(
             ServerPlayer sender,
             UUID nonce,
             String environmentFingerprint,
-            Set<ResourceLocation> inspected,
-            Set<ResourceLocation> vanillaHumanoid,
-            Set<ResourceLocation> extendedHumanoid,
-            Set<ResourceLocation> vanillaSpider) {
+            RendererDiscoveryUpload.Chunk<ResourceLocation> chunk) {
         if (FMLEnvironment.dist != Dist.DEDICATED_SERVER
                 || sender == null
                 || !sender.hasPermissions(REQUIRED_PERMISSION_LEVEL)) {
             return;
         }
 
-        if (!SESSIONS.consume(sender.getUUID(), nonce)) {
+        // Only a nonce this server issued may buffer data.
+        if (!SESSIONS.isPending(sender.getUUID(), nonce)) {
             LOGGER.warn("EFPI ignored an unexpected or expired renderer discovery reply from {}",
                     sender.getGameProfile().getName());
             return;
         }
+        RendererDiscoveryUpload.Result<ResourceLocation> upload = UPLOADS.accept(
+                sender.getUUID(), nonce, environmentFingerprint, chunk.index(), chunk.count(),
+                chunk.inspected(), chunk.vanillaHumanoid(), chunk.extendedHumanoid(), chunk.vanillaSpider());
+        if (upload.status() == RendererDiscoveryUpload.Status.INCOMPLETE) {
+            return;
+        }
+        SESSIONS.consume(sender.getUUID(), nonce);
+        if (upload.status() == RendererDiscoveryUpload.Status.REJECTED) {
+            LOGGER.warn("EFPI rejected renderer discovery reply from {}: {}",
+                    sender.getGameProfile().getName(), upload.rejection());
+            sender.sendSystemMessage(OperatorNoticeText.failure());
+            return;
+        }
+        RendererDiscoveryUpload.Report<ResourceLocation> report = upload.report();
+        processReport(sender, report.fingerprint(), report.inspected(), report.vanillaHumanoid(),
+                report.extendedHumanoid(), report.vanillaSpider());
+    }
+
+    private static void processReport(
+            ServerPlayer sender,
+            String environmentFingerprint,
+            Set<ResourceLocation> inspected,
+            Set<ResourceLocation> vanillaHumanoid,
+            Set<ResourceLocation> extendedHumanoid,
+            Set<ResourceLocation> vanillaSpider) {
 
         RendererDiscoveryReportProcessor.Outcome outcome = RendererDiscoveryReportProcessor.process(
                 sender.getUUID(), environmentFingerprint, inspected,
@@ -113,14 +139,14 @@ public final class HumanoidDiscoveryServer {
         if (error != RendererDiscoveryShared.ValidationError.NONE) {
             LOGGER.warn("EFPI rejected renderer discovery reply from {}: {}",
                     sender.getGameProfile().getName(), error);
-            sender.sendSystemMessage(Component.literal(RendererDiscoveryShared.reportErrorNotice()));
+            sender.sendSystemMessage(OperatorNoticeText.failure());
             return;
         }
 
         if (!outcome.accepted()) {
             LOGGER.warn("EFPI ignored renderer discovery report from {} because the cache is full",
                     sender.getGameProfile().getName());
-            sender.sendSystemMessage(Component.literal(RendererDiscoveryShared.reportErrorNotice()));
+            sender.sendSystemMessage(OperatorNoticeText.failure());
             return;
         }
         LOGGER.info("{}", outcome.acceptanceSummary(sender.getGameProfile().getName()));
@@ -131,9 +157,9 @@ public final class HumanoidDiscoveryServer {
             LOGGER.warn("EFPI could not refresh {} existing mobs after discovery from {}",
                     refresh.failed(), sender.getGameProfile().getName());
         }
-        String notice = outcome.operatorNotice();
+        RendererDiscoveryShared.OperatorNotice notice = outcome.operatorNotice();
         if (notice != null) {
-            sender.sendSystemMessage(Component.literal(notice));
+            sender.sendSystemMessage(OperatorNoticeText.of(notice));
         }
     }
 

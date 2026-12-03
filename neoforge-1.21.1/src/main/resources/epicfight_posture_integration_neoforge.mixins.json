@@ -6,7 +6,9 @@
   "mixins": [
     "ParryDetectionMixin",
     "NormalGuardDetectionMixin",
-    "NeoForgeSpiderExecutionMixin"
+    "NeoForgeSpiderExecutionMixin",
+    "NeoForgeExecutionRangeMixin",
+    "PvpStaminaRegenerationMixin"
   ],
   "injectors": {
     "defaultRequire": 1
@@ -24,6 +26,8 @@
     "NeoForgeOutlineBufferSourceMixin",
     "NeoForgeModelPartLayerPoseMixin",
     "NeoForgeLionfishAdvancedModelBoxLayerPoseMixin",
-    "NeoForgeLionfishBasicEntityModelLayerMeshMixin"
+    "NeoForgeLionfishBasicEntityModelLayerMeshMixin",
+    "NeoForgeExecutionHudRangeMixin",
+    "NeoForgeExecutionKeyRangeMixin"
   ]
 }

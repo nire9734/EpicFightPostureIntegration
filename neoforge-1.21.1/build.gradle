@@ -14,6 +14,9 @@ java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 
 neoForge {
     version = project.neo_version
+    // Shared tests reference Minecraft types directly; use the same modding
+    // dependencies without launching a game or a test server.
+    addModdingDependenciesTo(sourceSets.test)
 
     runs {
         client {
@@ -39,6 +42,13 @@ sourceSets {
         java {
             srcDir('../common/src/main/java')
             include 'dev/nire9734/epicfightposture/PostureBalance.java'
+            include 'dev/nire9734/epicfightposture/PostureTuning.java'
+            include 'dev/nire9734/epicfightposture/PostureInputs.java'
+            include 'dev/nire9734/epicfightposture/NetworkProtocol.java'
+            include 'dev/nire9734/epicfightposture/SpecialRenderFailures.java'
+            include 'dev/nire9734/epicfightposture/HookGuard.java'
+            include 'dev/nire9734/epicfightposture/ExecutionRangePolicy.java'
+            include 'dev/nire9734/epicfightposture/ExecutionRange.java'
             include 'dev/nire9734/epicfightposture/GuardPosturePolicy.java'
             include 'dev/nire9734/epicfightposture/CompatibilityImpactPolicy.java'
             include 'dev/nire9734/epicfightposture/AutomaticPatchSafety.java'
@@ -47,6 +57,13 @@ sourceSets {
             include 'dev/nire9734/epicfightposture/PostureConfigPolicy.java'
             include 'dev/nire9734/epicfightposture/PostureDeathSafety.java'
             include 'dev/nire9734/epicfightposture/PostureRuntimeState.java'
+            include 'dev/nire9734/epicfightposture/PostureEngine.java'
+            include 'dev/nire9734/epicfightposture/PvpPostureEngine.java'
+            include 'dev/nire9734/epicfightposture/EpicFightPvpHost.java'
+            include 'dev/nire9734/epicfightposture/EpicFightDefenseHooks.java'
+            include 'dev/nire9734/epicfightposture/PvpStaminaPolicy.java'
+            include 'dev/nire9734/epicfightposture/PostureHost.java'
+            include 'dev/nire9734/epicfightposture/PostureSettings.java'
             include 'dev/nire9734/epicfightposture/PostureExecutionEligibility.java'
             include 'dev/nire9734/epicfightposture/PostureCoverageReport.java'
             include 'dev/nire9734/epicfightposture/NeoForgeEntityAttributeAdapter.java'
@@ -54,6 +71,8 @@ sourceSets {
             include 'dev/nire9734/epicfightposture/NeoForgeCompatibilityDamage.java'
             include 'dev/nire9734/epicfightposture/NeoForgeMissingHumanoidNeutralize.java'
             include 'dev/nire9734/epicfightposture/client/ClientPostureStore.java'
+            include 'dev/nire9734/epicfightposture/client/ServerVersionNotice.java'
+            include 'dev/nire9734/epicfightposture/client/SpecialRenderGuard.java'
             include 'dev/nire9734/epicfightposture/client/PostureHudPolicy.java'
             include 'dev/nire9734/epicfightposture/client/PostureHudGeometry.java'
             include 'dev/nire9734/epicfightposture/neoforge/**'
@@ -61,6 +80,8 @@ sourceSets {
             include 'dev/nire9734/epicfightposture/compat/humanoid/RendererDiscoveryStore.java'
             include 'dev/nire9734/epicfightposture/compat/humanoid/RendererDiscoveryRuntime.java'
             include 'dev/nire9734/epicfightposture/compat/humanoid/RendererDiscoverySessions.java'
+            include 'dev/nire9734/epicfightposture/compat/humanoid/RendererDiscoveryUpload.java'
+            include 'dev/nire9734/epicfightposture/compat/humanoid/OperatorNoticeText.java'
             include 'dev/nire9734/epicfightposture/compat/humanoid/RendererDiscoveryReportProcessor.java'
             include 'dev/nire9734/epicfightposture/compat/humanoid/ModSetFingerprint.java'
             include 'dev/nire9734/epicfightposture/compat/humanoid/rig/**'
@@ -77,20 +98,31 @@ sourceSets {
             srcDir('../common/src/test/java')
             srcDir('src/test/java')
             include 'dev/nire9734/epicfightposture/PostureBalanceTest.java'
+            include 'dev/nire9734/epicfightposture/PostureInputsTest.java'
             include 'dev/nire9734/epicfightposture/GuardPosturePolicyTest.java'
             include 'dev/nire9734/epicfightposture/PostureConfigEntriesTest.java'
             include 'dev/nire9734/epicfightposture/AutomaticPatchSafetyTest.java'
             include 'dev/nire9734/epicfightposture/PostureDeathSafetyTest.java'
             include 'dev/nire9734/epicfightposture/PostureRuntimeStateTest.java'
+            include 'dev/nire9734/epicfightposture/PostureEngineTest.java'
+            include 'dev/nire9734/epicfightposture/PvpPostureEngineTest.java'
             include 'dev/nire9734/epicfightposture/PostureCoverageReportTest.java'
             include 'dev/nire9734/epicfightposture/client/PostureHudPolicyTest.java'
+            include 'dev/nire9734/epicfightposture/client/ClientPostureStoreTest.java'
+            include 'dev/nire9734/epicfightposture/client/ServerVersionNoticeTest.java'
+            include 'dev/nire9734/epicfightposture/SpecialRenderFailuresTest.java'
+            include 'dev/nire9734/epicfightposture/ExecutionRangePolicyTest.java'
+            include 'dev/nire9734/epicfightposture/HookGuardTest.java'
+            include 'dev/nire9734/epicfightposture/PostureExecutionEligibilityTest.java'
+            include 'dev/nire9734/epicfightposture/client/SpecialRenderGuardTest.java'
             include 'dev/nire9734/epicfightposture/client/PostureHudGeometryTest.java'
             include 'dev/nire9734/epicfightposture/compat/humanoid/RendererDiscoverySharedTest.java'
             include 'dev/nire9734/epicfightposture/compat/humanoid/RendererDiscoverySessionsTest.java'
+            include 'dev/nire9734/epicfightposture/compat/humanoid/RendererDiscoveryUploadTest.java'
             include 'dev/nire9734/epicfightposture/compat/humanoid/RendererDiscoveryReportRulesTest.java'
-            // This Minecraft-type-dependent store test runs under Forge's
-            // deobfuscated test classpath; ModDevGradle does not expose
-            // net.minecraft classes to the plain JUnit test source set.
+            include 'dev/nire9734/epicfightposture/compat/humanoid/RendererDiscoveryStoreTest.java'
+            include 'dev/nire9734/epicfightposture/compat/humanoid/RendererDiscoveryRuntimeTest.java'
+            include 'dev/nire9734/epicfightposture/compat/humanoid/RendererDiscoveryReportProcessorTest.java'
             include 'dev/nire9734/epicfightposture/compat/humanoid/ModSetFingerprintTest.java'
             include 'dev/nire9734/epicfightposture/compat/humanoid/rig/**'
             include 'dev/nire9734/epicfightposture/compat/humanoid/retarget/**'
@@ -129,6 +161,9 @@ dependencies {
     localRuntime "curse.maven:epic-fight-mod-${epic_fight_project}:${epic_fight_file}"
     localRuntime "curse.maven:combat-evolution-${combat_evolution_project}:${combat_evolution_file}"
 
+    // compileOnly mod dependencies are not inherited by the JUnit source set.
+    testImplementation "curse.maven:epic-fight-mod-${epic_fight_project}:${epic_fight_file}"
+    testImplementation "curse.maven:combat-evolution-${combat_evolution_project}:${combat_evolution_file}"
     testImplementation platform('org.junit:junit-bom:5.10.3')
     testImplementation 'org.junit.jupiter:junit-jupiter'
     // Gradle 9 no longer supplies the JUnit Platform launcher implicitly.
@@ -145,7 +180,10 @@ tasks.named('processResources', ProcessResources).configure {
         mod_id: mod_id,
         mod_name: mod_name,
         mod_version: mod_version,
-        mod_license: mod_license
+        mod_authors: mod_authors,
+        mod_license: mod_license,
+        mod_display_url: mod_display_url,
+        mod_issue_tracker_url: mod_issue_tracker_url
     ]
     inputs.properties(replacements)
     filesMatching('META-INF/neoforge.mods.toml') {

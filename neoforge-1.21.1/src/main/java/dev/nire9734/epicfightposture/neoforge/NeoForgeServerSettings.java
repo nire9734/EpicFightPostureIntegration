@@ -2,6 +2,8 @@ package dev.nire9734.epicfightposture.neoforge;
 
 import com.mojang.logging.LogUtils;
 import dev.nire9734.epicfightposture.PostureConfigEntries;
+import dev.nire9734.epicfightposture.ExecutionRange;
+import net.neoforged.neoforge.server.ServerLifecycleHooks;
 import dev.nire9734.epicfightposture.PostureConfigPolicy;
 import java.util.HashSet;
 import java.util.List;
@@ -21,19 +23,20 @@ import org.slf4j.Logger;
  */
 public final class NeoForgeServerSettings {
     private static final Logger LOGGER = LogUtils.getLogger();
+    /** Server policy synchronized to clients: compatibility, execution range and PvP permission. */
     public record Snapshot(
-            double globalMultiplier,
-            double minimumPosture,
-            boolean useArmorScaling,
             boolean vanillaHumanoid,
             boolean extendedHumanoid,
             boolean vanillaSpider,
             Set<ResourceLocation> entityBlacklist,
             Set<String> modAllowlist,
-            Set<String> modDenylist) {
+            Set<String> modDenylist,
+            double executionRangeMultiplier,
+            boolean pvpEnabled, boolean pvpAssassinationEnabled) {
         public Snapshot {
-            if (!Double.isFinite(globalMultiplier) || globalMultiplier <= 0.0D) globalMultiplier = 1.0D;
-            if (!Double.isFinite(minimumPosture) || minimumPosture <= 0.0D) minimumPosture = 1.0D;
+            if (!Double.isFinite(executionRangeMultiplier) || executionRangeMultiplier < 0.0D) {
+                executionRangeMultiplier = 0.0D;
+            }
             entityBlacklist = entityBlacklist == null ? Set.of() : Set.copyOf(entityBlacklist);
             modAllowlist = modAllowlist == null ? Set.of() : Set.copyOf(modAllowlist);
             modDenylist = modDenylist == null ? Set.of() : Set.copyOf(modDenylist);
@@ -57,7 +60,7 @@ public final class NeoForgeServerSettings {
                                  Map<ResourceLocation, Float> parryDamageMultipliers) {}
 
     private static final Snapshot CLIENT_FAIL_CLOSED = new Snapshot(
-            1.0D, 1.0D, true, false, false, false, Set.of(), Set.of(), Set.of());
+            false, false, false, Set.of(), Set.of(), Set.of(), 0.0D, false, false);
     private static volatile LocalSettings local;
     private static volatile boolean localConfigReady;
     private static volatile Snapshot remote;
@@ -65,10 +68,74 @@ public final class NeoForgeServerSettings {
     public static synchronized void invalidateLocal() {
         local = null;
         localConfigReady = true;
+        warnIfParryRangeInverted();
+    }
+
+    /** Diagnostics only: a failed read must never interrupt config loading. */
+    private static void warnIfParryRangeInverted() {
+        try {
+            double max = NeoForgePostureConfig.PARRY_BASE_MAX_PERCENT.get();
+            double min = NeoForgePostureConfig.PARRY_BASE_MIN_PERCENT.get();
+            if (PostureConfigPolicy.isParryRangeInverted(max, min)) {
+                LOGGER.warn(PostureConfigPolicy.INVERTED_PARRY_RANGE_WARNING, min, max);
+            }
+        } catch (RuntimeException ignored) {
+            // The balance math already orders the range; the warning is optional.
+        }
+    }
+
+    /**
+     * Effective execution range multiplier from this installation's server.toml
+     * (server side); 0.0 when weapon scaling is switched off.
+     */
+    public static double serverExecutionRangeMultiplier() {
+        try {
+            return NeoForgePostureConfig.EXECUTION_RANGE_SCALING_ENABLED.get()
+                    ? NeoForgePostureConfig.EXECUTION_RANGE_MULTIPLIER.get() : 0.0D;
+        } catch (RuntimeException notLoaded) {
+            return 0.0D;
+        }
+    }
+
+    public static boolean serverPvpEnabled() {
+        try {
+            return ExecutionRange.effectiveServerPvp(NeoForgePostureConfig.PVP_POSTURE_ENABLED.get(), ServerLifecycleHooks.getCurrentServer());
+        } catch (RuntimeException notLoaded) {
+            return false;
+        }
+    }
+
+    public static boolean serverPvpAssassinationEnabled() {
+        try { return serverPvpEnabled() && NeoForgePostureConfig.PVP_ASSASSINATION_ENABLED.get(); }
+        catch (RuntimeException notLoaded) { return false; }
+    }
+
+    public static boolean clientPvpAssassinationEnabled() {
+        Snapshot snapshot = remote;
+        return snapshot != null && snapshot.pvpEnabled() && snapshot.pvpAssassinationEnabled();
+    }
+
+    public static boolean clientPvpEnabled() {
+        Snapshot snapshot = remote;
+        return snapshot != null && snapshot.pvpEnabled();
+    }
+
+    /** The server's synchronized multiplier on a client; Combat Evolution defaults until it arrives. */
+    public static double clientExecutionRangeMultiplier() {
+        Snapshot fromServer = remote;
+        return fromServer == null ? 0.0D : fromServer.executionRangeMultiplier();
     }
 
     public static Snapshot localSnapshot() {
-        return localSettings().snapshot();
+        Snapshot cached = localSettings().snapshot();
+        // The cache may have been populated before a server existed. Do not send
+        // a stale PvP permission after starting another integrated server.
+        boolean pvp = serverPvpEnabled();
+        boolean assassination = serverPvpAssassinationEnabled();
+        if (cached.pvpEnabled() == pvp && cached.pvpAssassinationEnabled() == assassination) return cached;
+        return new Snapshot(cached.vanillaHumanoid(), cached.extendedHumanoid(), cached.vanillaSpider(),
+                cached.entityBlacklist(), cached.modAllowlist(), cached.modDenylist(),
+                cached.executionRangeMultiplier(), pvp, assassination);
     }
 
     /** Server-only attack damage multiplier; an entity override replaces the global one. */
@@ -93,13 +160,13 @@ public final class NeoForgeServerSettings {
                 if (result == null) {
                     boolean automatic = NeoForgePostureConfig.AUTOMATIC_COMPATIBILITY.get();
                     Snapshot snapshot = new Snapshot(
-                            1.0D, // Legacy network field; maximum Posture is fixed at multiplier 1.0.
-                            1.0D, true, automatic, automatic, automatic,
+                            automatic, automatic, automatic,
                             PostureConfigEntries.entityBlacklist(NeoForgePostureConfig.ENTITY_BLACKLIST.get(),
                                     ResourceLocation::tryParse,
                                     raw -> LOGGER.warn("Ignoring invalid entity ID '{}' in entities.entity_blacklist", raw)),
                             parseNamespaces(NeoForgePostureConfig.MOD_ALLOWLIST.get(), "compatibility.mod_allowlist"),
-                            parseNamespaces(NeoForgePostureConfig.MOD_DENYLIST.get(), "compatibility.mod_denylist"));
+                            parseNamespaces(NeoForgePostureConfig.MOD_DENYLIST.get(), "compatibility.mod_denylist"),
+                            serverExecutionRangeMultiplier(), serverPvpEnabled(), serverPvpAssassinationEnabled());
                     Map<ResourceLocation, Float> attackOverrides = PostureConfigEntries.entityMultipliers(
                             NeoForgePostureConfig.ATTACK_POSTURE_DAMAGE_MULTIPLIERS.get(), ResourceLocation::tryParse,
                             raw -> LOGGER.warn("Ignoring invalid entity multiplier '{}' in entities.attack_posture_damage_multipliers", raw));

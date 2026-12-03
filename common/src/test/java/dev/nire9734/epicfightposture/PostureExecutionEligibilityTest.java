@@ -7,6 +7,11 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 
 class PostureExecutionEligibilityTest {
     @Test
+    void missingPatchCannotHaveAnActiveGuardBreak() {
+        assertFalse(PostureExecutionEligibility.isGuardBreakActive(null));
+    }
+
+    @Test
     void missingPatchIsNeverAdmitted() {
         PostureExecutionEligibility.Result result =
                 PostureExecutionEligibility.evaluate(null, false, false, null, true);

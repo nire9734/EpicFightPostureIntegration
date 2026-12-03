@@ -1,6 +1,8 @@
 package dev.nire9734.epicfightposture.neoforge.network;
 
+import dev.nire9734.epicfightposture.NetworkProtocol;
 import dev.nire9734.epicfightposture.client.ClientPostureStore;
+import dev.nire9734.epicfightposture.client.ServerVersionNotice;
 import dev.nire9734.epicfightposture.neoforge.NeoForgeServerSettings;
 import dev.nire9734.epicfightposture.neoforge.compat.NeoForgeAutoCompatibility;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
@@ -19,7 +21,12 @@ import dev.nire9734.epicfightposture.neoforge.client.NeoForgeRendererDiscoveryCl
  */
 public final class NeoForgePostureNetworking {
     public static void registerPayloads(RegisterPayloadHandlersEvent event) {
-        PayloadRegistrar registrar = event.registrar("3");
+        // NeoForge prints this on its mismatch screen, e.g. "the server wants
+        // it to be version: mod 3.3.0 or later!", instead of an opaque number.
+        PayloadRegistrar registrar = event.registrar(NetworkProtocol.VERSION);
+        registrar.playToClient(
+                NeoForgeServerVersionPayload.TYPE, NeoForgeServerVersionPayload.STREAM_CODEC,
+                (payload, context) -> ServerVersionNotice.receive(payload.version()));
         registrar.playToClient(
                 PostureStatePayload.TYPE, PostureStatePayload.STREAM_CODEC,
                 NeoForgePostureNetworking::receiveOnClient);
@@ -54,12 +61,9 @@ public final class NeoForgePostureNetworking {
     private static void receiveOnClient(PostureStatePayload payload, IPayloadContext context) {
         // NeoForge's default payload handler thread is the logical main thread.
         if (payload.present()) {
-            if (payload.uuid() != null
-                    && Float.isFinite(payload.current()) && Float.isFinite(payload.max())
-                    && payload.max() > 0.0F) {
-                ClientPostureStore.update(payload.entityId(), payload.uuid(),
-                        payload.current(), payload.max(), payload.broken());
-            }
+            // ClientPostureStore drops malformed snapshots for both loaders.
+            ClientPostureStore.update(payload.entityId(), payload.uuid(),
+                    payload.current(), payload.max(), payload.broken());
         } else {
             ClientPostureStore.remove(payload.entityId(), payload.uuid());
         }

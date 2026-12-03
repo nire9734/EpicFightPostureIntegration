@@ -1,395 +1,154 @@
 package dev.nire9734.epicfightposture;
 
 import com.mojang.logging.LogUtils;
-import org.slf4j.Logger;
-import java.util.Map;
-import java.util.WeakHashMap;
 import dev.nire9734.epicfightposture.neoforge.NeoForgePostureConfig;
 import dev.nire9734.epicfightposture.neoforge.NeoForgePostureCoverage;
 import dev.nire9734.epicfightposture.neoforge.NeoForgeServerSettings;
 import dev.nire9734.epicfightposture.neoforge.compat.NeoForgeAutoCompatibility;
+import dev.nire9734.epicfightposture.neoforge.compat.NeoForgeLightweightSpiderPatch;
+import dev.nire9734.epicfightposture.neoforge.compat.NeoForgeSpiderExecutionSupport;
+import dev.nire9734.epicfightposture.neoforge.network.NeoForgePostureSync;
+import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
-import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.attributes.DefaultAttributes;
 import net.minecraft.world.entity.player.Player;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
 import net.neoforged.neoforge.event.tick.EntityTickEvent;
-import yesman.epicfight.api.animation.types.StaticAnimation;
-import yesman.epicfight.api.asset.AssetAccessor;
-import yesman.epicfight.world.capabilities.EpicFightCapabilities;
-import yesman.epicfight.world.capabilities.entitypatch.LivingEntityPatch;
-import yesman.epicfight.world.damagesource.StunType;
 import net.shelmarow.combat_evolution.ai.CEHumanoidPatch;
 import net.shelmarow.combat_evolution.ai.iml.CustomExecuteEntity;
 import net.shelmarow.combat_evolution.api.event.OnExecutionStartEvent;
 import net.shelmarow.combat_evolution.execution.ExecutionHandler;
-import yesman.epicfight.model.armature.HumanoidArmature;
+import org.slf4j.Logger;
 import yesman.epicfight.skill.guard.GuardSkill;
+import yesman.epicfight.world.capabilities.EpicFightCapabilities;
+import yesman.epicfight.world.capabilities.entitypatch.LivingEntityPatch;
+import yesman.epicfight.world.damagesource.StunType;
 
-/** NeoForge server adapter for the shared posture balance and runtime state. */
+/**
+ * NeoForge 1.21.1 adapter for the shared {@link PostureEngine}. The engine owns
+ * every Posture state transition; this class supplies NeoForge, Epic Fight and
+ * Combat Evolution access, and reads direct-hit damage from NeoForge's
+ * post-damage event.
+ */
 public final class NeoForgePostureServerEvents {
     private static final Logger LOGGER = LogUtils.getLogger();
-    private static final int RECOVERY_TICKS = 60;
-    private static final Map<LivingEntity, PostureRuntimeState> STATES = new WeakHashMap<>();
-    private static final Map<LivingEntity, Integer> PENDING_EXECUTION_START = new WeakHashMap<>();
+    private static final PostureEngine<LivingEntity> ENGINE = new PostureEngine<>(new NeoForgeHost());
+    /** Player-versus-player Posture on Epic Fight stamina. */
+    private static final PvpPostureEngine<Player> PVP = new PvpPostureEngine<>(
+            new EpicFightPvpHost(NeoForgeServerSettings::serverPvpEnabled,
+                    NeoForgePostureServerEvents::pvpSettings, NeoForgePostureServerEvents::pvpStunArmor));
+    private static final EpicFightDefenseHooks DEFENSE = new EpicFightDefenseHooks(ENGINE, PVP, NeoForgeCompatibilityDamage::calculateBaseImpact);
     private static boolean registered;
 
     public static synchronized void register() {
         if (registered) return;
         registered = true;
-        NeoForge.EVENT_BUS.addListener(NeoForgePostureServerEvents::onDamage);
-        NeoForge.EVENT_BUS.addListener(NeoForgePostureServerEvents::onTick);
-        NeoForge.EVENT_BUS.addListener(NeoForgePostureServerEvents::onExecutionStart);
-        dev.nire9734.epicfightposture.neoforge.network.NeoForgePostureSync.register();
+        // Every server-side hook runs behind HookGuard: a failure skips Posture
+        // for that event instead of crashing the server tick.
+        NeoForge.EVENT_BUS.addListener(LivingDamageEvent.Post.class,
+                event -> HookGuard.run("damage", () -> onDamage(event)));
+        NeoForge.EVENT_BUS.addListener(EntityTickEvent.Post.class,
+                event -> HookGuard.run("tick", () -> onTick(event)));
+        NeoForge.EVENT_BUS.addListener(OnExecutionStartEvent.class,
+                event -> HookGuard.run("execution start", () -> onExecutionStart(event)));
+        NeoForgePostureSync.register();
         NeoForgePostureCoverage.register();
     }
 
-    // NeoForge fires Post only after applying health loss.
+    /** NeoForge fires Post only after applying health loss, so the event amount is the real loss. */
     private static void onDamage(LivingDamageEvent.Post event) {
-        if (!(event.getEntity().level() instanceof ServerLevel)) return;
         LivingEntity mob = event.getEntity();
-        if (mob == null
-                || !canReceive(mob) || isBlacklisted(mob)) return;
+        if (mob == null || !(mob.level() instanceof ServerLevel)) return;
         Entity offender = GuardSkill.getOffender(event.getSource());
-        if (!(offender instanceof Player) || offender == mob) return;
+        if (!(offender instanceof Player) || offender == mob || !ExecutionRange.allowsExecution(offender, mob)) return;
         float loss = event.getNewDamage();
         if (!Float.isFinite(loss) || loss <= 0.0F) return;
-
-        LivingEntityPatch<?> patch = EpicFightCapabilities.getEntityPatch(mob, LivingEntityPatch.class);
-        if (!isEligiblePostureEntity(mob, patch)) return;
         float impact = NeoForgeCompatibilityDamage.calculateBaseImpact(event.getSource(), loss);
         if (!Float.isFinite(impact) || impact <= 0.0F) return;
-        PostureRuntimeState state = STATES.computeIfAbsent(mob,
-                target -> new PostureRuntimeState(maximumPosture(target)));
-        if (!state.acceptsPostureDamage()) return;
 
         float maxHealth = mob.getMaxHealth();
         float before = Math.min(maxHealth, mob.getHealth() + loss);
-        float pressure = PostureBalance.attackPostureDamage(
-                basePosture(mob), maxHealth, before, loss, impact,
-                .75F * NeoForgeServerSettings.attackPostureDamageMultiplier(
-                        BuiltInRegistries.ENTITY_TYPE.getKey(mob.getType())));
-        if (!Float.isFinite(pressure) || pressure <= 0.0F) return;
-
-        float resistance = PostureBalance.breakResistanceMultiplier(
-                state.completedBreaks,
-                NeoForgePostureConfig.POSTURE_BREAK_RESISTANCE_STEP.get().floatValue(),
-                NeoForgePostureConfig.POSTURE_BREAK_RESISTANCE_MAX.get().floatValue());
-        int delay = PostureBalance.regenDelayTicks(
-                NeoForgePostureConfig.REGEN_DELAY_SECONDS.get().floatValue());
-        float previousPosture = state.current;
-        if (state.applyDamage(pressure, resistance, delay)) {
-            breakPosture(mob, patch, state, delay);
+        if (mob instanceof Player defender) {
+            // Lethal hits never break: the engine checks the defender is alive.
+            PVP.onHit(defender, before, maxHealth, loss, impact);
+            return;
         }
-        if (!(state.current < previousPosture)) return;
-        dev.nire9734.epicfightposture.neoforge.network.NeoForgePostureSync.syncNow(mob, stateForSync(mob));
+        ENGINE.applyAttack(mob, before, maxHealth, loss, impact);
     }
 
     private static void onTick(EntityTickEvent.Post event) {
         if (!(event.getEntity() instanceof LivingEntity mob) || !(mob.level() instanceof ServerLevel)) return;
-        if (!canReceive(mob)) {
-            // As in Forge 3.0.2, retain an active CE execution during death,
-            // but do not keep an orphaned posture HUD state after ordinary death.
-            if (PostureDeathSafety.shouldForgetDeadState(
-                    mob.isAlive(), mob.getHealth(), isExecuting(mob))) {
-                if (STATES.remove(mob) != null) {
-                    dev.nire9734.epicfightposture.neoforge.network.NeoForgePostureSync.removeNow(mob);
-                }
-                PENDING_EXECUTION_START.remove(mob);
-            }
+        if (mob instanceof Player player) {
+            PVP.tick(player);
+            NeoForgePostureSync.syncPeriodic(player, PVP.snapshot(player));
             return;
         }
-        PostureRuntimeState state = STATES.get(mob);
-        if (state == null) return;
-        if (isBlacklisted(mob)) {
-            STATES.remove(mob);
-            PENDING_EXECUTION_START.remove(mob);
-            dev.nire9734.epicfightposture.neoforge.network.NeoForgePostureSync.removeNow(mob);
-            return;
+        if (ENGINE.tick(mob)) {
+            NeoForgePostureSync.syncPeriodic(mob, stateForSync(mob));
         }
-        // Distribute the ten-tick refresh across entity IDs, as in Forge.
-        if (Math.floorMod(mob.tickCount + mob.getId(), 10) == 0) {
-            float max = maximumPosture(mob);
-            if (Math.abs(max - state.max) >= .01F) state.updateMaximum(max);
-        }
-        if (state.postureState == PostureState.BROKEN || state.postureState == PostureState.EXECUTING) {
-            if (isExecuting(mob)) {
-                boolean pendingExecution = PENDING_EXECUTION_START.remove(mob) != null;
-                if (pendingExecution || state.postureState != PostureState.EXECUTING) {
-                    NeoForgePostureCoverage.observeExecution(mob, "CONFIRMED");
-                }
-                if (state.postureState != PostureState.EXECUTING) {
-                    state.enterExecution();
-                    dev.nire9734.epicfightposture.neoforge.network.NeoForgePostureSync.syncNow(mob, stateForSync(mob));
-                } else {
-                    state.current = 0.0F;
-                }
-                return;
-            }
-            if (state.postureState == PostureState.EXECUTING) {
-                Integer activationDeadline = PENDING_EXECUTION_START.get(mob);
-                if (PostureRuntimeState.waitingForExecutionTask(mob.tickCount, activationDeadline)) {
-                    // OnExecutionStartEvent precedes ExecutionTask.onStart().
-                    // Do not return to the vanilla renderer during this gap.
-                    return;
-                }
-                if (PENDING_EXECUTION_START.remove(mob) != null) {
-                    NeoForgePostureCoverage.observeExecution(mob, "TIMEOUT");
-                }
-                state.beginRecovery(RECOVERY_TICKS);
-                dev.nire9734.epicfightposture.neoforge.network.NeoForgePostureSync.syncNow(mob, stateForSync(mob));
-                return;
-            }
-            LivingEntityPatch<?> patch = EpicFightCapabilities.getEntityPatch(mob, LivingEntityPatch.class);
-            if (isActiveNeutralize(patch)) {
-                state.brokenTicks++;
-            } else {
-                state.beginRecovery(RECOVERY_TICKS);
-                dev.nire9734.epicfightposture.neoforge.network.NeoForgePostureSync.syncNow(mob, stateForSync(mob));
-                return;
-            }
-        } else if (state.postureState == PostureState.RECOVERING) {
-            if (state.advanceRecovery(RECOVERY_TICKS)) {
-                dev.nire9734.epicfightposture.neoforge.network.NeoForgePostureSync.syncNow(mob, stateForSync(mob));
-                return;
-            }
-        } else if (state.postureState == PostureState.NORMAL) {
-            state.advanceRegeneration(NeoForgePostureConfig.REGEN_PERCENT_PER_SECOND.get().floatValue() / 100.0F);
-        }
-        dev.nire9734.epicfightposture.neoforge.network.NeoForgePostureSync.syncPeriodic(mob, stateForSync(mob));
     }
 
+    public static EpicFightDefenseHooks defenseHooks() { return DEFENSE; }
 
-    /** Called exactly once by the Epic Fight parry event's setParried(true) hook. */
-    public static void onParried(LivingEntity attacker) {
-        applyDefensivePostureDamage(attacker, 1.0F);
-    }
-
-    /** Successful normal guard; caller already excluded parry and stamina guard-break. */
-    public static void onGuarded(LivingEntity attacker) {
-        if (!NeoForgePostureConfig.GUARD_POSTURE_DAMAGE_ENABLED.get()) return;
-        applyDefensivePostureDamage(attacker,
-                NeoForgePostureConfig.GUARD_POSTURE_DAMAGE_MULTIPLIER.get().floatValue());
-    }
-
-    private static void applyDefensivePostureDamage(LivingEntity attacker, float multiplier) {
-        if (!Float.isFinite(multiplier) || multiplier <= 0.0F) return;
-        if (attacker == null || !(attacker.level() instanceof ServerLevel)
-                || attacker instanceof Player
-                || !canReceive(attacker) || isBlacklisted(attacker)) return;
-        LivingEntity mob = attacker;
-        LivingEntityPatch<?> patch = EpicFightCapabilities.getEntityPatch(mob, LivingEntityPatch.class);
-        if (!isEligiblePostureEntity(mob, patch)) return;
-
-        PostureRuntimeState state = STATES.computeIfAbsent(mob,
-                target -> new PostureRuntimeState(maximumPosture(target)));
-        if (!state.acceptsPostureDamage()) return;
-        float innateEhp = innateEhp(mob);
-        float damage = PostureBalance.parryDamage(state.max,
-                NeoForgePostureConfig.PARRY_BASE_MAX_PERCENT.get().floatValue() / 100.0F,
-                NeoForgePostureConfig.PARRY_BASE_MIN_PERCENT.get().floatValue() / 100.0F,
-                innateEhp, 20.0F, .7F);
-        damage *= NeoForgeServerSettings.parryPostureDamageMultiplier(
-                BuiltInRegistries.ENTITY_TYPE.getKey(mob.getType()));
-        damage = PostureBalance.guardDamage(damage, multiplier);
-        float resistance = PostureBalance.breakResistanceMultiplier(
-                state.completedBreaks,
-                NeoForgePostureConfig.POSTURE_BREAK_RESISTANCE_STEP.get().floatValue(),
-                NeoForgePostureConfig.POSTURE_BREAK_RESISTANCE_MAX.get().floatValue());
-        int delay = PostureBalance.regenDelayTicks(
-                NeoForgePostureConfig.REGEN_DELAY_SECONDS.get().floatValue());
-        float previousPosture = state.current;
-        if (state.applyDamage(damage, resistance, delay)) {
-            breakPosture(mob, patch, state, delay);
-        }
-        if (!(state.current < previousPosture)) return;
-        dev.nire9734.epicfightposture.neoforge.network.NeoForgePostureSync.syncNow(mob, stateForSync(mob));
-    }
-
-    /**
-     * Keep the guard-break transition aligned with Forge 3.0.2.
-     * An interrupted attack must release its currently used item before EF's stun.
-     */
-    private static void breakPosture(LivingEntity mob, LivingEntityPatch<?> patch,
-                                     PostureRuntimeState state, int regenDelayTicks) {
-        if (!canReceive(mob) || !state.acceptsPostureDamage()) return;
-
-        state.prepareBreak(regenDelayTicks);
-        if (mob.isUsingItem()) mob.stopUsingItem();
-
-        boolean active = false;
-        String failureReason = patch == null ? "PATCH_MISSING" : "NEUTRALIZE_MISSING";
-        if (patch != null && hasDistinctNeutralize(patch)) {
-            try {
-                boolean applied = patch.applyStun(StunType.NEUTRALIZE, 0.0F);
-                active = applied && isActiveNeutralize(patch);
-                if (!active) failureReason = applied ? "ANIMATION_NOT_ACTIVE" : "STUN_NOT_APPLIED";
-            } catch (Throwable failure) {
-                failureReason = "STUN_EXCEPTION:" + failure.getClass().getSimpleName();
-                LOGGER.warn("EFPI neutralize threw for {} ({}) using patch {}",
-                        BuiltInRegistries.ENTITY_TYPE.getKey(mob.getType()),
-                        mob.getUUID(), patch.getClass().getName(), failure);
-            }
-        }
-
-        NeoForgePostureCoverage.observeGuardBreak(mob, active, active ? "none" : failureReason);
-
-        if (active) state.confirmBreak();
-        else state.beginRecovery(RECOVERY_TICKS);
+    /** Successful parries are routed through the same shared defense adapter. */
+    public static void onParried(LivingEntity attacker, LivingEntity defender, DamageSource source, float damage) {
+        DEFENSE.onParried(attacker, defender, source, damage);
     }
 
     private static void onExecutionStart(OnExecutionStartEvent event) {
-        Object original = event.getTarget().getOriginal();
-        if (!(original instanceof LivingEntity mob) || !(mob.level() instanceof ServerLevel)
-                || event.isCanceled() || !canReceive(mob) || isBlacklisted(mob)) return;
-
-        LivingEntityPatch<?> patch = event.getTarget();
-        if (!isEligiblePostureEntity(mob, patch)) return;
-
-        // Assassinations start on a healthy, never-hit mob. The old get() gate
-        // skipped those targets entirely, so no EXECUTING snapshot reached
-        // the client and the special renderer stayed disabled.
-        PostureRuntimeState state = STATES.computeIfAbsent(mob,
-                target -> new PostureRuntimeState(maximumPosture(target)));
-        mob.stopUsingItem();
-        state.startExecution();
-        NeoForgePostureCoverage.observeExecution(mob, "STARTED");
-        PENDING_EXECUTION_START.put(mob,
-                mob.tickCount + PostureRuntimeState.EXECUTION_START_GRACE_TICKS);
-        dev.nire9734.epicfightposture.neoforge.network.NeoForgePostureSync.syncNow(mob, stateForSync(mob));
-    }
-
-    @SuppressWarnings("unchecked")
-    private static float innateEhp(LivingEntity mob) {
-        AttributeSupplier defaults = null;
-        try {
-            EntityType<? extends LivingEntity> type = (EntityType<? extends LivingEntity>) mob.getType();
-            if (DefaultAttributes.hasSupplier(type)) defaults = DefaultAttributes.getSupplier(type);
-        } catch (RuntimeException ignored) {
-            // Some modded entity registrations have no usable default attributes.
+        if (event.isCanceled()) return;
+        if (event.getTarget().getOriginal() instanceof LivingEntity mob) {
+            ENGINE.onExecutionStart(mob);
         }
-        float hp = baseline(mob, defaults, Attributes.MAX_HEALTH, mob.getMaxHealth());
-        float armor = baseline(mob, defaults, Attributes.ARMOR, 0.0F);
-        float toughness = baseline(mob, defaults, Attributes.ARMOR_TOUGHNESS, 0.0F);
-        return PostureBalance.effectiveHealth(hp > 0.0F ? hp : 20.0F, armor, toughness, 8.0F);
     }
 
-    private static float baseline(LivingEntity mob, AttributeSupplier defaults,
-                                  net.minecraft.core.Holder<Attribute> attribute, float fallback) {
-        AttributeInstance current = mob.getAttribute(attribute);
-        float originalBase = current == null ? Float.NaN : (float) current.getBaseValue();
-        float typeDefault = defaults != null && defaults.hasAttribute(attribute)
-                ? (float) defaults.getBaseValue(attribute) : Float.NaN;
-        return PostureBalance.innateAttributeValue(typeDefault, originalBase, fallback);
-    }
-
-    /** Used by StartTracking to send the authoritative state to new viewers. */
-    public record SyncState(float current, float max, boolean broken) {}
-
-    public static SyncState stateForSync(LivingEntity mob) {
-        if (isBlacklisted(mob)) return null;
-        PostureRuntimeState state = STATES.get(mob);
-        return state == null ? null : new SyncState(state.current, state.max, state.isBrokenForHud());
+    /** Current snapshot, or null for blacklisted mobs and mobs without a state. */
+    public static PostureEngine.SyncState stateForSync(LivingEntity mob) {
+        return mob instanceof Player player ? PVP.snapshot(player) : ENGINE.snapshot(mob, false);
     }
 
     /**
-     * Give newly tracking clients a full posture bar before the first hit.
-     * Do not add the pristine mob to STATES: passive mobs should not acquire
-     * per-tick posture updates merely because their HUD is visible.
+     * Snapshot for a player that starts tracking the mob: its current state, or
+     * a full bar for an eligible mob that has not been hit yet.
      */
-    public static SyncState stateForTracking(LivingEntity mob) {
-        if (!(mob.level() instanceof ServerLevel) || !canReceive(mob)) {
-            return null;
-        }
-        SyncState existing = stateForSync(mob);
-        if (existing != null) return existing;
-        if (isBlacklisted(mob)) return null;
-
-        LivingEntityPatch<?> patch = EpicFightCapabilities.getEntityPatch(mob, LivingEntityPatch.class);
-        if (!isEligiblePostureEntity(mob, patch)) return null;
-
-        float max = maximumPosture(mob);
-        return new SyncState(max, max, false);
+    public static PostureEngine.SyncState stateForTracking(LivingEntity mob) {
+        return mob instanceof Player player ? PVP.snapshot(player) : ENGINE.snapshot(mob, true);
     }
 
     /** Clear per-mob posture state when the entity leaves the server level. */
     public static void forget(LivingEntity mob) {
-        STATES.remove(mob);
-        PENDING_EXECUTION_START.remove(mob);
-    }
-
-    private static boolean canReceive(LivingEntity target) {
-        return PostureDeathSafety.canReceivePosture(target.isAlive(), target.getHealth());
-    }
-
-    /** Delegate animation, armature and Animator checks to the shared policy. */
-    private static boolean isEligiblePostureEntity(LivingEntity mob, LivingEntityPatch<?> patch) {
-        if (mob instanceof Player) return false;
-        PostureExecutionEligibility.Reason exclusion = null;
-        if (!canReceive(mob)) {
-            exclusion = PostureExecutionEligibility.Reason.TARGET_NOT_ALIVE;
-        } else if (isBlacklisted(mob)) {
-            exclusion = PostureExecutionEligibility.Reason.ENTITY_BLACKLISTED;
-        } else if (patch instanceof CEHumanoidPatch) {
-            exclusion = PostureExecutionEligibility.Reason.CE_OWNED_PATCH;
+        if (mob instanceof Player player) {
+            PVP.forget(player);
+            return;
         }
+        ENGINE.forget(mob, false);
+    }
+
+    private static boolean canReceive(LivingEntity mob) {
+        return PostureDeathSafety.canReceivePosture(mob.isAlive(), mob.getHealth());
+    }
+
+    private static ResourceLocation entityTypeId(LivingEntity mob) {
+        return BuiltInRegistries.ENTITY_TYPE.getKey(mob.getType());
+    }
+
+    private static LivingEntityPatch<?> getPatch(LivingEntity mob) {
         try {
-            if (exclusion == null && patch != null) {
-                NeoForgeMissingHumanoidNeutralize.installIfNeeded(patch);
-            }
-            boolean spiderCompatible = !(patch instanceof dev.nire9734.epicfightposture.neoforge.compat.NeoForgeLightweightSpiderPatch<?>)
-                    || dev.nire9734.epicfightposture.neoforge.compat.NeoForgeSpiderExecutionSupport.isCompatible(patch);
-            PostureExecutionEligibility.Result result = PostureExecutionEligibility.evaluate(
-                    patch, patch != null && !patch.uninitialized(),
-                    patch instanceof CustomExecuteEntity, exclusion, spiderCompatible);
-            try {
-                NeoForgePostureCoverage.observe(mob, patch, result);
-            } catch (RuntimeException | LinkageError ignored) {
-                // Diagnostics must not change gameplay eligibility.
-            }
-            return result.supported();
+            return EpicFightCapabilities.getEntityPatch(mob, LivingEntityPatch.class);
         } catch (Throwable ignored) {
-            try {
-                NeoForgePostureCoverage.observeEligibilityFailure(mob, patch);
-            } catch (Throwable diagnosticFailure) {
-                // Never let report failures change combat behavior.
-            }
-            return false;
+            return null;
         }
-    }
-
-    private static boolean isExecuting(LivingEntity mob) {
-        try {
-            return ExecutionHandler.isExecutingTarget(mob, mob);
-        } catch (Throwable ignored) {
-            return false;
-        }
-    }
-
-    private static boolean isBlacklisted(LivingEntity mob) {
-        ResourceLocation id = BuiltInRegistries.ENTITY_TYPE.getKey(mob.getType());
-        return NeoForgeServerSettings.localSnapshot().blocksPosture(
-                id, NeoForgeAutoCompatibility.isOwnedByEfpi(mob.getType()));
-    }
-
-    private static float basePosture(LivingEntity mob) {
-        float ehp = NeoForgeEntityAttributeAdapter.liveEffectiveHealth(mob);
-        float ratio = Math.max(.01F, ehp / 20.0F);
-        return Math.max(.1F, Math.min(1_000_000.0F,
-                3.2F * (float) Math.pow(ratio, .7D)));
-    }
-
-    private static float maximumPosture(LivingEntity mob) {
-        return Math.max(1.0F, basePosture(mob));
     }
 
     private static boolean hasDistinctNeutralize(LivingEntityPatch<?> patch) {
@@ -399,25 +158,213 @@ public final class NeoForgePostureServerEvents {
     }
 
     private static boolean isActiveNeutralize(LivingEntityPatch<?> patch) {
-        if (!hasDistinctNeutralize(patch)) return false;
-        try {
-            var current = patch.getAnimator().getPlayerFor(null);
-            return current != null && current.getRealAnimation() == patch.getHitAnimation(StunType.NEUTRALIZE);
-        } catch (Throwable exception) {
-            return false;
-        }
+        return hasDistinctNeutralize(patch) && PostureExecutionEligibility.isGuardBreakActive(patch);
     }
 
-    private static boolean sameAnimation(AssetAccessor<?> first, AssetAccessor<?> second) {
-        if (first == second) return true;
-        if (first == null || second == null) return false;
-        try {
-            ResourceLocation a = first.registryName(), b = second.registryName();
-            return a != null && a.equals(b);
-        } catch (Throwable ignored) {
-            return false;
-        }
+    private static PostureSettings currentSettings() {
+        return new PostureSettings(
+                NeoForgePostureConfig.PARRY_BASE_MAX_PERCENT.get().floatValue() / 100.0F,
+                NeoForgePostureConfig.PARRY_BASE_MIN_PERCENT.get().floatValue() / 100.0F,
+                NeoForgePostureConfig.POSTURE_BREAK_RESISTANCE_STEP.get().floatValue(),
+                NeoForgePostureConfig.POSTURE_BREAK_RESISTANCE_MAX.get().floatValue(),
+                PostureBalance.regenDelayTicks(NeoForgePostureConfig.REGEN_DELAY_SECONDS.get().floatValue()),
+                NeoForgePostureConfig.REGEN_PERCENT_PER_SECOND.get().floatValue() / 100.0F,
+                NeoForgePostureConfig.GUARD_POSTURE_DAMAGE_ENABLED.get(),
+                NeoForgePostureConfig.GUARD_POSTURE_DAMAGE_MULTIPLIER.get().floatValue(),
+                NeoForgePostureConfig.PROJECTILE_DEFENSE_POSTURE_MULTIPLIER.get().floatValue());
     }
 
     private NeoForgePostureServerEvents() {}
+
+    private static PvpPostureEngine.Settings pvpSettings() {
+        return new PvpPostureEngine.Settings(
+            NeoForgePostureConfig.PVP_MAX.get().floatValue(),
+            (int) (NeoForgePostureConfig.PVP_REGEN_DELAY.get() * 20),
+            NeoForgePostureConfig.PVP_HIT_COEFFICIENT.get().floatValue(),
+            NeoForgePostureConfig.PVP_GUARD_ATTACKER.get().floatValue(),
+            NeoForgePostureConfig.PVP_GUARD_DEFENDER.get().floatValue(),
+            NeoForgePostureConfig.PVP_IMPACT_ATTACKER.get().floatValue(),
+            NeoForgePostureConfig.PVP_IMPACT_DEFENDER.get().floatValue(),
+            NeoForgePostureConfig.PVP_PARRY_ATTACKER.get().floatValue(),
+            NeoForgePostureConfig.PVP_ARMOR_DIVISOR.get().floatValue(),
+            NeoForgePostureConfig.PVP_PROJECTILE_MULTIPLIER.get().floatValue());
+    }
+
+    private static double pvpStunArmor(Player player) {
+        var attribute = player.getAttribute(yesman.epicfight.registry.entries.EpicFightAttributes.STUN_ARMOR);
+        return attribute == null ? 0D : attribute.getValue();
+    }
+
+    /** NeoForge 1.21.1, Epic Fight and Combat Evolution access for the shared engine. */
+    private static final class NeoForgeHost implements PostureHost<LivingEntity> {
+        @Override
+        public boolean isServerEntity(LivingEntity mob) {
+            return mob.level() instanceof ServerLevel;
+        }
+
+        @Override
+        public boolean isAlive(LivingEntity mob) {
+            return mob.isAlive();
+        }
+
+        @Override
+        public float health(LivingEntity mob) {
+            return mob.getHealth();
+        }
+
+        @Override
+        public int tickCount(LivingEntity mob) {
+            return mob.tickCount;
+        }
+
+        @Override
+        public int entityId(LivingEntity mob) {
+            return mob.getId();
+        }
+
+        @Override
+        public boolean isBlacklisted(LivingEntity mob) {
+            return NeoForgeServerSettings.localSnapshot().blocksPosture(
+                    entityTypeId(mob), NeoForgeAutoCompatibility.isOwnedByEfpi(mob.getType()));
+        }
+
+        /** Delegate animation, armature and Animator checks to the shared policy. */
+        @Override
+        public boolean isEligible(LivingEntity mob) {
+            if (mob instanceof Player) return false;
+            LivingEntityPatch<?> patch = getPatch(mob);
+            PostureExecutionEligibility.Reason exclusion = null;
+            if (!canReceive(mob)) {
+                exclusion = PostureExecutionEligibility.Reason.TARGET_NOT_ALIVE;
+            } else if (isBlacklisted(mob)) {
+                exclusion = PostureExecutionEligibility.Reason.ENTITY_BLACKLISTED;
+            } else if (patch instanceof CEHumanoidPatch) {
+                exclusion = PostureExecutionEligibility.Reason.CE_OWNED_PATCH;
+            }
+            try {
+                if (exclusion == null && patch != null) {
+                    NeoForgeMissingHumanoidNeutralize.installIfNeeded(patch);
+                }
+                boolean spiderCompatible = !(patch instanceof NeoForgeLightweightSpiderPatch<?>)
+                        || NeoForgeSpiderExecutionSupport.isCompatible(patch);
+                PostureExecutionEligibility.Result result = PostureExecutionEligibility.evaluate(
+                        patch, patch != null && !patch.uninitialized(),
+                        patch instanceof CustomExecuteEntity, exclusion, spiderCompatible);
+                try {
+                    NeoForgePostureCoverage.observe(mob, patch, result);
+                } catch (RuntimeException | LinkageError ignored) {
+                    // Diagnostics must not change gameplay eligibility.
+                }
+                return result.supported();
+            } catch (Throwable ignored) {
+                try {
+                    NeoForgePostureCoverage.observeEligibilityFailure(mob, patch);
+                } catch (Throwable diagnosticFailure) {
+                    // Never let report failures change combat behavior.
+                }
+                return false;
+            }
+        }
+
+        @Override
+        public boolean isExecuting(LivingEntity mob) {
+            try {
+                return ExecutionHandler.isExecutingTarget(mob, mob);
+            } catch (Throwable ignored) {
+                return false;
+            }
+        }
+
+        @Override
+        public PostureInputs liveInputs(LivingEntity mob) {
+            return NeoForgeEntityAttributeAdapter.liveInputs(mob);
+        }
+
+        @Override
+        @SuppressWarnings("unchecked")
+        public float innateEffectiveHealth(LivingEntity mob) {
+            AttributeSupplier defaults = null;
+            try {
+                EntityType<? extends LivingEntity> type = (EntityType<? extends LivingEntity>) mob.getType();
+                if (DefaultAttributes.hasSupplier(type)) defaults = DefaultAttributes.getSupplier(type);
+            } catch (RuntimeException ignored) {
+                // Some modded entity registrations have no usable default attributes.
+            }
+            float hp = baseline(mob, defaults, Attributes.MAX_HEALTH, mob.getMaxHealth());
+            float armor = baseline(mob, defaults, Attributes.ARMOR, 0.0F);
+            float toughness = baseline(mob, defaults, Attributes.ARMOR_TOUGHNESS, 0.0F);
+            return PostureBalance.referenceEffectiveHealth(hp, armor, toughness);
+        }
+
+        @Override
+        public void stopUsingItem(LivingEntity mob) {
+            if (mob.isUsingItem()) mob.stopUsingItem();
+        }
+
+        @Override
+        public NeutralizeResult applyNeutralize(LivingEntity mob) {
+            LivingEntityPatch<?> patch = getPatch(mob);
+            if (patch == null) return NeutralizeResult.failure("PATCH_MISSING");
+            if (!hasDistinctNeutralize(patch)) return NeutralizeResult.failure("NEUTRALIZE_MISSING");
+            try {
+                boolean applied = patch.applyStun(StunType.NEUTRALIZE, 0.0F);
+                if (applied && isActiveNeutralize(patch)) return NeutralizeResult.success();
+                return NeutralizeResult.failure(applied ? "ANIMATION_NOT_ACTIVE" : "STUN_NOT_APPLIED");
+            } catch (Throwable failure) {
+                LOGGER.warn("EFPI neutralize threw for {} ({}) using patch {}",
+                        entityTypeId(mob), mob.getUUID(), patch.getClass().getName(), failure);
+                return NeutralizeResult.failure("STUN_EXCEPTION:" + failure.getClass().getSimpleName());
+            }
+        }
+
+        @Override
+        public boolean isNeutralizeActive(LivingEntity mob) {
+            return isActiveNeutralize(getPatch(mob));
+        }
+
+        @Override
+        public void syncNow(LivingEntity mob) {
+            NeoForgePostureSync.syncNow(mob, stateForSync(mob));
+        }
+
+        @Override
+        public void syncRemove(LivingEntity mob) {
+            NeoForgePostureSync.removeNow(mob);
+        }
+
+        @Override
+        public void observeExecution(LivingEntity mob, String stage) {
+            NeoForgePostureCoverage.observeExecution(mob, stage);
+        }
+
+        @Override
+        public void observeGuardBreak(LivingEntity mob, boolean active, String failureReason) {
+            NeoForgePostureCoverage.observeGuardBreak(mob, active, failureReason);
+        }
+
+        @Override
+        public PostureSettings settings() {
+            return currentSettings();
+        }
+
+        @Override
+        public float attackCoefficient(LivingEntity mob) {
+            return PostureTuning.BASE_ATTACK_POSTURE_COEFFICIENT
+                    * NeoForgeServerSettings.attackPostureDamageMultiplier(entityTypeId(mob));
+        }
+
+        @Override
+        public float parryMultiplier(LivingEntity mob) {
+            return NeoForgeServerSettings.parryPostureDamageMultiplier(entityTypeId(mob));
+        }
+
+        private static float baseline(LivingEntity mob, AttributeSupplier defaults,
+                                      Holder<Attribute> attribute, float fallback) {
+            AttributeInstance current = mob.getAttribute(attribute);
+            float originalBase = current == null ? Float.NaN : (float) current.getBaseValue();
+            float typeDefault = defaults != null && defaults.hasAttribute(attribute)
+                    ? (float) defaults.getBaseValue(attribute) : Float.NaN;
+            return PostureBalance.innateAttributeValue(typeDefault, originalBase, fallback);
+        }
+    }
 }

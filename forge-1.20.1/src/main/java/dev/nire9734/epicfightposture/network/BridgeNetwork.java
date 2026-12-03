@@ -1,6 +1,7 @@
 package dev.nire9734.epicfightposture.network;
 
 import dev.nire9734.epicfightposture.EpicFightPostureIntegration;
+import dev.nire9734.epicfightposture.NetworkProtocol;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
@@ -10,8 +11,9 @@ import net.minecraftforge.network.PacketDistributor;
 import net.minecraftforge.network.simple.SimpleChannel;
 
 public final class BridgeNetwork {
-    // Network protocol version is intentionally independent from the mod version.
-    private static final String VERSION = "4";
+    // Shared protocol identifier ("mod 3.3.0 or later"); Forge's mismatch
+    // screen shows the installed mod versions on both sides instead.
+    private static final String VERSION = NetworkProtocol.VERSION;
     private static SimpleChannel channel;
     private static boolean initialized;
 
@@ -55,11 +57,17 @@ public final class BridgeNetwork {
                 .decoder(HumanoidDiscoveryRefreshPacket::decode)
                 .consumerMainThread(HumanoidDiscoveryRefreshPacket::handle)
                 .add();
+
+        channel.messageBuilder(ServerVersionPacket.class, 5, NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(ServerVersionPacket::encode)
+                .decoder(ServerVersionPacket::decode)
+                .consumerMainThread(ServerVersionPacket::handle)
+                .add();
     }
 
     public static void sendTracking(Entity entity, PostureSyncPacket packet) {
         if (channel != null && entity != null) {
-            channel.send(PacketDistributor.TRACKING_ENTITY.with(() -> entity), packet);
+            channel.send(PacketDistributor.TRACKING_ENTITY_AND_SELF.with(() -> entity), packet);
         }
     }
 

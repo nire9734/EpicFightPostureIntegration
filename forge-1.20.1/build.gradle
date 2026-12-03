@@ -25,6 +25,10 @@ sourceSets {
     test.resources.srcDir('../common/src/test/resources')
 }
 
+// Forge 1.20.1 does not ship MixinExtras; bundle it as Jar-in-Jar.
+// Forge picks the newest copy when several mods bundle it.
+jarJar.enable()
+
 minecraft {
     mappings channel: 'official', version: minecraft_version
     copyIdeResources = true
@@ -66,6 +70,11 @@ dependencies {
     testImplementation 'org.junit.jupiter:junit-jupiter'
 
     annotationProcessor 'org.spongepowered:mixin:0.8.5:processor'
+
+    compileOnly(annotationProcessor('io.github.llamalad7:mixinextras-common:0.4.1'))
+    implementation(jarJar('io.github.llamalad7:mixinextras-forge:0.4.1')) {
+        jarJar.ranged(it, '[0.4.1,)')
+    }
 }
 
 mixin {
@@ -80,6 +89,8 @@ tasks.named('processResources', ProcessResources).configure {
         mod_version: mod_version,
         mod_authors: mod_authors,
         mod_license: mod_license,
+        mod_display_url: mod_display_url,
+        mod_issue_tracker_url: mod_issue_tracker_url,
         minecraft_version: minecraft_version,
         forge_version: forge_version
     ]
@@ -89,7 +100,21 @@ tasks.named('processResources', ProcessResources).configure {
     }
 }
 
+// The Jar-in-Jar build is the release jar; the plain jar is only an input.
 tasks.named('jar', Jar).configure {
+    archiveClassifier = 'slim'
+}
+
+tasks.named('jarJar').configure {
+    archiveClassifier = ''
+    finalizedBy 'reobfJarJar'
+}
+
+reobf {
+    jarJar {}
+}
+
+tasks.matching { it.name in ['jar', 'jarJar'] }.configureEach {
     from('../LICENSE') {
         rename { "LICENSE_${mod_id}" }
     }
@@ -105,8 +130,10 @@ tasks.named('jar', Jar).configure {
             'MixinConfigs'          : 'epicfight_posture_integration.mixins.json'
         ])
     }
-    finalizedBy 'reobfJar'
 }
+
+tasks.named('jar').configure { finalizedBy 'reobfJar' }
+tasks.named('assemble').configure { dependsOn 'jarJar' }
 
 tasks.named('test', Test).configure {
     useJUnitPlatform()

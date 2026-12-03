@@ -1,7 +1,10 @@
 package dev.nire9734.epicfightposture.sync;
 
 import dev.nire9734.epicfightposture.EpicFightPostureIntegration;
+import dev.nire9734.epicfightposture.HookGuard;
+import dev.nire9734.epicfightposture.PostureEngine;
 import dev.nire9734.epicfightposture.PostureManager;
+import dev.nire9734.epicfightposture.PostureTuning;
 import dev.nire9734.epicfightposture.network.BridgeNetwork;
 import dev.nire9734.epicfightposture.network.PostureSyncPacket;
 import net.minecraft.server.level.ServerPlayer;
@@ -18,7 +21,7 @@ import java.util.WeakHashMap;
 /** Synchronizes server posture state to tracking clients. */
 @Mod.EventBusSubscriber(modid = EpicFightPostureIntegration.MODID, bus = Mod.EventBusSubscriber.Bus.FORGE)
 public final class PostureSyncEvents {
-    private static final int SYNC_INTERVAL_TICKS = 4;
+    private static final int SYNC_INTERVAL_TICKS = PostureTuning.SYNC_INTERVAL_TICKS;
     private static final Map<LivingEntity, Snapshot> LAST_SENT = new WeakHashMap<>();
 
     /** Called from the single living-tick handler; does nothing for entities without posture state. */
@@ -81,10 +84,12 @@ public final class PostureSyncEvents {
         }
         // Initialize the client's HUD even before the first attack. The
         // pristine snapshot does not create a ticking server combat state.
-        Snapshot snapshot = snapshot(livingEntity, true);
-        if (snapshot != null) {
-            BridgeNetwork.sendPlayer(player, packet(livingEntity, snapshot, true));
-        }
+        HookGuard.run("start tracking", () -> {
+            Snapshot snapshot = snapshot(livingEntity, true);
+            if (snapshot != null) {
+                BridgeNetwork.sendPlayer(player, packet(livingEntity, snapshot, true));
+            }
+        });
     }
 
     @SubscribeEvent
@@ -108,7 +113,7 @@ public final class PostureSyncEvents {
     }
 
     private static Snapshot snapshot(LivingEntity entity, boolean includePristine) {
-        PostureManager.SyncState state = PostureManager.syncState(entity, includePristine);
+        PostureEngine.SyncState state = PostureManager.syncState(entity, includePristine);
         return state == null ? null : new Snapshot(state.current(), state.max(), state.broken());
     }
 

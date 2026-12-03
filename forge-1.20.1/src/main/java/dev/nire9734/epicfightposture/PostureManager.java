@@ -1,6 +1,9 @@
 package dev.nire9734.epicfightposture;
 
 import com.mojang.logging.LogUtils;
+import dev.nire9734.epicfightposture.compat.humanoid.MissingHumanoidNeutralize;
+import dev.nire9734.epicfightposture.compat.spider.LightweightSpiderPatch;
+import dev.nire9734.epicfightposture.compat.spider.SpiderExecutionSupport;
 import dev.nire9734.epicfightposture.sync.ForgePostureCoverage;
 import dev.nire9734.epicfightposture.sync.PostureSyncEvents;
 import dev.nire9734.epicfightposture.sync.RuntimeAccess;
@@ -9,40 +12,37 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
-import net.minecraft.world.entity.ai.attributes.DefaultAttributes;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
+import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.ai.attributes.DefaultAttributes;
 import net.minecraft.world.entity.player.Player;
 import net.shelmarow.combat_evolution.ai.CEHumanoidPatch;
 import net.shelmarow.combat_evolution.ai.iml.CustomExecuteEntity;
 import net.shelmarow.combat_evolution.execution.ExecutionHandler;
-import yesman.epicfight.api.animation.types.StaticAnimation;
-import yesman.epicfight.api.asset.AssetAccessor;
-import yesman.epicfight.model.armature.HumanoidArmature;
+import org.slf4j.Logger;
 import yesman.epicfight.world.capabilities.EpicFightCapabilities;
 import yesman.epicfight.world.capabilities.entitypatch.LivingEntityPatch;
 import yesman.epicfight.world.damagesource.StunType;
 
 import java.util.Map;
 import java.util.WeakHashMap;
-import org.slf4j.Logger;
 
-/** Owns server-authoritative posture state for eligible Epic Fight entity patches. */
+/**
+ * Forge 1.20.1 adapter for the shared {@link PostureEngine}. The engine owns
+ * every Posture state transition; this class supplies Forge, Epic Fight and
+ * Combat Evolution access, and detects direct-hit damage the Forge way.
+ */
 public final class PostureManager {
     private static final Logger LOGGER = LogUtils.getLogger();
-    private static final int MAX_POSTURE_REFRESH_INTERVAL_TICKS = 10;
-    private static final int BREAK_RECOVERY_TICKS = 60;
-
-    private static final float EHP_REFERENCE_DAMAGE = 8.0F;
-    private static final float EHP_REFERENCE_HEALTH = 20.0F;
-    private static final float EHP_REFERENCE_POSTURE = 3.2F;
-    private static final double EHP_EXPONENT = 0.7D;
-    private static final float MAX_SAFE_POSTURE = 1_000_000.0F;
-
-    private static final Map<LivingEntity, PostureRuntimeState> STATES = new WeakHashMap<>();
-    private static final Map<LivingEntity, Integer> PENDING_EXECUTION_START = new WeakHashMap<>();
+    private static final PostureEngine<LivingEntity> ENGINE = new PostureEngine<>(new ForgeHost());
+    /** Player-versus-player Posture on Epic Fight stamina. */
+    private static final PvpPostureEngine<Player> PVP = new PvpPostureEngine<>(
+            new EpicFightPvpHost(PostureServerConfig::serverPvpEnabled,
+                    PostureManager::pvpSettings, PostureManager::pvpStunArmor));
+    private static final EpicFightDefenseHooks DEFENSE = new EpicFightDefenseHooks(ENGINE, PVP, CompatibilityDamage::calculateBaseImpact);
     /** One in-flight LivingDamageEvent per target, resolved after vanilla actually changes HP. */
     private static final Map<LivingEntity, PendingAttack> PENDING_ATTACKS = new WeakHashMap<>();
 
@@ -61,20 +61,18 @@ public final class PostureManager {
         }
         flushPendingDamage(target);
 
-        if (!canReceivePosture(target)
-                || !playerHit || !Float.isFinite(eventDamage) || eventDamage <= 0.0F) {
+        if (!playerHit || !Float.isFinite(eventDamage) || eventDamage <= 0.0F) {
             return;
         }
-        LivingEntityPatch<?> patch = getPatch(target);
-        if (!isEligiblePostureEntity(target, patch)) {
-            return;
-        }
-
         float impact = CompatibilityDamage.calculateBaseImpact(source, eventDamage);
-        if (!Float.isFinite(impact) || impact <= 0.0F || !state(target).acceptsPostureDamage()) {
+        if (!Float.isFinite(impact) || impact <= 0.0F) {
             return;
         }
-
+        // Players share Epic Fight stamina for PvP posture; mobs use the Posture engine.
+        boolean accepted = target instanceof Player defender ? PVP.accepts(defender) : ENGINE.acceptsAttack(target);
+        if (!accepted) {
+            return;
+        }
         PENDING_ATTACKS.put(target, new PendingAttack(
                 target.getHealth(), target.getMaxHealth(), impact));
     }
@@ -85,206 +83,59 @@ public final class PostureManager {
      */
     private static void flushPendingDamage(LivingEntity target) {
         PendingAttack pending = PENDING_ATTACKS.remove(target);
-        // A lethal hit may have started the Epic Fight death animation after
-        // the damage event but before this delayed health-delta callback.
-        // Never apply NEUTRALIZE after death, even when actual HP loss > 0.
-        if (pending == null || !canReceivePosture(target)) {
+        if (pending == null) {
             return;
         }
         float actualLoss = PostureBalance.actualHealthLoss(pending.healthBefore(), target.getHealth());
-        if (actualLoss <= 0.0F || !RuntimeAccess.isServerEntity(target)) {
+        if (actualLoss <= 0.0F) {
             return;
         }
-        LivingEntityPatch<?> patch = getPatch(target);
-        if (!isEligiblePostureEntity(target, patch)) {
+        if (target instanceof Player defender) {
+            if (defender.isAlive() && defender.getHealth() > 0.0F) {
+                PVP.onHit(defender, pending.healthBefore(), pending.maxHealth(), actualLoss, pending.impact());
+            }
             return;
         }
-        float postureDamage = PostureBalance.attackPostureDamage(
-                calculateBasePosture(target),
-                pending.maxHealth(),
-                pending.healthBefore(),
-                actualLoss,
-                pending.impact(),
-                PostureServerConfig.attackPostureCoefficient(entityTypeId(target))
-        );
-        damagePosture(target, patch, postureDamage);
+        // The engine refuses dead targets: a lethal hit must never start NEUTRALIZE.
+        ENGINE.applyAttack(target, pending.healthBefore(), pending.maxHealth(), actualLoss, pending.impact());
     }
 
-    public static void onParried(LivingEntity target) {
-        applyDefensivePostureDamage(target, 1.0F);
+    public static EpicFightDefenseHooks defenseHooks() { return DEFENSE; }
+
+    /** Successful parries are routed through the same shared defense adapter. */
+    public static void onParried(LivingEntity attacker, LivingEntity defender, DamageSource source, float damage) {
+        DEFENSE.onParried(attacker, defender, source, damage);
     }
 
-    /** Successful normal guard; caller already excluded parry and stamina guard-break. */
-    public static void onGuarded(LivingEntity target) {
-        if (!PostureServerConfig.GUARD_POSTURE_DAMAGE_ENABLED.get()) return;
-        applyDefensivePostureDamage(target,
-                PostureServerConfig.GUARD_POSTURE_DAMAGE_MULTIPLIER.get().floatValue());
-    }
-
-    private static void applyDefensivePostureDamage(LivingEntity target, float multiplier) {
-        if (!Float.isFinite(multiplier) || multiplier <= 0.0F) return;
-        if (!canReceivePosture(target) || !RuntimeAccess.isServerEntity(target)) {
-            return;
-        }
-
-        LivingEntityPatch<?> patch = getPatch(target);
-        if (!isEligiblePostureEntity(target, patch)) {
-            return;
-        }
-
-        PostureRuntimeState state = state(target);
-        if (!state.acceptsPostureDamage()) {
-            return;
-        }
-
-        // EntityType defaults keep parry percentages stable across level mods,
-        // including those that mutate a mob's AttributeInstance base values.
-        float innateEhp = baseEffectiveHealth(target);
-        float postureDamage = PostureBalance.parryDamage(
-                state.max,
-                PostureServerConfig.parryBaseMaxFraction(),
-                PostureServerConfig.parryBaseMinFraction(),
-                innateEhp,
-                EHP_REFERENCE_HEALTH,
-                (float) EHP_EXPONENT
-        );
-        postureDamage *= PostureServerConfig.parryPostureDamageMultiplier(entityTypeId(target));
-        postureDamage = PostureBalance.guardDamage(postureDamage, multiplier);
-        float resistance = breakResistanceMultiplier(state);
-        float previousPosture = state.current;
-        boolean broken = state.applyDamage(postureDamage, resistance, regenDelayTicks());
-        if (!(state.current < previousPosture)) {
-            return;
-        }
-        if (broken) {
-            breakPosture(target, patch, state);
-        }
-        PostureSyncEvents.syncNow(target);
-    }
-
+    /** Returns true while the entity has a Posture state (for periodic sync). */
     public static boolean tick(LivingEntity entity) {
         if (entity == null || !RuntimeAccess.isServerEntity(entity)) {
             return false;
         }
-        if (!canReceivePosture(entity)) {
-            // Do not confirm a pending fatal hit as posture damage. A genuine
-            // Combat Evolution execution may intentionally outlive the killing
-            // blow, so retain its current special-render state until CE finishes.
+        if (entity instanceof Player player) {
+            flushPendingDamage(player);
+            PVP.tick(player);
+            return true;
+        }
+        if (canReceivePosture(entity)) {
+            // Damage listeners execute before vanilla subtracts HP. Flush at the
+            // next entity tick, after all later listeners and HP changes have run.
+            flushPendingDamage(entity);
+        } else {
+            // Never confirm a pending fatal hit as Posture damage.
             PENDING_ATTACKS.remove(entity);
-            if (PostureDeathSafety.shouldForgetDeadState(
-                    entity.isAlive(), entity.getHealth(), isExecuting(entity))) {
-                forgetState(entity, true);
-            }
-            return false;
         }
-
-        // Damage listeners execute before vanilla subtracts HP. Flush at the
-        // next entity tick, after all later listeners and HP changes have run.
-        flushPendingDamage(entity);
-        PostureRuntimeState state = STATES.get(entity);
-        if (state == null) {
-            return false;
-        }
-
-        if (PostureServerConfig.isBlacklisted(entityTypeId(entity))) {
-            forgetState(entity, true);
-            return false;
-        }
-
-        // Spread attribute reads over ten server ticks and only recalculate when inputs changed.
-        if (Math.floorMod(entity.tickCount + entity.getId(), MAX_POSTURE_REFRESH_INTERVAL_TICKS) == 0) {
-            refreshMaxPosture(entity, state);
-        }
-
-        if (state.postureState == PostureState.BROKEN || state.postureState == PostureState.EXECUTING) {
-            boolean executing = isExecuting(entity);
-            if (executing) {
-                boolean pendingExecution = PENDING_EXECUTION_START.remove(entity) != null;
-                if (pendingExecution || state.postureState != PostureState.EXECUTING) {
-                    ForgePostureCoverage.observeExecution(entity, "CONFIRMED");
-                }
-                if (state.postureState != PostureState.EXECUTING) {
-                    state.enterExecution();
-                    PostureSyncEvents.syncNow(entity);
-                } else {
-                    state.current = 0.0F;
-                }
-                return true;
-            }
-
-            if (state.postureState == PostureState.EXECUTING) {
-                if (PostureRuntimeState.waitingForExecutionTask(
-                        entity.tickCount, PENDING_EXECUTION_START.get(entity))) {
-                    return true;
-                }
-                if (PENDING_EXECUTION_START.remove(entity) != null) {
-                    ForgePostureCoverage.observeExecution(entity, "TIMEOUT");
-                }
-                startRecovering(state);
-                PostureSyncEvents.syncNow(entity);
-                return true;
-            }
-
-            LivingEntityPatch<?> patch = getPatch(entity);
-            boolean guardBreakActive = isActiveNeutralize(patch);
-            if (!guardBreakActive) {
-                startRecovering(state);
-                PostureSyncEvents.syncNow(entity);
-            } else {
-                state.brokenTicks++;
-            }
-            return true;
-        }
-
-        if (state.postureState == PostureState.RECOVERING) {
-            if (state.advanceRecovery(BREAK_RECOVERY_TICKS)) {
-                PostureSyncEvents.syncNow(entity);
-            }
-            return true;
-        }
-        state.advanceRegeneration(PostureServerConfig.postureRegenFractionPerSecond());
-        return true;
+        return ENGINE.tick(entity);
     }
 
     /** Called from Combat Evolution's execution-start event. */
-    public static void onExecutionStart(LivingEntity target, LivingEntityPatch<?> patch) {
-        if (target == null || !RuntimeAccess.isServerEntity(target)
-                || !isEligiblePostureEntity(target, patch)) {
-            return;
-        }
-        // A rear assassination can begin before the target has ever taken Posture damage.
-        PostureRuntimeState state = state(target);
-        stopUsingItem(target);
-        state.startExecution();
-        ForgePostureCoverage.observeExecution(target, "STARTED");
-        PENDING_EXECUTION_START.put(target,
-                target.tickCount + PostureRuntimeState.EXECUTION_START_GRACE_TICKS);
-        PostureSyncEvents.syncNow(target);
+    public static void onExecutionStart(LivingEntity target) {
+        ENGINE.onExecutionStart(target);
     }
 
-    /**
-     * Read-only state used by the network synchronizer. When a client starts
-     * tracking an eligible, unhurt mob, send a pristine snapshot without
-     * allocating a combat state that would need ticking for its entire life.
-     */
-    public static SyncState syncState(LivingEntity entity, boolean includePristine) {
-        if (entity == null || !RuntimeAccess.isServerEntity(entity)) {
-            return null;
-        }
-        if (PostureServerConfig.isBlacklisted(entityTypeId(entity))) {
-            return null;
-        }
-
-        PostureRuntimeState state = STATES.get(entity);
-        if (state == null && includePristine) {
-            LivingEntityPatch<?> patch = getPatch(entity);
-            if (!isEligiblePostureEntity(entity, patch)) {
-                return null;
-            }
-            float max = calculateMaxPosture(entity);
-            return new SyncState(max, max, false);
-        }
-        return state == null ? null : new SyncState(state.current, state.max, state.isBrokenForHud());
+    /** Snapshot for the network synchronizer; see {@link PostureEngine#snapshot}. */
+    public static PostureEngine.SyncState syncState(LivingEntity entity, boolean includePristine) {
+        return entity instanceof Player player ? PVP.snapshot(player) : ENGINE.snapshot(entity, includePristine);
     }
 
     public static void forgetState(LivingEntity entity, boolean notifyClients) {
@@ -292,113 +143,11 @@ public final class PostureManager {
             return;
         }
         PENDING_ATTACKS.remove(entity);
-        PENDING_EXECUTION_START.remove(entity);
-        PostureRuntimeState removed = STATES.remove(entity);
-        if (removed != null && notifyClients && RuntimeAccess.isServerEntity(entity)) {
-            PostureSyncEvents.removeNow(entity);
-        }
-    }
-
-    /** Final posture damage from direct hits. Successive breaks reduce the applied damage. */
-    private static float breakResistanceMultiplier(PostureRuntimeState state) {
-        return PostureBalance.breakResistanceMultiplier(
-                state.completedBreaks,
-                PostureServerConfig.postureBreakResistanceStep(),
-                PostureServerConfig.postureBreakResistanceMax()
-        );
-    }
-
-    private static void damagePosture(LivingEntity entity, LivingEntityPatch<?> patch, float damage) {
-        if (!canReceivePosture(entity) || damage <= 0.0F || !Float.isFinite(damage)) {
+        if (entity instanceof Player player) {
+            PVP.forget(player);
             return;
         }
-
-        PostureRuntimeState state = state(entity);
-        if (!state.acceptsPostureDamage()) {
-            return;
-        }
-
-        float previousPosture = state.current;
-        boolean broken = state.applyDamage(damage, breakResistanceMultiplier(state), regenDelayTicks());
-        if (!(state.current < previousPosture)) {
-            return;
-        }
-        if (broken) {
-            breakPosture(entity, patch, state);
-        }
-        PostureSyncEvents.syncNow(entity);
-    }
-
-    private static void breakPosture(LivingEntity entity, LivingEntityPatch<?> patch, PostureRuntimeState state) {
-        if (!canReceivePosture(entity) || !state.acceptsPostureDamage()) {
-            return;
-        }
-
-        state.prepareBreak(regenDelayTicks());
-        stopUsingItem(entity);
-
-        boolean applied = false;
-        boolean active = false;
-        String failureReason = patch == null ? "PATCH_MISSING" : "NEUTRALIZE_MISSING";
-        if (patch != null && hasNeutralizeAnimation(patch)) {
-            try {
-                applied = patch.applyStun(StunType.NEUTRALIZE, 0.0F);
-                active = applied && isActiveNeutralize(patch);
-                if (!active) failureReason = applied ? "ANIMATION_NOT_ACTIVE" : "STUN_NOT_APPLIED";
-            } catch (Throwable failure) {
-                failureReason = "STUN_EXCEPTION:" + failure.getClass().getSimpleName();
-                LOGGER.warn("EFPI neutralize threw for {} ({}) using patch {}",
-                        entityTypeId(entity), entity.getUUID(), patch.getClass().getName(), failure);
-            }
-        }
-
-        ForgePostureCoverage.observeGuardBreak(entity, active, active ? "none" : failureReason);
-
-        if (active) {
-            // CE checks the *NEUTRALIZE* animation identity, not arbitrary LONG stuns.
-            state.confirmBreak();
-        } else {
-            // A transiently rejected stun does not justify removing posture tracking.
-            LOGGER.debug("EFPI neutralize unavailable for {} (applied={}, patch={})",
-                    entityTypeId(entity), applied,
-                    patch == null ? "none" : patch.getClass().getName());
-            startRecovering(state);
-        }
-    }
-
-    private static boolean isEligiblePostureEntity(LivingEntity entity, LivingEntityPatch<?> targetPatch) {
-        if (entity instanceof Player) return false;
-        PostureExecutionEligibility.Reason exclusion = null;
-        if (!canReceivePosture(entity)) {
-            exclusion = PostureExecutionEligibility.Reason.TARGET_NOT_ALIVE;
-        } else if (PostureServerConfig.isBlacklisted(entityTypeId(entity))) {
-            exclusion = PostureExecutionEligibility.Reason.ENTITY_BLACKLISTED;
-        } else if (targetPatch instanceof CEHumanoidPatch) {
-            exclusion = PostureExecutionEligibility.Reason.CE_OWNED_PATCH;
-        }
-        try {
-            if (exclusion == null && targetPatch != null) {
-                dev.nire9734.epicfightposture.compat.humanoid.MissingHumanoidNeutralize.installIfNeeded(targetPatch);
-            }
-            boolean spiderCompatible = !(targetPatch instanceof dev.nire9734.epicfightposture.compat.spider.LightweightSpiderPatch)
-                    || dev.nire9734.epicfightposture.compat.spider.SpiderExecutionSupport.isCompatible(targetPatch);
-            PostureExecutionEligibility.Result result = PostureExecutionEligibility.evaluate(
-                    targetPatch, targetPatch != null && targetPatch.isInitialized(),
-                    targetPatch instanceof CustomExecuteEntity, exclusion, spiderCompatible);
-            try {
-                ForgePostureCoverage.observe(entity, targetPatch, result);
-            } catch (RuntimeException | LinkageError ignored) {
-                // Diagnostics must not change gameplay eligibility.
-            }
-            return result.supported();
-        } catch (Throwable ignored) {
-            try {
-                ForgePostureCoverage.observeEligibilityFailure(entity, targetPatch);
-            } catch (Throwable diagnosticFailure) {
-                // Never let report failures change combat behavior.
-            }
-            return false;
-        }
+        ENGINE.forget(entity, notifyClients);
     }
 
     /**
@@ -413,114 +162,8 @@ public final class PostureManager {
         // Repair the Epic Fight datapack provider before testing eligibility.
         // The provider, not a return-value Mixin, is the canonical source read
         // by applyStun and Combat Evolution.
-        dev.nire9734.epicfightposture.compat.humanoid.MissingHumanoidNeutralize.installIfNeeded(patch);
+        MissingHumanoidNeutralize.installIfNeeded(patch);
         return PostureExecutionEligibility.hasDistinctNeutralize(patch);
-    }
-
-    private static boolean isActiveNeutralize(LivingEntityPatch<?> patch) {
-        if (patch == null || !hasNeutralizeAnimation(patch)) {
-            return false;
-        }
-        try {
-            var player = patch.getAnimator().getPlayerFor(null);
-            AssetAccessor<? extends StaticAnimation> neutralize = patch.getHitAnimation(StunType.NEUTRALIZE);
-            // Combat Evolution's isTargetGuardBreak compares these accessor
-            // identities directly. isStunned() is a separate state-spectrum
-            // predicate and need not agree during an animation transition.
-            // Requiring both caused false-negative breaks/recovery.
-            return player != null && player.getRealAnimation() == neutralize;
-        } catch (Throwable ignored) {
-            return false;
-        }
-    }
-
-    private static boolean sameAnimation(
-            AssetAccessor<? extends StaticAnimation> first,
-            AssetAccessor<? extends StaticAnimation> second) {
-        if (first == second) {
-            return true;
-        }
-        if (first == null || second == null) {
-            return false;
-        }
-        try {
-            ResourceLocation firstName = first.registryName();
-            ResourceLocation secondName = second.registryName();
-            // Distinct unregistered accessors may both expose a null name.
-            return firstName != null && firstName.equals(secondName);
-        } catch (Throwable ignored) {
-            return false;
-        }
-    }
-
-    private static PostureRuntimeState state(LivingEntity entity) {
-        PostureRuntimeState existing = STATES.get(entity);
-        if (existing != null) {
-            return existing;
-        }
-        PostureRuntimeState created = new PostureRuntimeState(calculateMaxPosture(entity));
-        captureInputs(entity, created);
-        STATES.put(entity, created);
-        return created;
-    }
-
-    private static void refreshMaxPosture(LivingEntity entity, PostureRuntimeState state) {
-        float maxHealth = finiteOr(entity.getMaxHealth(), EHP_REFERENCE_HEALTH);
-        boolean useArmor = PostureServerConfig.useArmorScaling();
-        float armor = useArmor ? finiteOr((float) entity.getAttributeValue(Attributes.ARMOR), 0.0F) : 0.0F;
-        float toughness = useArmor ? finiteOr((float) entity.getAttributeValue(Attributes.ARMOR_TOUGHNESS), 0.0F) : 0.0F;
-        float minimum = finiteOr(PostureServerConfig.minimumPosture(), 1.0F);
-
-        if (state.inputsInitialized
-                && Float.floatToIntBits(state.lastMaxHealth) == Float.floatToIntBits(maxHealth)
-                && Float.floatToIntBits(state.lastArmor) == Float.floatToIntBits(armor)
-                && Float.floatToIntBits(state.lastToughness) == Float.floatToIntBits(toughness)
-                && Float.floatToIntBits(state.lastMinimum) == Float.floatToIntBits(minimum)
-                && state.lastUseArmorScaling == useArmor) {
-            return;
-        }
-
-        captureInputs(maxHealth, armor, toughness, minimum, useArmor, state);
-        float newMax = calculateMaxPosture(maxHealth, armor, toughness, minimum);
-        if (Math.abs(newMax - state.max) < 0.01F) {
-            return;
-        }
-
-        state.updateMaximum(newMax);
-    }
-
-    private static void captureInputs(LivingEntity entity, PostureRuntimeState state) {
-        boolean useArmor = PostureServerConfig.useArmorScaling();
-        float maxHealth = finiteOr(entity.getMaxHealth(), EHP_REFERENCE_HEALTH);
-        float armor = useArmor ? finiteOr((float) entity.getAttributeValue(Attributes.ARMOR), 0.0F) : 0.0F;
-        float toughness = useArmor ? finiteOr((float) entity.getAttributeValue(Attributes.ARMOR_TOUGHNESS), 0.0F) : 0.0F;
-        captureInputs(
-                maxHealth,
-                armor,
-                toughness,
-                finiteOr(PostureServerConfig.minimumPosture(), 1.0F),
-                useArmor,
-                state
-        );
-    }
-
-    private static void captureInputs(
-            float maxHealth,
-            float armor,
-            float toughness,
-            float minimum,
-            boolean useArmor,
-            PostureRuntimeState state) {
-        state.lastMaxHealth = maxHealth;
-        state.lastArmor = armor;
-        state.lastToughness = toughness;
-        state.lastMinimum = minimum;
-        state.lastUseArmorScaling = useArmor;
-        state.inputsInitialized = true;
-    }
-
-    private static void startRecovering(PostureRuntimeState state) {
-        state.beginRecovery(BREAK_RECOVERY_TICKS);
     }
 
     public static void stopUsingItem(LivingEntity entity) {
@@ -529,96 +172,8 @@ public final class PostureManager {
         }
     }
 
-    private static boolean isExecuting(LivingEntity entity) {
-        try {
-            return ExecutionHandler.isExecutingTarget(entity, entity);
-        } catch (Throwable ignored) {
-            return false;
-        }
-    }
-
-    /** Live, unmultipled max posture used to normalize attack-derived pressure. */
-    private static float calculateBasePosture(LivingEntity entity) {
-        float effective = targetEffectiveHealth(entity);
-        return clamp(EHP_REFERENCE_POSTURE
-                * (float) Math.pow(Math.max(0.01F, effective / EHP_REFERENCE_HEALTH), EHP_EXPONENT),
-                0.1F, MAX_SAFE_POSTURE);
-    }
-
-    /**
-     * EHP classification uses the EntityType's registered default attributes,
-     * not mutable instance base values (which level mods may rewrite).
-     * If no supplier/attribute exists, fall back to the original instance base.
-     */
-    private static float baseEffectiveHealth(LivingEntity entity) {
-        float health = baseAttribute(entity, Attributes.MAX_HEALTH, entity.getMaxHealth());
-        if (health <= 0.0F) {
-            health = EHP_REFERENCE_HEALTH;
-        }
-        float armor = PostureServerConfig.useArmorScaling()
-                ? baseAttribute(entity, Attributes.ARMOR, 0.0F) : 0.0F;
-        float toughness = PostureServerConfig.useArmorScaling()
-                ? baseAttribute(entity, Attributes.ARMOR_TOUGHNESS, 0.0F) : 0.0F;
-        float value = PostureBalance.effectiveHealth(health, armor, toughness, EHP_REFERENCE_DAMAGE);
-        return Float.isFinite(value) && value > 0.0F ? value : EHP_REFERENCE_HEALTH;
-    }
-
-    @SuppressWarnings("unchecked")
-    private static float baseAttribute(LivingEntity entity, Attribute attribute, float fallback) {
-        AttributeInstance instance = entity.getAttribute(attribute);
-        float instanceBase = instance == null ? Float.NaN : (float) instance.getBaseValue();
-        float typeDefault = Float.NaN;
-        try {
-            EntityType<? extends LivingEntity> type = (EntityType<? extends LivingEntity>) entity.getType();
-            if (DefaultAttributes.hasSupplier(type)) {
-                AttributeSupplier defaults = DefaultAttributes.getSupplier(type);
-                if (defaults != null && defaults.hasAttribute(attribute)) {
-                    typeDefault = (float) defaults.getBaseValue(attribute);
-                }
-            }
-        } catch (RuntimeException ignored) {
-            // Non-standard entity registrations must not break parry handling.
-        }
-        return PostureBalance.innateAttributeValue(typeDefault, instanceBase, fallback);
-    }
-
-    private static float calculateMaxPosture(LivingEntity entity) {
-        boolean useArmor = PostureServerConfig.useArmorScaling();
-        float maxHealth = finiteOr(entity.getMaxHealth(), EHP_REFERENCE_HEALTH);
-        float armor = useArmor ? finiteOr((float) entity.getAttributeValue(Attributes.ARMOR), 0.0F) : 0.0F;
-        float toughness = useArmor ? finiteOr((float) entity.getAttributeValue(Attributes.ARMOR_TOUGHNESS), 0.0F) : 0.0F;
-        return calculateMaxPosture(
-                maxHealth,
-                armor,
-                toughness,
-                finiteOr(PostureServerConfig.minimumPosture(), 1.0F)
-        );
-    }
-
-    private static float calculateMaxPosture(
-            float maxHealth,
-            float armor,
-            float toughness,
-            float minimum) {
-        if (maxHealth <= 0.0F) {
-            maxHealth = EHP_REFERENCE_HEALTH;
-        }
-        float effectiveHealth = PostureBalance.effectiveHealth(maxHealth, armor, toughness, EHP_REFERENCE_DAMAGE);
-        if (!Float.isFinite(effectiveHealth) || effectiveHealth <= 0.0F) {
-            effectiveHealth = EHP_REFERENCE_HEALTH;
-        }
-        float ratio = Math.max(0.01F, effectiveHealth / EHP_REFERENCE_HEALTH);
-        float posture = EHP_REFERENCE_POSTURE * (float) Math.pow(ratio, EHP_EXPONENT);
-        if (!Float.isFinite(posture) || posture <= 0.0F) {
-            posture = EHP_REFERENCE_POSTURE;
-        }
-        return clamp(Math.max(minimum, posture), 0.1F, MAX_SAFE_POSTURE);
-    }
-
-    /** Terminal health states must not schedule or play a new posture-break animation. */
     private static boolean canReceivePosture(LivingEntity entity) {
-        return entity != null && PostureDeathSafety.canReceivePosture(
-                entity.isAlive(), entity.getHealth());
+        return entity != null && PostureDeathSafety.canReceivePosture(entity.isAlive(), entity.getHealth());
     }
 
     private static ResourceLocation entityTypeId(LivingEntity entity) {
@@ -633,39 +188,229 @@ public final class PostureManager {
         }
     }
 
-    private static int regenDelayTicks() {
-        return PostureBalance.regenDelayTicks(PostureServerConfig.postureRegenDelaySeconds());
+    private static boolean isActiveNeutralize(LivingEntityPatch<?> patch) {
+        return hasNeutralizeAnimation(patch) && PostureExecutionEligibility.isGuardBreakActive(patch);
     }
 
-    private static float targetEffectiveHealth(LivingEntity entity) {
-        float maxHealth = finiteOr(entity.getMaxHealth(), EHP_REFERENCE_HEALTH);
-        if (maxHealth <= 0.0F) {
-            maxHealth = EHP_REFERENCE_HEALTH;
-        }
-
-        boolean useArmor = PostureServerConfig.useArmorScaling();
-        float armor = useArmor ? finiteOr((float) entity.getAttributeValue(Attributes.ARMOR), 0.0F) : 0.0F;
-        float toughness = useArmor ? finiteOr((float) entity.getAttributeValue(Attributes.ARMOR_TOUGHNESS), 0.0F) : 0.0F;
-        float targetEffectiveHealth = PostureBalance.effectiveHealth(maxHealth, armor, toughness, EHP_REFERENCE_DAMAGE);
-        return Float.isFinite(targetEffectiveHealth) && targetEffectiveHealth > 0.0F
-                ? targetEffectiveHealth
-                : EHP_REFERENCE_HEALTH;
-    }
-
-    private static float finiteOr(float value, float fallback) {
-        return Float.isFinite(value) ? value : fallback;
-    }
-
-    private static float clamp(float value, float min, float max) {
-        return Math.max(min, Math.min(max, value));
+    private static PostureSettings currentSettings() {
+        return new PostureSettings(
+                PostureServerConfig.parryBaseMaxFraction(),
+                PostureServerConfig.parryBaseMinFraction(),
+                PostureServerConfig.postureBreakResistanceStep(),
+                PostureServerConfig.postureBreakResistanceMax(),
+                PostureBalance.regenDelayTicks(PostureServerConfig.postureRegenDelaySeconds()),
+                PostureServerConfig.postureRegenFractionPerSecond(),
+                PostureServerConfig.GUARD_POSTURE_DAMAGE_ENABLED.get(),
+                PostureServerConfig.GUARD_POSTURE_DAMAGE_MULTIPLIER.get().floatValue(),
+                PostureServerConfig.PROJECTILE_DEFENSE_POSTURE_MULTIPLIER.get().floatValue());
     }
 
     private PostureManager() {
     }
 
+    private static PvpPostureEngine.Settings pvpSettings() {
+        return new PvpPostureEngine.Settings(
+            PostureServerConfig.PVP_MAX.get().floatValue(),
+            (int) (PostureServerConfig.PVP_REGEN_DELAY.get() * 20),
+            PostureServerConfig.PVP_HIT_COEFFICIENT.get().floatValue(),
+            PostureServerConfig.PVP_GUARD_ATTACKER.get().floatValue(),
+            PostureServerConfig.PVP_GUARD_DEFENDER.get().floatValue(),
+            PostureServerConfig.PVP_IMPACT_ATTACKER.get().floatValue(),
+            PostureServerConfig.PVP_IMPACT_DEFENDER.get().floatValue(),
+            PostureServerConfig.PVP_PARRY_ATTACKER.get().floatValue(),
+            PostureServerConfig.PVP_ARMOR_DIVISOR.get().floatValue(),
+            PostureServerConfig.PVP_PROJECTILE_MULTIPLIER.get().floatValue());
+    }
+
+    private static double pvpStunArmor(Player player) {
+        var attribute = player.getAttribute(yesman.epicfight.world.entity.ai.attribute.EpicFightAttributes.STUN_ARMOR.get());
+        return attribute == null ? 0D : attribute.getValue();
+    }
+
     private record PendingAttack(float healthBefore, float maxHealth, float impact) {
     }
 
-    public record SyncState(float current, float max, boolean broken) {
+    /** Forge 1.20.1, Epic Fight and Combat Evolution access for the shared engine. */
+    private static final class ForgeHost implements PostureHost<LivingEntity> {
+        @Override
+        public boolean isServerEntity(LivingEntity entity) {
+            return RuntimeAccess.isServerEntity(entity);
+        }
+
+        @Override
+        public boolean isAlive(LivingEntity entity) {
+            return entity.isAlive();
+        }
+
+        @Override
+        public float health(LivingEntity entity) {
+            return entity.getHealth();
+        }
+
+        @Override
+        public int tickCount(LivingEntity entity) {
+            return entity.tickCount;
+        }
+
+        @Override
+        public int entityId(LivingEntity entity) {
+            return entity.getId();
+        }
+
+        @Override
+        public boolean isBlacklisted(LivingEntity entity) {
+            return PostureServerConfig.isBlacklisted(entityTypeId(entity));
+        }
+
+        @Override
+        public boolean isEligible(LivingEntity entity) {
+            if (entity instanceof Player) return false;
+            LivingEntityPatch<?> targetPatch = getPatch(entity);
+            PostureExecutionEligibility.Reason exclusion = null;
+            if (!canReceivePosture(entity)) {
+                exclusion = PostureExecutionEligibility.Reason.TARGET_NOT_ALIVE;
+            } else if (isBlacklisted(entity)) {
+                exclusion = PostureExecutionEligibility.Reason.ENTITY_BLACKLISTED;
+            } else if (targetPatch instanceof CEHumanoidPatch) {
+                exclusion = PostureExecutionEligibility.Reason.CE_OWNED_PATCH;
+            }
+            try {
+                if (exclusion == null && targetPatch != null) {
+                    MissingHumanoidNeutralize.installIfNeeded(targetPatch);
+                }
+                boolean spiderCompatible = !(targetPatch instanceof LightweightSpiderPatch)
+                        || SpiderExecutionSupport.isCompatible(targetPatch);
+                PostureExecutionEligibility.Result result = PostureExecutionEligibility.evaluate(
+                        targetPatch, targetPatch != null && targetPatch.isInitialized(),
+                        targetPatch instanceof CustomExecuteEntity, exclusion, spiderCompatible);
+                try {
+                    ForgePostureCoverage.observe(entity, targetPatch, result);
+                } catch (RuntimeException | LinkageError ignored) {
+                    // Diagnostics must not change gameplay eligibility.
+                }
+                return result.supported();
+            } catch (Throwable ignored) {
+                try {
+                    ForgePostureCoverage.observeEligibilityFailure(entity, targetPatch);
+                } catch (Throwable diagnosticFailure) {
+                    // Never let report failures change combat behavior.
+                }
+                return false;
+            }
+        }
+
+        @Override
+        public boolean isExecuting(LivingEntity entity) {
+            try {
+                return ExecutionHandler.isExecutingTarget(entity, entity);
+            } catch (Throwable ignored) {
+                return false;
+            }
+        }
+
+        /** Live attribute inputs for maximum Posture, read through the 1.20.1 attribute API. */
+        @Override
+        public PostureInputs liveInputs(LivingEntity entity) {
+            return PostureInputs.of(
+                    entity.getMaxHealth(),
+                    (float) entity.getAttributeValue(Attributes.ARMOR),
+                    (float) entity.getAttributeValue(Attributes.ARMOR_TOUGHNESS),
+                    PostureTuning.MINIMUM_POSTURE,
+                    true);
+        }
+
+        /**
+         * EHP classification uses the EntityType's registered default attributes,
+         * not mutable instance base values (which level mods may rewrite).
+         */
+        @Override
+        public float innateEffectiveHealth(LivingEntity entity) {
+            float health = baseAttribute(entity, Attributes.MAX_HEALTH, entity.getMaxHealth());
+            float armor = baseAttribute(entity, Attributes.ARMOR, 0.0F);
+            float toughness = baseAttribute(entity, Attributes.ARMOR_TOUGHNESS, 0.0F);
+            return PostureBalance.referenceEffectiveHealth(health, armor, toughness);
+        }
+
+        @Override
+        public void stopUsingItem(LivingEntity entity) {
+            PostureManager.stopUsingItem(entity);
+        }
+
+        @Override
+        public NeutralizeResult applyNeutralize(LivingEntity entity) {
+            LivingEntityPatch<?> patch = getPatch(entity);
+            if (patch == null) return NeutralizeResult.failure("PATCH_MISSING");
+            if (!hasNeutralizeAnimation(patch)) return NeutralizeResult.failure("NEUTRALIZE_MISSING");
+            try {
+                boolean applied = patch.applyStun(StunType.NEUTRALIZE, 0.0F);
+                if (applied && isActiveNeutralize(patch)) return NeutralizeResult.success();
+                LOGGER.debug("EFPI neutralize unavailable for {} (applied={}, patch={})",
+                        entityTypeId(entity), applied, patch.getClass().getName());
+                return NeutralizeResult.failure(applied ? "ANIMATION_NOT_ACTIVE" : "STUN_NOT_APPLIED");
+            } catch (Throwable failure) {
+                LOGGER.warn("EFPI neutralize threw for {} ({}) using patch {}",
+                        entityTypeId(entity), entity.getUUID(), patch.getClass().getName(), failure);
+                return NeutralizeResult.failure("STUN_EXCEPTION:" + failure.getClass().getSimpleName());
+            }
+        }
+
+        @Override
+        public boolean isNeutralizeActive(LivingEntity entity) {
+            return isActiveNeutralize(getPatch(entity));
+        }
+
+        @Override
+        public void syncNow(LivingEntity entity) {
+            PostureSyncEvents.syncNow(entity);
+        }
+
+        @Override
+        public void syncRemove(LivingEntity entity) {
+            PostureSyncEvents.removeNow(entity);
+        }
+
+        @Override
+        public void observeExecution(LivingEntity entity, String stage) {
+            ForgePostureCoverage.observeExecution(entity, stage);
+        }
+
+        @Override
+        public void observeGuardBreak(LivingEntity entity, boolean active, String failureReason) {
+            ForgePostureCoverage.observeGuardBreak(entity, active, failureReason);
+        }
+
+        @Override
+        public PostureSettings settings() {
+            return currentSettings();
+        }
+
+        @Override
+        public float attackCoefficient(LivingEntity entity) {
+            return PostureServerConfig.attackPostureCoefficient(entityTypeId(entity));
+        }
+
+        @Override
+        public float parryMultiplier(LivingEntity entity) {
+            return PostureServerConfig.parryPostureDamageMultiplier(entityTypeId(entity));
+        }
+
+        @SuppressWarnings("unchecked")
+        private static float baseAttribute(LivingEntity entity, Attribute attribute, float fallback) {
+            AttributeInstance instance = entity.getAttribute(attribute);
+            float instanceBase = instance == null ? Float.NaN : (float) instance.getBaseValue();
+            float typeDefault = Float.NaN;
+            try {
+                EntityType<? extends LivingEntity> type = (EntityType<? extends LivingEntity>) entity.getType();
+                if (DefaultAttributes.hasSupplier(type)) {
+                    AttributeSupplier defaults = DefaultAttributes.getSupplier(type);
+                    if (defaults != null && defaults.hasAttribute(attribute)) {
+                        typeDefault = (float) defaults.getBaseValue(attribute);
+                    }
+                }
+            } catch (RuntimeException ignored) {
+                // Non-standard entity registrations must not break parry handling.
+            }
+            return PostureBalance.innateAttributeValue(typeDefault, instanceBase, fallback);
+        }
     }
 }

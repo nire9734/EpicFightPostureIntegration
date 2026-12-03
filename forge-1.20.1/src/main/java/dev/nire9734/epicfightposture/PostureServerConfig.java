@@ -30,26 +30,30 @@ public final class PostureServerConfig {
     private static final ForgeConfigSpec.Builder BUILDER = new ForgeConfigSpec.Builder();
 
     /*
-     * Normal attacks use observed HP depletion with an internal 0.75
-     * attack coefficient and public multiplier defaulting to 1.0.
+     * Normal attacks use observed HP depletion with an internal attack
+     * coefficient (PostureTuning) and public multiplier defaulting to 1.0.
      */
-    private static final float BASE_ATTACK_POSTURE_COEFFICIENT = 0.75F;
-    private static final float MINIMUM_POSTURE = 1.0F;
-    private static final boolean USE_ARMOR_SCALING = true;
-
-    /**
-     * Retained as an internal network representation for protocol 3. The public
-     * config no longer exposes a filter mode; an empty allowlist means unrestricted.
-     */
-    public enum CompatibilityFilterMode {
-        DENYLIST,
-        ALLOWLIST
-    }
+    private static final float BASE_ATTACK_POSTURE_COEFFICIENT = PostureTuning.BASE_ATTACK_POSTURE_COEFFICIENT;
 
     public static final ForgeConfigSpec.DoubleValue ATTACK_POSTURE_DAMAGE_MULTIPLIER;
     public static final ForgeConfigSpec.DoubleValue PARRY_POSTURE_DAMAGE_MULTIPLIER;
     public static final ForgeConfigSpec.BooleanValue GUARD_POSTURE_DAMAGE_ENABLED;
     public static final ForgeConfigSpec.DoubleValue GUARD_POSTURE_DAMAGE_MULTIPLIER;
+    public static final ForgeConfigSpec.DoubleValue PROJECTILE_DEFENSE_POSTURE_MULTIPLIER;
+    public static final ForgeConfigSpec.BooleanValue EXECUTION_RANGE_SCALING_ENABLED;
+    public static final ForgeConfigSpec.BooleanValue PVP_POSTURE_ENABLED;
+    public static final ForgeConfigSpec.BooleanValue PVP_ASSASSINATION_ENABLED;
+    public static final ForgeConfigSpec.DoubleValue PVP_MAX;
+    public static final ForgeConfigSpec.DoubleValue PVP_REGEN_DELAY;
+    public static final ForgeConfigSpec.DoubleValue PVP_HIT_COEFFICIENT;
+    public static final ForgeConfigSpec.DoubleValue PVP_GUARD_ATTACKER;
+    public static final ForgeConfigSpec.DoubleValue PVP_GUARD_DEFENDER;
+    public static final ForgeConfigSpec.DoubleValue PVP_IMPACT_ATTACKER;
+    public static final ForgeConfigSpec.DoubleValue PVP_IMPACT_DEFENDER;
+    public static final ForgeConfigSpec.DoubleValue PVP_PARRY_ATTACKER;
+    public static final ForgeConfigSpec.DoubleValue PVP_ARMOR_DIVISOR;
+    public static final ForgeConfigSpec.DoubleValue PVP_PROJECTILE_MULTIPLIER;
+    public static final ForgeConfigSpec.DoubleValue EXECUTION_RANGE_MULTIPLIER;
     public static final ForgeConfigSpec.DoubleValue PARRY_BASE_MAX_PERCENT;
     public static final ForgeConfigSpec.DoubleValue PARRY_BASE_MIN_PERCENT;
     public static final ForgeConfigSpec.DoubleValue POSTURE_BREAK_RESISTANCE_STEP;
@@ -65,16 +69,13 @@ public final class PostureServerConfig {
     public static final ForgeConfigSpec SPEC;
 
     private static final Snapshot CLIENT_FAIL_CLOSED_DEFAULTS = new Snapshot(
-            1.0D,
-            (double) MINIMUM_POSTURE,
-            USE_ARMOR_SCALING,
             Set.of(),
             false,
             false,
             false,
-            CompatibilityFilterMode.DENYLIST,
             Set.of(),
-            Set.of()
+            Set.of(),
+            0.0D, false, false
     );
 
     private static volatile Set<ResourceLocation> blacklist = Set.of();
@@ -95,10 +96,20 @@ public final class PostureServerConfig {
                 .defineInRange("parry_posture_damage_multiplier", 1.0D, 0.0D, 100.0D);
         GUARD_POSTURE_DAMAGE_ENABLED = BUILDER
                 .comment(PostureConfigDescriptions.GUARD_ENABLED)
-                .define("guard_posture_damage_enabled", false);
+                .define("guard_posture_damage_enabled", true);
         GUARD_POSTURE_DAMAGE_MULTIPLIER = BUILDER
                 .comment(PostureConfigDescriptions.GUARD_MULTIPLIER)
                 .defineInRange("guard_posture_damage_multiplier", 0.25D, 0.0D, 100.0D);
+        PROJECTILE_DEFENSE_POSTURE_MULTIPLIER = BUILDER
+                .comment(PostureConfigDescriptions.PROJECTILE_DEFENSE_MULTIPLIER)
+                .defineInRange("projectile_defense_posture_multiplier", 0.0D, 0.0D, 100.0D);
+        EXECUTION_RANGE_SCALING_ENABLED = BUILDER
+                .comment(PostureConfigDescriptions.EXECUTION_RANGE_SCALING_ENABLED)
+                .define("execution_range_scaling_enabled", true);
+        EXECUTION_RANGE_MULTIPLIER = BUILDER
+                .comment(PostureConfigDescriptions.EXECUTION_RANGE_MULTIPLIER)
+                .defineInRange("execution_range_multiplier", 1.0D,
+                        ExecutionRangePolicy.MIN_MULTIPLIER, ExecutionRangePolicy.MAX_MULTIPLIER);
         PARRY_BASE_MAX_PERCENT = BUILDER
                 .comment(PostureConfigDescriptions.PARRY_BASE_MAX)
                 .defineInRange("parry_base_max_percent", 22.0D, 0.0D, 100.0D);
@@ -111,6 +122,24 @@ public final class PostureServerConfig {
         POSTURE_BREAK_RESISTANCE_MAX = BUILDER
                 .comment(PostureConfigDescriptions.BREAK_RESISTANCE_MAX)
                 .defineInRange("posture_break_resistance_max", 2.0D, 1.0D, 100.0D);
+        BUILDER.pop();
+
+        BUILDER.push("pvp");
+        PVP_POSTURE_ENABLED = BUILDER
+                .comment(PostureConfigDescriptions.PVP_POSTURE_ENABLED)
+                .define("posture_enabled", PvpPostureEngine.DEFAULT_ENABLED);
+        PVP_ASSASSINATION_ENABLED = BUILDER.comment(PostureConfigDescriptions.PVP_ASSASSINATION_ENABLED)
+                .define("assassination_enabled", ExecutionRangePolicy.DEFAULT_PVP_ASSASSINATION);
+        PVP_MAX = BUILDER.comment(PostureConfigDescriptions.PVP_MAX).defineInRange("max", PvpPostureEngine.DEFAULT_SETTINGS.referenceMax(), 1D, 10000D);
+        PVP_REGEN_DELAY = BUILDER.comment(PostureConfigDescriptions.PVP_REGEN_DELAY).defineInRange("regen_delay", PvpPostureEngine.DEFAULT_SETTINGS.regenDelayTicks() / 20D, 0D, 120D);
+        PVP_HIT_COEFFICIENT = BUILDER.comment(PostureConfigDescriptions.PVP_HIT_COEFFICIENT).defineInRange("hit_coefficient", PvpPostureEngine.DEFAULT_SETTINGS.hitCoefficient(), 0D, 100D);
+        PVP_GUARD_ATTACKER = BUILDER.comment(PostureConfigDescriptions.PVP_GUARD_ATTACKER).defineInRange("guard_attacker", PvpPostureEngine.DEFAULT_SETTINGS.guardAttacker(), 0D, 100D);
+        PVP_GUARD_DEFENDER = BUILDER.comment(PostureConfigDescriptions.PVP_GUARD_DEFENDER).defineInRange("guard_defender", PvpPostureEngine.DEFAULT_SETTINGS.guardDefender(), 0D, 100D);
+        PVP_IMPACT_ATTACKER = BUILDER.comment(PostureConfigDescriptions.PVP_IMPACT_ATTACKER).defineInRange("impact_attacker", PvpPostureEngine.DEFAULT_SETTINGS.impactAttacker(), 0D, 100D);
+        PVP_IMPACT_DEFENDER = BUILDER.comment(PostureConfigDescriptions.PVP_IMPACT_DEFENDER).defineInRange("impact_defender", PvpPostureEngine.DEFAULT_SETTINGS.impactDefender(), 0D, 100D);
+        PVP_PARRY_ATTACKER = BUILDER.comment(PostureConfigDescriptions.PVP_PARRY_ATTACKER).defineInRange("parry_attacker", PvpPostureEngine.DEFAULT_SETTINGS.parryAttacker(), 0D, 100D);
+        PVP_ARMOR_DIVISOR = BUILDER.comment(PostureConfigDescriptions.PVP_ARMOR_DIVISOR).defineInRange("armor_divisor", PvpPostureEngine.DEFAULT_SETTINGS.armorDivisor(), 0.01D, 10000D);
+        PVP_PROJECTILE_MULTIPLIER = BUILDER.comment(PostureConfigDescriptions.PVP_PROJECTILE_MULTIPLIER).defineInRange("projectile_multiplier", PvpPostureEngine.DEFAULT_SETTINGS.projectileMultiplier(), 0D, 100D);
         BUILDER.pop();
 
         BUILDER.push("regeneration");
@@ -195,14 +224,45 @@ public final class PostureServerConfig {
         return REGEN_RATE_PERCENT.get().floatValue() / 100.0F;
     }
 
-    public static float minimumPosture() {
-        Snapshot snapshot = effectiveClientSnapshot();
-        return snapshot != null ? snapshot.minimumPosture().floatValue() : MINIMUM_POSTURE;
+    /**
+     * Effective execution range multiplier from this installation's server.toml
+     * (server side); 0.0 when weapon scaling is switched off.
+     */
+    public static double serverExecutionRangeMultiplier() {
+        try {
+            return EXECUTION_RANGE_SCALING_ENABLED.get() ? EXECUTION_RANGE_MULTIPLIER.get() : 0.0D;
+        } catch (RuntimeException notLoaded) {
+            return 0.0D;
+        }
     }
 
-    public static boolean useArmorScaling() {
-        Snapshot snapshot = effectiveClientSnapshot();
-        return snapshot != null ? snapshot.useArmorScaling() : USE_ARMOR_SCALING;
+    public static boolean serverPvpEnabled() {
+        try {
+            return ExecutionRange.effectiveServerPvp(PVP_POSTURE_ENABLED.get(), ServerLifecycleHooks.getCurrentServer());
+        } catch (RuntimeException notLoaded) {
+            return false;
+        }
+    }
+
+    public static boolean serverPvpAssassinationEnabled() {
+        try { return serverPvpEnabled() && PVP_ASSASSINATION_ENABLED.get(); }
+        catch (RuntimeException notLoaded) { return false; }
+    }
+
+    public static boolean clientPvpAssassinationEnabled() {
+        Snapshot snapshot = remoteSnapshot;
+        return snapshot != null && snapshot.pvpEnabled() && snapshot.pvpAssassinationEnabled();
+    }
+
+    public static boolean clientPvpEnabled() {
+        Snapshot snapshot = remoteSnapshot;
+        return snapshot != null && snapshot.pvpEnabled();
+    }
+
+    /** The server's synchronized multiplier on a client; Combat Evolution defaults until it arrives. */
+    public static double clientExecutionRangeMultiplier() {
+        Snapshot snapshot = remoteSnapshot;
+        return snapshot == null ? 0.0D : snapshot.executionRangeMultiplier();
     }
 
     public static boolean automaticCompatibilityEnabled() {
@@ -297,16 +357,13 @@ public final class PostureServerConfig {
     public static Snapshot localSnapshot() {
         boolean automatic = AUTOMATIC_COMPATIBILITY.get();
         return new Snapshot(
-                1.0D, // Legacy wire-format field; maximum Posture is always unmultiplied.
-                (double) MINIMUM_POSTURE,
-                USE_ARMOR_SCALING,
                 blacklist,
                 automatic,
                 automatic,
                 automatic,
-                modAllowlist.isEmpty() ? CompatibilityFilterMode.DENYLIST : CompatibilityFilterMode.ALLOWLIST,
                 modAllowlist,
-                modDenylist
+                modDenylist,
+                serverExecutionRangeMultiplier(), serverPvpEnabled(), serverPvpAssassinationEnabled()
         );
     }
 
@@ -347,7 +404,21 @@ public final class PostureServerConfig {
                 "entities.parry_posture_damage_multipliers");
         modAllowlist = parseModIds(MOD_ALLOWLIST.get(), "compatibility.mod_allowlist");
         modDenylist = parseModIds(MOD_DENYLIST.get(), "compatibility.mod_denylist");
+        warnIfParryRangeInverted();
         localConfigReady = true;
+    }
+
+    /** Diagnostics only: a failed read must never interrupt config loading. */
+    private static void warnIfParryRangeInverted() {
+        try {
+            double max = PARRY_BASE_MAX_PERCENT.get();
+            double min = PARRY_BASE_MIN_PERCENT.get();
+            if (PostureConfigPolicy.isParryRangeInverted(max, min)) {
+                LOGGER.warn(PostureConfigPolicy.INVERTED_PARRY_RANGE_WARNING, min, max);
+            }
+        } catch (RuntimeException ignored) {
+            // The balance math already orders the range; the warning is optional.
+        }
     }
 
     private static Set<ResourceLocation> parseEntityBlacklist() {
@@ -407,24 +478,21 @@ public final class PostureServerConfig {
         return snapshot != null ? snapshot : CLIENT_FAIL_CLOSED_DEFAULTS;
     }
 
+    /** Server policy synchronized to clients: compatibility, execution range and PvP permission. */
     public record Snapshot(
-            Double globalMultiplier,
-            Double minimumPosture,
-            boolean useArmorScaling,
             Set<ResourceLocation> entityBlacklist,
             boolean enableVanillaHumanoidCompatibility,
             boolean enableExtendedHumanoidCompatibility,
             boolean enableVanillaSpiderCompatibility,
-            CompatibilityFilterMode compatibilityFilterMode,
             Set<String> modAllowlist,
-            Set<String> modDenylist) {
+            Set<String> modDenylist,
+            double executionRangeMultiplier,
+            boolean pvpEnabled, boolean pvpAssassinationEnabled) {
         public Snapshot {
-            globalMultiplier = globalMultiplier == null ? 1.0D : globalMultiplier;
-            minimumPosture = minimumPosture == null ? (double) MINIMUM_POSTURE : minimumPosture;
+            if (!Double.isFinite(executionRangeMultiplier) || executionRangeMultiplier < 0.0D) {
+                executionRangeMultiplier = 0.0D;
+            }
             entityBlacklist = entityBlacklist == null ? Set.of() : Set.copyOf(entityBlacklist);
-            compatibilityFilterMode = compatibilityFilterMode == null
-                    ? CompatibilityFilterMode.DENYLIST
-                    : compatibilityFilterMode;
             modAllowlist = modAllowlist == null ? Set.of() : Set.copyOf(modAllowlist);
             modDenylist = modDenylist == null ? Set.of() : Set.copyOf(modDenylist);
         }

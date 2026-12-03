@@ -4,14 +4,8 @@ on:
   push:
     branches:
       - main
-      - '3.0.1'
-      - '3.0.2'
-      - dev/multiloader
-      - 'dev/3.2.0'
-      - dev/vanilla-humanoid-ef-special-render
-      - dev/spider-generalized-compat
-      - dev/humanoid-retargeting
-      - 'port/1.21.1-neoforge'
+      # Release branches are named after their version, e.g. 3.3.0.
+      - '[0-9]*.[0-9]*.[0-9]*'
   pull_request:
   workflow_dispatch:
 
@@ -34,6 +28,19 @@ jobs:
       - name: Build Forge and run tests
         working-directory: forge-1.20.1
         run: ./gradlew clean build --stacktrace
+      - name: Verify Forge release jar contents
+        working-directory: forge-1.20.1/build/libs
+        run: |
+          jar=$(ls *.jar | grep -v -- '-slim.jar$' | grep -v -- '-sources.jar$')
+          test "$(echo "$jar" | wc -l)" -eq 1
+          unzip -l "$jar" > listing.txt
+          grep -q 'META-INF/jarjar/metadata.json' listing.txt
+          grep -q 'META-INF/jarjar/mixinextras-forge-.*\.jar' listing.txt
+          grep -q 'epicfight_posture_integration.refmap.json' listing.txt
+          grep -q 'epicfight_posture_integration.mixins.json' listing.txt
+          unzip -p "$jar" META-INF/MANIFEST.MF | grep -q 'MixinConfigs: epicfight_posture_integration.mixins.json'
+          unzip -p "$jar" META-INF/jarjar/metadata.json
+          rm listing.txt
       - name: Upload Forge regression test results on failure
         if: failure()
         uses: actions/upload-artifact@v6
@@ -48,7 +55,9 @@ jobs:
         uses: actions/upload-artifact@v6
         with:
           name: epicfight-posture-integration-forge-1.20.1
-          path: forge-1.20.1/build/libs/*.jar
+          path: |
+            forge-1.20.1/build/libs/*.jar
+            !forge-1.20.1/build/libs/*-slim.jar
           if-no-files-found: error
           retention-days: 30
 

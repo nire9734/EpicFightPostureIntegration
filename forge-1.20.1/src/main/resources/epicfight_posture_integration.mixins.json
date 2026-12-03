@@ -10,7 +10,9 @@
   "mixins": [
     "SpiderExecutionMixin",
     "ParryDetectionMixin",
-    "NormalGuardDetectionMixin"
+    "NormalGuardDetectionMixin",
+    "ExecutionRangeMixin",
+    "PvpStaminaRegenerationMixin"
   ],
   "client": [
     "client.BridgeHealthBarMixin",
@@ -25,6 +27,8 @@
     "client.LivingEntityRendererLayersAccessor",
     "client.ModelPartLayerPoseMixin",
     "client.MultiBufferSourceBufferSourceMixin",
-    "client.OutlineBufferSourceMixin"
+    "client.OutlineBufferSourceMixin",
+    "client.ExecutionHudRangeMixin",
+    "client.ExecutionKeyRangeMixin"
   ]
 }
