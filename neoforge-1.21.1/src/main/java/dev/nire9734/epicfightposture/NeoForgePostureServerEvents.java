@@ -231,7 +231,7 @@ public final class NeoForgePostureServerEvents {
 
         @Override
         public float stunArmor(Player player) {
-            var attribute = player.getAttribute(yesman.epicfight.world.entity.ai.attribute.EpicFightAttributes.STUN_ARMOR);
+            var attribute = player.getAttribute(yesman.epicfight.registry.entries.EpicFightAttributes.STUN_ARMOR);
             return attribute == null ? 0F : (float) attribute.getValue();
         }
 
