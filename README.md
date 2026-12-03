@@ -60,14 +60,14 @@ CI (`.github/workflows/build-neoforge-port.yml`) runs on pull requests, on pushe
 | Attribute inputs and maximum Posture | `PostureInputs` |
 | Fixed constants | `PostureTuning` |
 | Defense policy (normal guard, projectile multiplier) | `GuardPosturePolicy` |
-| Independent PvP Posture | `PvpPostureEngine` |
+| PvP Posture on Epic Fight stamina | `PvpPostureEngine` |
 | Loader adapters: event wiring, damage detection, `PostureHost` implementation | `PostureManager` (Forge), `NeoForgePostureServerEvents` (NeoForge) |
 
 - **One engine:** both loaders run the same `PostureEngine`; only damage detection differs (see below). Change Posture behaviour there, and cover it with `PostureEngineTest`, which drives the flow through a fake host.
 - **Attacks** add Posture damage from the HP actually lost, scaled by Epic Fight Impact. On Forge the HP loss is measured at the next entity tick; on NeoForge from `LivingDamageEvent.Post`.
 - **Parries** and paid **normal guards** are detected by mixins on Epic Fight's `TakeDamageEvent` and `GuardSkill`/`ParryingSkill`. Their damage is a percentage of max Posture, based on the mob type's base EHP.
 - **Guard breaks** apply Epic Fight's `NEUTRALIZE` stun; only a confirmed break counts toward guard break resistance.
-- **PvP** (`pvp_posture_enabled`): independent 100-point posture, separate from Epic Fight stamina. Hits, successful guards and parries apply PvP-specific posture damage. Guard defense and direct hits are mitigated by stun armor; parried attackers are not. Native stamina guard breaks remain unchanged, but ordinary player-to-player executions require an EFPI posture break. Assassination remains unchanged. Other players have the CE-style health/posture HUD; the local player's posture sits above the EF stamina bar. Recovery starts after 5 seconds and restores 5% per second; after a break/execution and 60 ticks of protection posture is restored.
+- **PvP** (`pvp_posture_enabled`, default true): the actual Epic Fight stamina bar is shared with Posture. PvP damage and parries drain stamina proportionally to maximum stamina; successful normal/Impact Guard replace the native cumulative guard cost with the configured mitigated cost and drain the attacker once. Successful parry defender cost and other skill costs are unchanged. EFPI pressure delays natural stamina recovery for 5 seconds, then Epic Fight's usual recovery applies. Both native and EFPI guard breaks are executable under CE's original rules; assassination and execution damage are unchanged. Other players display CE-style health/stamina overhead, while the local player uses only EF's own stamina HUD. Projectile defense keeps native guard costs when its multiplier is zero.
 - **States** are kept per entity in weak maps. A state that has fully regenerated and was never guard broken is dropped after one final sync.
 
 ### Execution range
@@ -128,7 +128,7 @@ To capture a new model, start the client with `-Defpi.rigFixtureDirectory=<folde
 | `posture.guard_posture_damage_enabled` | true | Paid normal guards and Impact Guard damage the attacker's Posture, with any weapon |
 | `posture.guard_posture_damage_multiplier` | 0.25 | Normal guard damage relative to a parry |
 | `posture.projectile_defense_posture_multiplier` | 0.0 | Parry/guard damage against projectiles, relative to melee |
-| `posture.pvp_posture_enabled` | true | Independent PvP Posture (players only affect players) |
+| `posture.pvp_posture_enabled` | true | PvP Posture on EF stamina (players only affect players) |
 | `posture.execution_range_scaling_enabled` | true | Scale execution/assassination range by weapon reach (false = Combat Evolution's ranges) |
 | `posture.execution_range_multiplier` | 1.0 | Execution/assassination range multiplier, 0.5–2.0 |
 | `posture.parry_base_max_percent` | 22.0 | Parry damage against weak mobs (% of max Posture) |
@@ -159,15 +159,14 @@ The TOML comments come from `PostureConfigDescriptions`, shared by both loaders.
 
 GPL-3.0-only. See [LICENSE](LICENSE).
 
-### Independent PvP configuration
+### PvP stamina configuration
 
 All keys are in `[posture]` and only apply with `pvp_posture_enabled = true`.
 
 | Key | Default | Meaning |
 |---|---:|---|
-| `pvp_max` | 100 | Maximum posture |
-| `pvp_regen_delay` | 5 | Regeneration delay in seconds |
-| `pvp_regen_percent` | 5 | Recovery percent per second |
+| `pvp_max` | 100 | Reference posture points for proportional conversion to actual EF maximum stamina |
+| `pvp_regen_delay` | 5 | Minimum delay before natural EF stamina recovery after PvP pressure |
 | `pvp_hit_coefficient` | 0.75 | Direct hit coefficient |
 | `pvp_guard_attacker` | 2 | Normal guard attacker damage per Impact |
 | `pvp_guard_defender` | 5 | Normal guard defender damage per Impact |

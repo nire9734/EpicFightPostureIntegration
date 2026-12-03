@@ -122,9 +122,21 @@ public final class NeoForgePostureServerEvents {
         ENGINE.onGuarded(attacker, isProjectile(source));
     }
 
-    /** True only for an actual EFPI posture break, not a native stamina break. */
-    public static boolean permitsPvpExecution(Player target) {
-        return !NeoForgePostureConfig.PVP_POSTURE_ENABLED.get() || PVP.isBroken(target);
+    /** Only PvP guards use the normalized replacement cost. */
+    public static boolean replacesPvpGuardCost(Entity attacker, Player defender, DamageSource source) {
+        return attacker instanceof Player player && PVP.replacesGuardCost(player, defender, isProjectile(source));
+    }
+
+    public static float pvpGuardCost(Player defender, DamageSource source, float impact, boolean impactGuard) {
+        return PVP.guardCost(defender, impact, isProjectile(source), impactGuard);
+    }
+
+    public static boolean afterPvpGuardPayment(Player defender, float before, boolean paid, float cost) {
+        return PVP.afterGuardPayment(defender, before, paid, cost);
+    }
+
+    public static boolean blocksPvpStaminaRegeneration(Player player) {
+        return PVP.blocksRegeneration(player);
     }
 
     /** Vanilla and modded ranged attacks: the projectile tag, or a projectile direct entity. */
@@ -188,7 +200,7 @@ public final class NeoForgePostureServerEvents {
         if (!hasDistinctNeutralize(patch)) return false;
         try {
             var current = patch.getAnimator().getPlayerFor(null);
-            return current != null && current.getRealAnimation() == patch.getHitAnimation(StunType.NEUTRALIZE);
+            return current != null && ExecutionHandler.isTargetGuardBreak(current.getRealAnimation(), patch);
         } catch (Throwable exception) {
             return false;
         }
@@ -217,7 +229,7 @@ public final class NeoForgePostureServerEvents {
 
     private NeoForgePostureServerEvents() {}
 
-    /** Independent PvP posture attributes and stun access. */
+    /** PvP stamina, attributes and stun access. */
     private static final class NeoForgePvpHost implements PvpPostureEngine.Host<Player> {
         @Override
         public boolean isEnabled() {
@@ -227,6 +239,30 @@ public final class NeoForgePostureServerEvents {
         @Override
         public boolean isAlive(Player player) {
             return player.isAlive() && !player.isCreative() && !player.isSpectator() && player.getHealth() > 0.0F;
+        }
+
+        @Override
+        public float maxStamina(Player player) {
+            ServerPlayerPatch patch = playerPatch(player);
+            return patch == null ? 0F : patch.getMaxStamina();
+        }
+
+        @Override
+        public float stamina(Player player) {
+            ServerPlayerPatch patch = playerPatch(player);
+            return patch == null ? 0F : patch.getStamina();
+        }
+
+        @Override
+        public void setStamina(Player player, float amount) {
+            ServerPlayerPatch patch = playerPatch(player);
+            if (patch != null) patch.setStamina(amount);
+        }
+
+        @Override
+        public void resetActionTick(Player player) {
+            ServerPlayerPatch patch = playerPatch(player);
+            if (patch != null) patch.resetActionTick();
         }
 
         @Override
@@ -241,7 +277,7 @@ public final class NeoForgePostureServerEvents {
             if (patch == null) return false;
             if (player.isUsingItem()) player.stopUsingItem();
             try {
-                return patch.applyStun(StunType.NEUTRALIZE, 0.0F) && isNeutralizeActive(player);
+                return patch.applyStun(StunType.NEUTRALIZE, 0.0F) && isGuardBreakActive(player);
             } catch (Throwable failure) {
                 LOGGER.warn("PvP neutralize threw for {}", player.getGameProfile().getName(), failure);
                 return false;
@@ -249,7 +285,7 @@ public final class NeoForgePostureServerEvents {
         }
 
         @Override
-        public boolean isNeutralizeActive(Player player) {
+        public boolean isGuardBreakActive(Player player) {
             ServerPlayerPatch patch = playerPatch(player);
             if (patch == null) return false;
             try {
@@ -274,7 +310,6 @@ public final class NeoForgePostureServerEvents {
             return new PvpPostureEngine.Settings(
                 NeoForgePostureConfig.PVP_MAX.get().floatValue(),
                 (int) (NeoForgePostureConfig.PVP_REGEN_DELAY.get() * 20),
-                NeoForgePostureConfig.PVP_REGEN_PERCENT.get().floatValue() / 100F,
                 NeoForgePostureConfig.PVP_HIT_COEFFICIENT.get().floatValue(),
                 NeoForgePostureConfig.PVP_GUARD_ATTACKER.get().floatValue(),
                 NeoForgePostureConfig.PVP_GUARD_DEFENDER.get().floatValue(),

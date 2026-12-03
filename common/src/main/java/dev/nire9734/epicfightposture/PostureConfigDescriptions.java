@@ -23,7 +23,7 @@ public final class PostureConfigDescriptions {
     public static final String EXECUTION_RANGE_MULTIPLIER =
             "Execution and assassination range multiplier (1.0 = normal, 2.0 = double, minimum 0.5).";
     public static final String PVP_POSTURE_ENABLED =
-            "Independent PvP Posture; Epic Fight stamina stays unchanged. Only player combat affects player posture.";
+            "PvP Posture shares Epic Fight stamina. PvP guard costs and posture pressure are adjusted; PvE is unchanged.";
     public static final String PARRY_BASE_MAX =
             "Parry damage against weak mobs (low base health and armor), in % of max Posture.";
     public static final String PARRY_BASE_MIN =

@@ -3,106 +3,115 @@ package dev.nire9734.epicfightposture;
 import java.util.Map;
 import java.util.WeakHashMap;
 
-/** Independent server-authoritative PvP posture; never modifies Epic Fight stamina. */
+/** PvP posture shares the actual Epic Fight stamina resource. */
 public final class PvpPostureEngine<P> {
-    public record Settings(float max, int regenDelayTicks, float regenFractionPerSecond,
-                           float hitCoefficient, float guardAttacker, float guardDefender,
-                           float impactAttacker, float impactDefender, float parryAttacker,
-                           float armorDivisor, float projectileMultiplier) {}
+    public record Settings(float referenceMax, int regenDelayTicks, float hitCoefficient,
+                           float guardAttacker, float guardDefender, float impactAttacker,
+                           float impactDefender, float parryAttacker, float armorDivisor,
+                           float projectileMultiplier) {}
     public interface Host<P> {
         boolean isEnabled();
         boolean isAlive(P player);
+        float maxStamina(P player);
+        float stamina(P player);
+        void setStamina(P player, float amount);
+        void resetActionTick(P player);
         float stunArmor(P player);
         Settings settings();
         boolean applyNeutralize(P player);
-        boolean isNeutralizeActive(P player);
+        boolean isGuardBreakActive(P player);
         boolean isBeingExecuted(P player);
     }
-    private enum Phase { NORMAL, PENDING, BROKEN, RECOVERING }
     private static final class State {
-        float current, max;
         int delay;
-        Phase phase = Phase.NORMAL;
-        State(float max) { this.current = this.max = max; }
+        boolean pending;
     }
     private final Host<P> host;
     private final Map<P, State> states = new WeakHashMap<>();
     public PvpPostureEngine(Host<P> host) { this.host = host; }
-    private boolean eligible(P p) { return p != null && host.isEnabled() && host.isAlive(p); }
-    private State state(P p) {
-        float max = host.settings().max();
-        State s = states.computeIfAbsent(p, k -> new State(max));
-        if (s.max != max) {
-            s.current = s.current / s.max * max;
-            s.max = max;
-        }
-        return s;
-    }
+    public boolean eligible(P p) { return p != null && host.isEnabled() && host.isAlive(p) && host.maxStamina(p) > 0; }
+    private State state(P p) { return states.computeIfAbsent(p,k -> new State()); }
     public boolean accepts(P p) {
-        return eligible(p) && state(p).phase == Phase.NORMAL && !host.isBeingExecuted(p);
+        return eligible(p) && !state(p).pending && !host.isGuardBreakActive(p) && !host.isBeingExecuted(p);
     }
     public PostureEngine.SyncState snapshot(P p) {
         if (!eligible(p)) return null;
-        State s = state(p);
-        return new PostureEngine.SyncState(s.current, s.max, s.phase == Phase.BROKEN);
+        return new PostureEngine.SyncState(host.stamina(p), host.maxStamina(p),
+                host.isGuardBreakActive(p) || state(p).pending || host.isBeingExecuted(p));
     }
-    public boolean isBroken(P p) { return eligible(p) && state(p).phase == Phase.BROKEN; }
     private float mitigate(P p, float damage, Settings cfg) {
         float armor = host.stunArmor(p);
         if (!Float.isFinite(armor)) armor = 0;
         return damage / (1 + Math.max(0, armor) / cfg.armorDivisor());
     }
+    private float converted(P p, float points, Settings cfg) {
+        return Math.max(0, points) * host.maxStamina(p) / cfg.referenceMax();
+    }
     public void onHit(P defender, float healthBefore, float maxHealth, float actualLoss, float impact) {
         if (!accepts(defender)) return;
         Settings cfg = host.settings();
-        float damage = PostureBalance.attackPostureDamage(state(defender).max, maxHealth,
+        float damage = PostureBalance.attackPostureDamage(host.maxStamina(defender), maxHealth,
                 healthBefore, actualLoss, impact, cfg.hitCoefficient());
         drain(defender, mitigate(defender, damage, cfg));
     }
     public void onParried(P attacker, float impact, boolean projectile) {
+        if (!accepts(attacker)) return;
         Settings cfg = host.settings();
-        drain(attacker, impact * cfg.parryAttacker() * (projectile ? cfg.projectileMultiplier() : 1));
+        drain(attacker, converted(attacker, impact * cfg.parryAttacker() * (projectile ? cfg.projectileMultiplier() : 1), cfg));
     }
+    /** Paid block: only the attacker is charged here. The defender is charged at EF's native consume call. */
     public void onGuarded(P attacker, P defender, float impact, boolean projectile, boolean impactGuard) {
-        if (!eligible(attacker) || !eligible(defender) || attacker == defender) return;
+        if (!eligible(defender) || !accepts(attacker) || attacker == defender) return;
         Settings cfg = host.settings();
-        float scale = projectile ? cfg.projectileMultiplier() : 1;
-        drain(attacker, impact * (impactGuard ? cfg.impactAttacker() : cfg.guardAttacker()) * scale);
-        drain(defender, mitigate(defender, impact * (impactGuard ? cfg.impactDefender() : cfg.guardDefender()) * scale, cfg));
+        drain(attacker, converted(attacker, impact * (impactGuard ? cfg.impactAttacker() : cfg.guardAttacker())
+                * (projectile ? cfg.projectileMultiplier() : 1), cfg));
+    }
+    public boolean replacesGuardCost(P attacker, P defender, boolean projectile) {
+        return attacker != defender && eligible(attacker) && eligible(defender)
+                && (!projectile || host.settings().projectileMultiplier() > 0);
+    }
+    public float guardCost(P defender, float impact, boolean projectile, boolean impactGuard) {
+        Settings cfg = host.settings();
+        return converted(defender, mitigate(defender, impact * (impactGuard ? cfg.impactDefender() : cfg.guardDefender())
+                * (projectile ? cfg.projectileMultiplier() : 1), cfg), cfg);
+    }
+    private void delay(P p) {
+        state(p).delay = Math.max(state(p).delay, host.settings().regenDelayTicks());
+        host.resetActionTick(p);
+    }
+    /** EF owns guard animations. Native failure or exactly exhausted guard sets zero and delays regen. */
+    public boolean afterGuardPayment(P defender, float before, boolean paid, float cost) {
+        if (!eligible(defender)) return paid;
+        if (!paid || (cost > 0 && host.stamina(defender) <= 0)) {
+            host.setStamina(defender, 0);
+            delay(defender);
+            state(defender).pending = false;
+            return false;
+        }
+        if (host.stamina(defender) < before) delay(defender);
+        return paid;
     }
     private void drain(P p, float damage) {
         if (!Float.isFinite(damage) || damage <= 0 || !accepts(p)) return;
-        State s = state(p);
-        s.current = Math.max(0, s.current - damage);
-        s.delay = host.settings().regenDelayTicks();
-        // Guard hooks precede the native guard animation; defer neutralize.
-        if (s.current <= 0) s.phase = Phase.PENDING;
+        host.setStamina(p, Math.max(0, host.stamina(p) - damage));
+        delay(p);
+        if (host.stamina(p) <= 0) state(p).pending = true;
+    }
+    public boolean blocksRegeneration(P p) {
+        if (!eligible(p)) return false;
+        State s = states.get(p);
+        return (s != null && (s.delay > 0 || s.pending)) || host.isGuardBreakActive(p) || host.isBeingExecuted(p);
     }
     public void tick(P p) {
         if (!eligible(p)) { forget(p); return; }
-        State s = state(p);
-        if (s.phase == Phase.PENDING) {
-            s.phase = host.applyNeutralize(p) ? Phase.BROKEN : Phase.RECOVERING;
-            s.delay = PostureTuning.BREAK_RECOVERY_TICKS;
-            return;
+        State s = states.get(p);
+        if (s == null) return;
+        if (s.pending) {
+            s.pending = false;
+            if (!host.isGuardBreakActive(p) && !host.isBeingExecuted(p)) host.applyNeutralize(p);
         }
-        if (s.phase == Phase.BROKEN) {
-            if (host.isNeutralizeActive(p) || host.isBeingExecuted(p)) return;
-            s.phase = Phase.RECOVERING;
-            s.delay = PostureTuning.BREAK_RECOVERY_TICKS;
-            return;
-        }
-        if (host.isBeingExecuted(p)) return;
-        if (s.phase == Phase.RECOVERING) {
-            if (--s.delay <= 0) {
-                s.current = s.max;
-                s.phase = Phase.NORMAL;
-                s.delay = 0;
-            }
-            return;
-        }
-        if (s.delay > 0) { s.delay--; return; }
-        s.current = Math.min(s.max, s.current + s.max * host.settings().regenFractionPerSecond() / 20F);
+        if (s.delay > 0) s.delay--;
+        if (s.delay <= 0 && !s.pending) states.remove(p);
     }
     public void forget(P p) { states.remove(p); }
 }

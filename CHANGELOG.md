@@ -9,14 +9,14 @@ Each release lists **Added**, **Changed**, **Fixed** and **Removed** items. A **
 ### Added
 - Weapon-based execution range: guard break execution and back assassination ranges now depend on the held weapon's Epic Fight reach, so addon weapons are covered automatically. A sword keeps Combat Evolution's ranges (4 and 2 blocks); shorter and longer weapons scale between 0.75x and 1.5x, and large mobs get extra range. Client prompts use the same ranges.
 - `posture.execution_range_scaling_enabled` (default `true`) switches this off to restore Combat Evolution's ranges; `posture.execution_range_multiplier` (default `1.0`, 0.5–2.0) scales both ranges. To disable executions or assassinations, use Combat Evolution's own settings.
-- Independent PvP Posture (`posture.pvp_posture_enabled`, default `true`): independent, configurable 100-point meter; player hits and defensive exchanges apply posture damage without changing Epic Fight stamina. Native stamina guard breaks do not qualify for ordinary PvP execution.
+- PvP Posture (`posture.pvp_posture_enabled`, default `true`) shares Epic Fight stamina, using normalized PvP guard, parry and hit costs. Both native and EFPI guard breaks are eligible for CE execution.
 - `posture.projectile_defense_posture_multiplier` (default `0.0`) scales Posture damage from parrying or guarding projectiles.
 - A chat message after login when the server's mod version differs from the client's (English and Japanese).
 - A warning in the log when `parry_base_min_percent` is higher than `parry_base_max_percent`.
 - Links to the CurseForge page and the issue tracker in the mod list and on version mismatch screens.
 
 ### Changed
-- Player posture HUD: CE-style overhead health/posture for other players; local posture next to the Epic Fight stamina HUD in all perspectives.
+- Player HUD: other players show health and EF stamina overhead; local player uses the original EF stamina bar.
 - `guard_posture_damage_enabled` now defaults to `true`: successful normal guards damage the attacker's Posture (25% of a parry by default).
 - Normal guards and Impact Guard now damage Posture with every weapon, including weapons that can parry (for example swords, longswords and tachis).
 - Parrying or guarding a projectile no longer damages the shooter's Posture by default, so ranged mobs are not guard broken from a distance. Set the new multiplier to `1.0` for the previous behavior.
@@ -93,5 +93,5 @@ Each release lists **Added**, **Changed**, **Fixed** and **Removed** items. A **
 
 Earlier releases are available in the repository's Git tags.
 
-- Prevent a native player stamina guard break from being used as an assassination bypass; validate ordinary PvP executions again at CE's final eligibility check.
-- Increase local player posture HUD contrast and height, reserve space for nearby skill icons, and match NeoForge stamina HUD sliding.
+
+- Replace only player-versus-player normal and effective Impact Guard payment, avoid double charging, preserve successful parry defender costs and EF's ordinary skill costs, and delay natural stamina recovery following EFPI pressure.

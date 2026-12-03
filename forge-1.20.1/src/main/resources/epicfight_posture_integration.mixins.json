@@ -11,7 +11,8 @@
     "SpiderExecutionMixin",
     "ParryDetectionMixin",
     "NormalGuardDetectionMixin",
-    "ExecutionRangeMixin"
+    "ExecutionRangeMixin",
+    "PvpStaminaRegenerationMixin"
   ],
   "client": [
     "client.BridgeHealthBarMixin",
@@ -28,7 +29,6 @@
     "client.MultiBufferSourceBufferSourceMixin",
     "client.OutlineBufferSourceMixin",
     "client.ExecutionHudRangeMixin",
-    "client.ExecutionKeyRangeMixin",
-    "client.PvpPostureHudMixin"
+    "client.ExecutionKeyRangeMixin"
   ]
 }

@@ -22,7 +22,6 @@ public final class NeoForgePostureConfig {
     public static final ModConfigSpec.BooleanValue PVP_POSTURE_ENABLED;
     public static final ModConfigSpec.DoubleValue PVP_MAX;
     public static final ModConfigSpec.DoubleValue PVP_REGEN_DELAY;
-    public static final ModConfigSpec.DoubleValue PVP_REGEN_PERCENT;
     public static final ModConfigSpec.DoubleValue PVP_HIT_COEFFICIENT;
     public static final ModConfigSpec.DoubleValue PVP_GUARD_ATTACKER;
     public static final ModConfigSpec.DoubleValue PVP_GUARD_DEFENDER;
@@ -67,9 +66,8 @@ public final class NeoForgePostureConfig {
         PVP_POSTURE_ENABLED = builder
                 .comment(PostureConfigDescriptions.PVP_POSTURE_ENABLED)
                 .define("pvp_posture_enabled", true);
-        PVP_MAX = builder.comment("Maximum independent PvP posture").defineInRange("pvp_max", 100D, 1D, 10000D);
-        PVP_REGEN_DELAY = builder.comment("Seconds before PvP posture regeneration").defineInRange("pvp_regen_delay", 5D, 0D, 120D);
-        PVP_REGEN_PERCENT = builder.comment("PvP posture recovery percent per second").defineInRange("pvp_regen_percent", 5D, 0D, 100D);
+        PVP_MAX = builder.comment("Reference posture points used to convert guard/parry costs into a fraction of maximum EF stamina").defineInRange("pvp_max", 100D, 1D, 10000D);
+        PVP_REGEN_DELAY = builder.comment("Minimum seconds before natural stamina regeneration after PvP posture damage").defineInRange("pvp_regen_delay", 5D, 0D, 120D);
         PVP_HIT_COEFFICIENT = builder.comment("Direct hit posture coefficient").defineInRange("pvp_hit_coefficient", 0.75D, 0D, 100D);
         PVP_GUARD_ATTACKER = builder.comment("Posture damage per Impact to blocked attacker").defineInRange("pvp_guard_attacker", 2D, 0D, 100D);
         PVP_GUARD_DEFENDER = builder.comment("Posture damage per Impact to normal guard defender").defineInRange("pvp_guard_defender", 5D, 0D, 100D);
