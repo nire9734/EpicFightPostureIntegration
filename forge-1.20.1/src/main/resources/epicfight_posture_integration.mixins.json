@@ -28,6 +28,7 @@
     "client.MultiBufferSourceBufferSourceMixin",
     "client.OutlineBufferSourceMixin",
     "client.ExecutionHudRangeMixin",
-    "client.ExecutionKeyRangeMixin"
+    "client.ExecutionKeyRangeMixin",
+    "client.PvpPostureHudMixin"
   ]
 }

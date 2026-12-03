@@ -67,7 +67,7 @@ public final class BridgeNetwork {
 
     public static void sendTracking(Entity entity, PostureSyncPacket packet) {
         if (channel != null && entity != null) {
-            channel.send(PacketDistributor.TRACKING_ENTITY.with(() -> entity), packet);
+            channel.send(PacketDistributor.TRACKING_ENTITY_AND_SELF.with(() -> entity), packet);
         }
     }
 

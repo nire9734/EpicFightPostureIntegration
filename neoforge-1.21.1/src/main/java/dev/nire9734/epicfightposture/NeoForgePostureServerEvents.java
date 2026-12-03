@@ -91,6 +91,7 @@ public final class NeoForgePostureServerEvents {
         if (!(event.getEntity() instanceof LivingEntity mob) || !(mob.level() instanceof ServerLevel)) return;
         if (mob instanceof Player player) {
             PVP.tick(player);
+            NeoForgePostureSync.syncPeriodic(player, PVP.snapshot(player));
             return;
         }
         if (ENGINE.tick(mob)) {
@@ -111,22 +112,19 @@ public final class NeoForgePostureServerEvents {
     }
 
     /** Successful paid normal guard or Impact Guard; caller excluded parries and stamina guard breaks. */
-    public static void onGuarded(LivingEntity attacker, LivingEntity defender, DamageSource source, float impact) {
+    public static void onGuarded(LivingEntity attacker, LivingEntity defender, DamageSource source, float impact, boolean impactGuard) {
         if (attacker instanceof Player player) {
-            if (defender instanceof Player && defender != attacker) {
-                PVP.onGuarded(player, impact, isProjectile(source));
+            if (defender instanceof Player target && defender != attacker) {
+                PVP.onGuarded(player, target, impact, isProjectile(source), impactGuard);
             }
             return;
         }
         ENGINE.onGuarded(attacker, isProjectile(source));
     }
 
-    /** Epic Fight has already decided to break a player's guard. Do not replay the animation. */
-    public static void onNativeGuardBreak(LivingEntity attacker, LivingEntity defender) {
-        if (attacker instanceof Player source && defender instanceof Player target
-                && source != target && !target.level().isClientSide()) {
-            PVP.onNativeGuardBreak(source, target);
-        }
+    /** True only for an actual EFPI posture break, not a native stamina break. */
+    public static boolean permitsPvpExecution(Player target) {
+        return !NeoForgePostureConfig.PVP_POSTURE_ENABLED.get() || PVP.isBroken(target);
     }
 
     /** Vanilla and modded ranged attacks: the projectile tag, or a projectile direct entity. */
@@ -144,7 +142,7 @@ public final class NeoForgePostureServerEvents {
 
     /** Current snapshot, or null for blacklisted mobs and mobs without a state. */
     public static PostureEngine.SyncState stateForSync(LivingEntity mob) {
-        return ENGINE.snapshot(mob, false);
+        return mob instanceof Player player ? PVP.snapshot(player) : ENGINE.snapshot(mob, false);
     }
 
     /**
@@ -152,7 +150,7 @@ public final class NeoForgePostureServerEvents {
      * a full bar for an eligible mob that has not been hit yet.
      */
     public static PostureEngine.SyncState stateForTracking(LivingEntity mob) {
-        return ENGINE.snapshot(mob, true);
+        return mob instanceof Player player ? PVP.snapshot(player) : ENGINE.snapshot(mob, true);
     }
 
     /** Clear per-mob posture state when the entity leaves the server level. */
@@ -219,7 +217,7 @@ public final class NeoForgePostureServerEvents {
 
     private NeoForgePostureServerEvents() {}
 
-    /** Epic Fight stamina and stun access for PvP Posture. */
+    /** Independent PvP posture attributes and stun access. */
     private static final class NeoForgePvpHost implements PvpPostureEngine.Host<Player> {
         @Override
         public boolean isEnabled() {
@@ -228,37 +226,13 @@ public final class NeoForgePostureServerEvents {
 
         @Override
         public boolean isAlive(Player player) {
-            return player.isAlive() && player.getHealth() > 0.0F;
+            return player.isAlive() && !player.isCreative() && !player.isSpectator() && player.getHealth() > 0.0F;
         }
 
         @Override
-        public float maxStamina(Player player) {
-            ServerPlayerPatch patch = playerPatch(player);
-            return patch == null ? 0.0F : patch.getMaxStamina();
-        }
-
-        @Override
-        public float stamina(Player player) {
-            ServerPlayerPatch patch = playerPatch(player);
-            return patch == null ? 0.0F : patch.getStamina();
-        }
-
-        @Override
-        public void setStamina(Player player, float stamina) {
-            ServerPlayerPatch patch = playerPatch(player);
-            if (patch != null) patch.setStamina(stamina);
-        }
-
-        @Override
-        public void delayStaminaRegeneration(Player player) {
-            ServerPlayerPatch patch = playerPatch(player);
-            if (patch != null) patch.resetActionTick();
-        }
-
-        @Override
-        public float weightAdjustedCost(Player player, float cost) {
-            ServerPlayerPatch patch = playerPatch(player);
-            return patch == null ? cost : patch.getModifiedStaminaConsume(cost);
+        public float stunArmor(Player player) {
+            var attribute = player.getAttribute(yesman.epicfight.world.entity.ai.attribute.EpicFightAttributes.STUN_ARMOR);
+            return attribute == null ? 0F : (float) attribute.getValue();
         }
 
         @Override
@@ -287,18 +261,6 @@ public final class NeoForgePostureServerEvents {
         }
 
         @Override
-        public boolean isGuardBreakActive(Player player) {
-            ServerPlayerPatch patch = playerPatch(player);
-            if (patch == null) return false;
-            try {
-                var current = patch.getAnimator().getPlayerFor(null);
-                return current != null && ExecutionHandler.isTargetGuardBreak(current.getRealAnimation(), patch);
-            } catch (Throwable ignored) {
-                return isNeutralizeActive(player);
-            }
-        }
-
-        @Override
         public boolean isBeingExecuted(Player player) {
             try {
                 return ExecutionHandler.isExecutingTarget(player, player);
@@ -308,15 +270,19 @@ public final class NeoForgePostureServerEvents {
         }
 
         @Override
-        public PostureSettings settings() {
-            return currentSettings();
-        }
-
-        @Override
-        public float attackCoefficient() {
-            return PostureTuning.BASE_ATTACK_POSTURE_COEFFICIENT
-                    * NeoForgeServerSettings.attackPostureDamageMultiplier(
-                            BuiltInRegistries.ENTITY_TYPE.getKey(EntityType.PLAYER));
+        public PvpPostureEngine.Settings settings() {
+            return new PvpPostureEngine.Settings(
+                NeoForgePostureConfig.PVP_MAX.get().floatValue(),
+                (int) (NeoForgePostureConfig.PVP_REGEN_DELAY.get() * 20),
+                NeoForgePostureConfig.PVP_REGEN_PERCENT.get().floatValue() / 100F,
+                NeoForgePostureConfig.PVP_HIT_COEFFICIENT.get().floatValue(),
+                NeoForgePostureConfig.PVP_GUARD_ATTACKER.get().floatValue(),
+                NeoForgePostureConfig.PVP_GUARD_DEFENDER.get().floatValue(),
+                NeoForgePostureConfig.PVP_IMPACT_ATTACKER.get().floatValue(),
+                NeoForgePostureConfig.PVP_IMPACT_DEFENDER.get().floatValue(),
+                NeoForgePostureConfig.PVP_PARRY_ATTACKER.get().floatValue(),
+                NeoForgePostureConfig.PVP_ARMOR_DIVISOR.get().floatValue(),
+                NeoForgePostureConfig.PVP_PROJECTILE_MULTIPLIER.get().floatValue());
         }
     }
 

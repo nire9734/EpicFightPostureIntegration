@@ -3,170 +3,106 @@ package dev.nire9734.epicfightposture;
 import java.util.Map;
 import java.util.WeakHashMap;
 
-/**
- * Player-versus-player Posture, using each player's Epic Fight stamina as
- * their Posture. Only players affect players:
- * <ul>
- *   <li>a hit drains the defender's stamina from the HP it actually removed,
- *       scaled by the attack's Impact (the same rule as against mobs);</li>
- *   <li>a parry or guard by another player drains the attacker's stamina by the
- *       attack's Impact, scaled by the defence type and by the attacker's
- *       equipment weight (Epic Fight's own stamina-cost rule);</li>
- *   <li>at zero stamina the player is guard broken with Epic Fight's NEUTRALIZE
- *       stun, which Combat Evolution recognises for executions on any player.</li>
- * </ul>
- * A broken player takes no further drain until the stun ends plus the usual
- * recovery time. Server thread only.
- *
- * @param <P> the loader's player type
- */
+/** Independent server-authoritative PvP posture; never modifies Epic Fight stamina. */
 public final class PvpPostureEngine<P> {
-    /** Loader access to Epic Fight stamina and stuns. */
+    public record Settings(float max, int regenDelayTicks, float regenFractionPerSecond,
+                           float hitCoefficient, float guardAttacker, float guardDefender,
+                           float impactAttacker, float impactDefender, float parryAttacker,
+                           float armorDivisor, float projectileMultiplier) {}
     public interface Host<P> {
         boolean isEnabled();
-
         boolean isAlive(P player);
-
-        float maxStamina(P player);
-
-        float stamina(P player);
-
-        void setStamina(P player, float stamina);
-
-        /** Restarts Epic Fight's stamina regeneration delay, as stamina use does. */
-        void delayStaminaRegeneration(P player);
-
-        /** Epic Fight's equipment-weight adjustment of a stamina cost. */
-        float weightAdjustedCost(P player, float cost);
-
-        /** Applies NEUTRALIZE; true when the stun is now playing. */
+        float stunArmor(P player);
+        Settings settings();
         boolean applyNeutralize(P player);
-
         boolean isNeutralizeActive(P player);
-
-        /** Includes Epic Fight's native guard-skill break animations. */
-        boolean isGuardBreakActive(P player);
-
-        /** Whether Combat Evolution is executing this player right now. */
         boolean isBeingExecuted(P player);
-
-        PostureSettings settings();
-
-        /** Direct-hit coefficient, including the global attack multiplier. */
-        float attackCoefficient();
     }
-
-    private enum Phase { BROKEN, RECOVERING }
-
-    private static final class Lock {
-        Phase phase;
-        int recoveryTicks;
-
-        Lock(Phase phase) {
-            this.phase = phase;
-        }
+    private enum Phase { NORMAL, PENDING, BROKEN, RECOVERING }
+    private static final class State {
+        float current, max;
+        int delay;
+        Phase phase = Phase.NORMAL;
+        State(float max) { this.current = this.max = max; }
     }
-
     private final Host<P> host;
-    private final Map<P, Lock> locks = new WeakHashMap<>();
-
-    public PvpPostureEngine(Host<P> host) {
-        this.host = host;
+    private final Map<P, State> states = new WeakHashMap<>();
+    public PvpPostureEngine(Host<P> host) { this.host = host; }
+    private boolean eligible(P p) { return p != null && host.isEnabled() && host.isAlive(p); }
+    private State state(P p) {
+        float max = host.settings().max();
+        State s = states.computeIfAbsent(p, k -> new State(max));
+        if (s.max != max) {
+            s.current = s.current / s.max * max;
+            s.max = max;
+        }
+        return s;
     }
-
-    /** Whether the player can currently lose stamina to PvP Posture. */
-    public boolean accepts(P player) {
-        return player != null && host.isEnabled() && host.isAlive(player) && !locks.containsKey(player)
-                && host.maxStamina(player) > 0.0F;
+    public boolean accepts(P p) {
+        return eligible(p) && state(p).phase == Phase.NORMAL && !host.isBeingExecuted(p);
     }
-
-    /** A player's attack removed {@code actualLoss} HP from another player. */
+    public PostureEngine.SyncState snapshot(P p) {
+        if (!eligible(p)) return null;
+        State s = state(p);
+        return new PostureEngine.SyncState(s.current, s.max, s.phase == Phase.BROKEN);
+    }
+    public boolean isBroken(P p) { return eligible(p) && state(p).phase == Phase.BROKEN; }
+    private float mitigate(P p, float damage, Settings cfg) {
+        float armor = host.stunArmor(p);
+        if (!Float.isFinite(armor)) armor = 0;
+        return damage / (1 + Math.max(0, armor) / cfg.armorDivisor());
+    }
     public void onHit(P defender, float healthBefore, float maxHealth, float actualLoss, float impact) {
         if (!accepts(defender)) return;
-        float drain = PostureBalance.attackPostureDamage(
-                host.maxStamina(defender), maxHealth, healthBefore, actualLoss, impact, host.attackCoefficient());
-        drain(defender, drain);
+        Settings cfg = host.settings();
+        float damage = PostureBalance.attackPostureDamage(state(defender).max, maxHealth,
+                healthBefore, actualLoss, impact, cfg.hitCoefficient());
+        drain(defender, mitigate(defender, damage, cfg));
     }
-
-    /** Another player parried {@code attacker}'s attack. */
     public void onParried(P attacker, float impact, boolean projectile) {
-        PostureSettings settings = host.settings();
-        onDefended(attacker, impact, GuardPosturePolicy.defenseMultiplier(
-                1.0F, projectile, settings.projectileDefenseMultiplier()));
+        Settings cfg = host.settings();
+        drain(attacker, impact * cfg.parryAttacker() * (projectile ? cfg.projectileMultiplier() : 1));
     }
-
-    /** Another player blocked {@code attacker}'s attack with a paid normal guard or Impact Guard. */
-    public void onGuarded(P attacker, float impact, boolean projectile) {
-        PostureSettings settings = host.settings();
-        if (!settings.guardPostureEnabled()) return;
-        onDefended(attacker, impact, GuardPosturePolicy.defenseMultiplier(
-                settings.guardPostureMultiplier(), projectile, settings.projectileDefenseMultiplier()));
+    public void onGuarded(P attacker, P defender, float impact, boolean projectile, boolean impactGuard) {
+        if (!eligible(attacker) || !eligible(defender) || attacker == defender) return;
+        Settings cfg = host.settings();
+        float scale = projectile ? cfg.projectileMultiplier() : 1;
+        drain(attacker, impact * (impactGuard ? cfg.impactAttacker() : cfg.guardAttacker()) * scale);
+        drain(defender, mitigate(defender, impact * (impactGuard ? cfg.impactDefender() : cfg.guardDefender()) * scale, cfg));
     }
-
-    /**
-     * Epic Fight has already selected GUARD_BREAK against another player.
-     * Clear the unpaid remainder without applying NEUTRALIZE or changing skill
-     * affordability. Native guard breaks still occur during EFPI recovery.
-     */
-    public void onNativeGuardBreak(P attacker, P defender) {
-        if (attacker == null || defender == null || attacker == defender
-                || !host.isEnabled() || !host.isAlive(defender)
-                || !(host.maxStamina(defender) > 0.0F)) return;
-        host.setStamina(defender, 0.0F);
-        host.delayStaminaRegeneration(defender);
-        locks.put(defender, new Lock(Phase.BROKEN));
+    private void drain(P p, float damage) {
+        if (!Float.isFinite(damage) || damage <= 0 || !accepts(p)) return;
+        State s = state(p);
+        s.current = Math.max(0, s.current - damage);
+        s.delay = host.settings().regenDelayTicks();
+        // Guard hooks precede the native guard animation; defer neutralize.
+        if (s.current <= 0) s.phase = Phase.PENDING;
     }
-
-    private void onDefended(P attacker, float impact, float multiplier) {
-        if (!accepts(attacker)) return;
-        float cost = PvpStaminaPolicy.defendedCost(impact, multiplier);
-        if (cost <= 0.0F) return;
-        drain(attacker, host.weightAdjustedCost(attacker, cost));
-    }
-
-    private void drain(P player, float amount) {
-        if (!Float.isFinite(amount) || amount <= 0.0F) return;
-        float remaining = Math.max(0.0F, host.stamina(player) - amount);
-        host.setStamina(player, remaining);
-        host.delayStaminaRegeneration(player);
-        if (remaining <= 0.0F) {
-            // Always break at zero, whatever the guard skill or weapon:
-            // NEUTRALIZE exists for every player and Combat Evolution accepts it.
-            locks.put(player, host.applyNeutralize(player)
-                    ? new Lock(Phase.BROKEN) : recovering());
-        }
-    }
-
-    /** Advances a broken player's lock; call once per server tick for each player. */
-    public void tick(P player) {
-        Lock lock = locks.get(player);
-        if (lock == null) return;
-        if (!host.isAlive(player)) {
-            locks.remove(player);
+    public void tick(P p) {
+        if (!eligible(p)) { forget(p); return; }
+        State s = state(p);
+        if (s.phase == Phase.PENDING) {
+            s.phase = host.applyNeutralize(p) ? Phase.BROKEN : Phase.RECOVERING;
+            s.delay = PostureTuning.BREAK_RECOVERY_TICKS;
             return;
         }
-        if (lock.phase == Phase.BROKEN) {
-            // Keep the lock through both kinds of break and any subsequent execution.
-            if (!host.isGuardBreakActive(player) && !host.isBeingExecuted(player)) {
-                lock.phase = Phase.RECOVERING;
-                lock.recoveryTicks = PostureTuning.BREAK_RECOVERY_TICKS;
+        if (s.phase == Phase.BROKEN) {
+            if (host.isNeutralizeActive(p) || host.isBeingExecuted(p)) return;
+            s.phase = Phase.RECOVERING;
+            s.delay = PostureTuning.BREAK_RECOVERY_TICKS;
+            return;
+        }
+        if (host.isBeingExecuted(p)) return;
+        if (s.phase == Phase.RECOVERING) {
+            if (--s.delay <= 0) {
+                s.current = s.max;
+                s.phase = Phase.NORMAL;
+                s.delay = 0;
             }
             return;
         }
-        if (--lock.recoveryTicks <= 0) locks.remove(player);
+        if (s.delay > 0) { s.delay--; return; }
+        s.current = Math.min(s.max, s.current + s.max * host.settings().regenFractionPerSecond() / 20F);
     }
-
-    public void forget(P player) {
-        locks.remove(player);
-    }
-
-    boolean isLocked(P player) {
-        return locks.containsKey(player);
-    }
-
-    private static Lock recovering() {
-        Lock lock = new Lock(Phase.RECOVERING);
-        lock.recoveryTicks = PostureTuning.BREAK_RECOVERY_TICKS;
-        return lock;
-    }
+    public void forget(P p) { states.remove(p); }
 }

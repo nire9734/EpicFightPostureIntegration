@@ -60,10 +60,15 @@ public abstract class NeoForgeHealthBarMixin {
                                          CallbackInfoReturnable<Boolean> result) {
         try {
             // CE-patched mobs always keep CE/Epic Fight's own visibility behavior.
-            if (entity instanceof Player || patch instanceof CEHumanoidPatch) return;
+            if (patch instanceof CEHumanoidPatch) return;
+            if (entity instanceof Player && playerPatch != null && entity == playerPatch.getOriginal()
+                    && ClientPostureStore.get(entity.getId(), entity.getUUID()) != null) {
+                result.setReturnValue(false);
+                return;
+            }
 
             ClientPostureStore.Entry state = ClientPostureStore.get(entity.getId(), entity.getUUID());
-            if (state == null || !efpi$eligible(patch, playerPatch)) return;
+            if (state == null || playerPatch == null || (!(entity instanceof Player) && !efpi$eligible(patch, playerPatch))) return;
 
             boolean postureDamaged = state.current < state.max || state.broken;
             if (!PostureHudPolicy.shouldDisplay(NeoForgePostureClientConfig.mobHealthBarVisibility(),
@@ -103,7 +108,7 @@ public abstract class NeoForgeHealthBarMixin {
                                           MultiBufferSource buffers, float partialTicks,
                                           CallbackInfo ci) {
         try {
-            if (!efpi$eligible(patch, playerPatch)) return;
+            if (playerPatch == null || (entity instanceof Player ? entity == playerPatch.getOriginal() : !efpi$eligible(patch, playerPatch))) return;
             ClientPostureStore.Entry posture = ClientPostureStore.get(entity.getId(), entity.getUUID());
             if (posture == null) return;
 

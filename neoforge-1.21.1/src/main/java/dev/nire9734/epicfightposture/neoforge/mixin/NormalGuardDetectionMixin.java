@@ -17,7 +17,6 @@ import yesman.epicfight.world.capabilities.item.CapabilityItem;
 
 /**
  * Paid normal blocks generate Posture pressure; parries are handled separately.
- * Native PvP guard breaks clear the defender's remaining stamina.
  * Impact Guard delegates to GuardSkill.guard, so it is detected here as well.
  */
 @Mixin(value = {GuardSkill.class, ParryingSkill.class}, remap = false)
@@ -27,15 +26,6 @@ public abstract class NormalGuardDetectionMixin {
             GuardSkill.BlockType blockType, SkillContainer container,
             CapabilityItem itemCapability, ServerPlayerPatch playerPatch,
             TakeDamageEvent.Income event, float knockback, float impact, boolean advanced) {
-        // Preserve Epic Fight's guard-break animation; only normalize PvP stamina.
-        if (blockType == GuardSkill.BlockType.GUARD_BREAK) {
-            Entity attacker = GuardSkill.getOffender(event.getDamageSource());
-            if (attacker instanceof LivingEntity living) {
-                HookGuard.run("pvp guard break", () -> NeoForgePostureServerEvents.onNativeGuardBreak(
-                        living, playerPatch.getOriginal()));
-            }
-            return blockType;
-        }
         // Any paid normal guard counts, with any weapon (Guard and Impact Guard).
         if (!GuardPosturePolicy.shouldApply(blockType == GuardSkill.BlockType.GUARD, event.isParried())) {
             return blockType;
@@ -43,7 +33,7 @@ public abstract class NormalGuardDetectionMixin {
         Entity attacker = GuardSkill.getOffender(event.getDamageSource());
         if (attacker instanceof LivingEntity living) {
             HookGuard.run("normal guard", () -> NeoForgePostureServerEvents.onGuarded(
-                    living, playerPatch.getOriginal(), event.getDamageSource(), impact));
+                    living, playerPatch.getOriginal(), event.getDamageSource(), impact, advanced && container.getSkill() instanceof yesman.epicfight.skill.guard.ImpactGuardSkill));
         }
         return blockType;
     }

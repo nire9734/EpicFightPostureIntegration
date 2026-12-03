@@ -27,6 +27,7 @@
     "NeoForgeLionfishAdvancedModelBoxLayerPoseMixin",
     "NeoForgeLionfishBasicEntityModelLayerMeshMixin",
     "NeoForgeExecutionHudRangeMixin",
-    "NeoForgeExecutionKeyRangeMixin"
+    "NeoForgeExecutionKeyRangeMixin",
+    "NeoForgePvpPostureHudMixin"
   ]
 }

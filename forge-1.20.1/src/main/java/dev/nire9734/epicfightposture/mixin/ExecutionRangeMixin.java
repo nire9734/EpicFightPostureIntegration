@@ -6,6 +6,15 @@ import net.minecraft.world.entity.player.Player;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.ModifyArg;
+import org.spongepowered.asm.mixin.injection.Redirect;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+import yesman.epicfight.api.asset.AssetAccessor;
+import yesman.epicfight.api.animation.types.StaticAnimation;
+import yesman.epicfight.world.capabilities.entitypatch.LivingEntityPatch;
+import net.shelmarow.combat_evolution.execution.ExecutionHandler;
+import dev.nire9734.epicfightposture.PostureManager;
+import dev.nire9734.epicfightposture.client.ClientPostureStore;
 
 /**
  * Server side: weapon-scaled ranges for Combat Evolution executions and assassinations.
@@ -16,6 +25,23 @@ import org.spongepowered.asm.mixin.injection.ModifyArg;
  */
 @Mixin(value = net.shelmarow.combat_evolution.execution.ExecutionHandler.class, remap = false)
 public abstract class ExecutionRangeMixin {
+    // Server: leave mob/forced executions and assassination on CE's original paths.
+    @Redirect(method = "tryExecute", at = @At(value = "INVOKE",
+            target = "Lnet/shelmarow/combat_evolution/execution/ExecutionHandler;isTargetGuardBreak(Lyesman/epicfight/api/asset/AssetAccessor;Lyesman/epicfight/world/capabilities/entitypatch/LivingEntityPatch;)Z"))
+    private static boolean efpi$requirePostureBreak(AssetAccessor<? extends StaticAnimation> animation, LivingEntityPatch<?> patch) {
+        if (patch.getOriginal() instanceof Player target && !PostureManager.permitsPvpExecution(target)) return false;
+        return ExecutionHandler.isTargetGuardBreak(animation, patch);
+    }
+
+    @Inject(method = "isTargetGuardBreak", at = @At("RETURN"), cancellable = true)
+    private static void efpi$clientPostureBreak(AssetAccessor<? extends StaticAnimation> animation,
+            LivingEntityPatch<?> patch, CallbackInfoReturnable<Boolean> cir) {
+        if (patch.getOriginal() instanceof Player target && target.level().isClientSide()) {
+            var posture = ClientPostureStore.get(target.getId(), target.getUUID());
+            if (posture != null && !posture.broken) cir.setReturnValue(false);
+        }
+    }
+
     private static final String LOOKED_AT =
             "Lnet/shelmarow/combat_evolution/execution/ExecutionHandler;getEntityLookedAt(Lnet/minecraft/world/entity/player/Player;D)Lnet/minecraft/world/entity/LivingEntity;";
     private static final String IN_RANGE =

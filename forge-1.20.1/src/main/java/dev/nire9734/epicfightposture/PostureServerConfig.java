@@ -42,6 +42,17 @@ public final class PostureServerConfig {
     public static final ForgeConfigSpec.DoubleValue PROJECTILE_DEFENSE_POSTURE_MULTIPLIER;
     public static final ForgeConfigSpec.BooleanValue EXECUTION_RANGE_SCALING_ENABLED;
     public static final ForgeConfigSpec.BooleanValue PVP_POSTURE_ENABLED;
+    public static final ForgeConfigSpec.DoubleValue PVP_MAX;
+    public static final ForgeConfigSpec.DoubleValue PVP_REGEN_DELAY;
+    public static final ForgeConfigSpec.DoubleValue PVP_REGEN_PERCENT;
+    public static final ForgeConfigSpec.DoubleValue PVP_HIT_COEFFICIENT;
+    public static final ForgeConfigSpec.DoubleValue PVP_GUARD_ATTACKER;
+    public static final ForgeConfigSpec.DoubleValue PVP_GUARD_DEFENDER;
+    public static final ForgeConfigSpec.DoubleValue PVP_IMPACT_ATTACKER;
+    public static final ForgeConfigSpec.DoubleValue PVP_IMPACT_DEFENDER;
+    public static final ForgeConfigSpec.DoubleValue PVP_PARRY_ATTACKER;
+    public static final ForgeConfigSpec.DoubleValue PVP_ARMOR_DIVISOR;
+    public static final ForgeConfigSpec.DoubleValue PVP_PROJECTILE_MULTIPLIER;
     public static final ForgeConfigSpec.DoubleValue EXECUTION_RANGE_MULTIPLIER;
     public static final ForgeConfigSpec.DoubleValue PARRY_BASE_MAX_PERCENT;
     public static final ForgeConfigSpec.DoubleValue PARRY_BASE_MIN_PERCENT;
@@ -95,6 +106,17 @@ public final class PostureServerConfig {
         PVP_POSTURE_ENABLED = BUILDER
                 .comment(PostureConfigDescriptions.PVP_POSTURE_ENABLED)
                 .define("pvp_posture_enabled", false);
+        PVP_MAX = BUILDER.comment("Maximum independent PvP posture").defineInRange("pvp_max", 100D, 1D, 10000D);
+        PVP_REGEN_DELAY = BUILDER.comment("Seconds before PvP posture regeneration").defineInRange("pvp_regen_delay", 5D, 0D, 120D);
+        PVP_REGEN_PERCENT = BUILDER.comment("PvP posture recovery percent per second").defineInRange("pvp_regen_percent", 5D, 0D, 100D);
+        PVP_HIT_COEFFICIENT = BUILDER.comment("Direct hit posture coefficient").defineInRange("pvp_hit_coefficient", 0.75D, 0D, 100D);
+        PVP_GUARD_ATTACKER = BUILDER.comment("Posture damage per Impact to blocked attacker").defineInRange("pvp_guard_attacker", 2D, 0D, 100D);
+        PVP_GUARD_DEFENDER = BUILDER.comment("Posture damage per Impact to normal guard defender").defineInRange("pvp_guard_defender", 5D, 0D, 100D);
+        PVP_IMPACT_ATTACKER = BUILDER.comment("Posture damage per Impact to attacker blocked by effective Impact Guard").defineInRange("pvp_impact_attacker", 3.5D, 0D, 100D);
+        PVP_IMPACT_DEFENDER = BUILDER.comment("Posture damage per Impact to effective Impact Guard defender").defineInRange("pvp_impact_defender", 2.5D, 0D, 100D);
+        PVP_PARRY_ATTACKER = BUILDER.comment("Posture damage per Impact to parried attacker").defineInRange("pvp_parry_attacker", 6D, 0D, 100D);
+        PVP_ARMOR_DIVISOR = BUILDER.comment("Stun armor divisor for defender posture mitigation").defineInRange("pvp_armor_divisor", 20D, 0.01D, 10000D);
+        PVP_PROJECTILE_MULTIPLIER = BUILDER.comment("Projectile defense posture damage multiplier").defineInRange("pvp_projectile_multiplier", 0D, 0D, 100D);
         EXECUTION_RANGE_SCALING_ENABLED = BUILDER
                 .comment(PostureConfigDescriptions.EXECUTION_RANGE_SCALING_ENABLED)
                 .define("execution_range_scaling_enabled", true);

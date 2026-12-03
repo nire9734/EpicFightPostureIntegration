@@ -52,13 +52,13 @@ public final class NeoForgePostureSync {
         Snapshot next = new Snapshot(state.current(), state.max(), state.broken());
         if (next.same(LAST.get(mob))) return;
         LAST.put(mob, next);
-        PacketDistributor.sendToPlayersTrackingEntity(mob, packet(mob, next, true));
+        PacketDistributor.sendToPlayersTrackingEntityAndSelf(mob, packet(mob, next, true));
     }
 
     public static void removeNow(LivingEntity mob) {
         Snapshot old = LAST.remove(mob);
         if (old != null && !mob.level().isClientSide()) {
-            PacketDistributor.sendToPlayersTrackingEntity(mob, packet(mob, old, false));
+            PacketDistributor.sendToPlayersTrackingEntityAndSelf(mob, packet(mob, old, false));
         }
     }
 

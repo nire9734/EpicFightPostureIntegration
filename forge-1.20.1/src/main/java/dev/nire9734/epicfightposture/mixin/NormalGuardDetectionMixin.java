@@ -18,8 +18,7 @@ import yesman.epicfight.world.entity.eventlistener.TakeDamageEvent;
  * Both Epic Fight guard implementations store a BlockType after spending stamina.
  * Impact Guard delegates to GuardSkill.guard, so it is detected here as well.
  * GUARD means a paid normal block; ADVANCED_GUARD is a parry and GUARD_BREAK
- * means the defender could not pay the guard cost. Guard breaks never damage
- * the attacker; PvP guard breaks instead clear the defender's remaining stamina.
+ * means the defender could not pay the guard cost. Native guard breaks are left unchanged.
  */
 @Mixin(value = {GuardSkill.class, ParryingSkill.class}, remap = false)
 public abstract class NormalGuardDetectionMixin {
@@ -28,15 +27,6 @@ public abstract class NormalGuardDetectionMixin {
             GuardSkill.BlockType blockType, SkillContainer container,
             CapabilityItem itemCapability, TakeDamageEvent.Attack event,
             float knockback, float impact, boolean advanced) {
-        // Preserve Epic Fight's guard-break animation; only normalize PvP stamina.
-        if (blockType == GuardSkill.BlockType.GUARD_BREAK) {
-            Entity attacker = GuardSkill.getOffender(event.getDamageSource());
-            if (attacker instanceof LivingEntity living) {
-                HookGuard.run("pvp guard break", () -> PostureManager.onNativeGuardBreak(
-                        living, event.getPlayerPatch().getOriginal()));
-            }
-            return blockType;
-        }
         // Any paid normal guard counts, with any weapon (Guard and Impact Guard).
         if (!GuardPosturePolicy.shouldApply(blockType == GuardSkill.BlockType.GUARD, event.isParried())) {
             return blockType;
@@ -44,7 +34,7 @@ public abstract class NormalGuardDetectionMixin {
         Entity attacker = GuardSkill.getOffender(event.getDamageSource());
         if (attacker instanceof LivingEntity living) {
             HookGuard.run("normal guard", () -> PostureManager.onGuarded(
-                    living, event.getPlayerPatch().getOriginal(), event.getDamageSource(), impact));
+                    living, event.getPlayerPatch().getOriginal(), event.getDamageSource(), impact, advanced && container.getSkill() instanceof yesman.epicfight.skill.guard.ImpactGuardSkill));
         }
         return blockType;
     }

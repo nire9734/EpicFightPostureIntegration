@@ -65,12 +65,15 @@ public abstract class BridgeHealthBarMixin extends EntityUI {
             CallbackInfoReturnable<Boolean> cir
     ) {
         try {
-            if (entity instanceof Player || entityPatch instanceof CEHumanoidPatch) {
+            if (entityPatch instanceof CEHumanoidPatch) return;
+            if (entity instanceof Player && playerPatch != null && entity == playerPatch.getOriginal()
+                    && ClientPostureStore.get(entity.getId(), entity.getUUID()) != null) {
+                cir.setReturnValue(false);
                 return;
             }
 
             ClientPostureStore.Entry posture = ClientPostureStore.get(entity.getId(), entity.getUUID());
-            if (posture == null || !efpi$canRenderPosture(entityPatch, playerPatch)) {
+            if (posture == null || playerPatch == null || (!(entity instanceof Player) && !efpi$canRenderPosture(entityPatch, playerPatch))) {
                 return;
             }
 
@@ -125,7 +128,7 @@ public abstract class BridgeHealthBarMixin extends EntityUI {
             int entityId = RuntimeAccess.entityId(entity);
             UUID uuid = RuntimeAccess.entityUuid(entity);
             ClientPostureStore.Entry posture = ClientPostureStore.get(entityId, uuid);
-            if (posture == null || !efpi$canRenderPosture(entityPatch, playerPatch)) {
+            if (posture == null || playerPatch == null || (entity instanceof Player ? entity == playerPatch.getOriginal() : !efpi$canRenderPosture(entityPatch, playerPatch))) {
                 // Preserve Epic Fight's normal health bar for targets without
                 // a currently valid neutralize/execution contract.
                 return;
