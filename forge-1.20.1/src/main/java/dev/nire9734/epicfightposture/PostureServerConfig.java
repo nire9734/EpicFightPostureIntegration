@@ -105,7 +105,7 @@ public final class PostureServerConfig {
                 .defineInRange("projectile_defense_posture_multiplier", 0.0D, 0.0D, 100.0D);
         PVP_POSTURE_ENABLED = BUILDER
                 .comment(PostureConfigDescriptions.PVP_POSTURE_ENABLED)
-                .define("pvp_posture_enabled", false);
+                .define("pvp_posture_enabled", true);
         PVP_MAX = BUILDER.comment("Maximum independent PvP posture").defineInRange("pvp_max", 100D, 1D, 10000D);
         PVP_REGEN_DELAY = BUILDER.comment("Seconds before PvP posture regeneration").defineInRange("pvp_regen_delay", 5D, 0D, 120D);
         PVP_REGEN_PERCENT = BUILDER.comment("PvP posture recovery percent per second").defineInRange("pvp_regen_percent", 5D, 0D, 100D);

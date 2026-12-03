@@ -128,7 +128,7 @@ To capture a new model, start the client with `-Defpi.rigFixtureDirectory=<folde
 | `posture.guard_posture_damage_enabled` | true | Paid normal guards and Impact Guard damage the attacker's Posture, with any weapon |
 | `posture.guard_posture_damage_multiplier` | 0.25 | Normal guard damage relative to a parry |
 | `posture.projectile_defense_posture_multiplier` | 0.0 | Parry/guard damage against projectiles, relative to melee |
-| `posture.pvp_posture_enabled` | false | Independent PvP Posture (players only affect players) |
+| `posture.pvp_posture_enabled` | true | Independent PvP Posture (players only affect players) |
 | `posture.execution_range_scaling_enabled` | true | Scale execution/assassination range by weapon reach (false = Combat Evolution's ranges) |
 | `posture.execution_range_multiplier` | 1.0 | Execution/assassination range multiplier, 0.5–2.0 |
 | `posture.parry_base_max_percent` | 22.0 | Parry damage against weak mobs (% of max Posture) |
