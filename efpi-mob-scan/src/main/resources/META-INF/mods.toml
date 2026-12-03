@@ -1,0 +1,20 @@
+modLoader="javafml"
+loaderVersion="[47,)"
+license="GPL-3.0-only"
+[[mods]]
+modId="efpi_mob_scan"
+version="1.0.0"
+displayName="EFPI Mob Scan"
+description='''Standalone operator-only sequential entity spawn diagnostics for test worlds. No EFPI dependency.'''
+[[dependencies.efpi_mob_scan]]
+modId="forge"
+mandatory=true
+versionRange="[47.4.10,48)"
+ordering="NONE"
+side="BOTH"
+[[dependencies.efpi_mob_scan]]
+modId="minecraft"
+mandatory=true
+versionRange="[1.20.1,1.20.2)"
+ordering="NONE"
+side="BOTH"

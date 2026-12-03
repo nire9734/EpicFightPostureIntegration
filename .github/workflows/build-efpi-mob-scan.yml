@@ -1,0 +1,24 @@
+name: Build standalone EFPI Mob Scan
+on:
+  push:
+    branches: [efpi-mob-scan-tool]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  forge:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+      - run: chmod +x forge-1.20.1/gradlew
+      - run: ./forge-1.20.1/gradlew -p efpi-mob-scan clean build --stacktrace
+      - uses: actions/upload-artifact@v6
+        with:
+          name: efpi-mob-scan-forge-1.20.1
+          path: efpi-mob-scan/build/libs/*.jar
+          if-no-files-found: error
