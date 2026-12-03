@@ -15,8 +15,8 @@ jobs:
           distribution: temurin
           java-version: '17'
           cache: gradle
-      - run: chmod +x forge-1.20.1/gradlew
-      - run: ./forge-1.20.1/gradlew -p efpi-mob-scan clean build --stacktrace
+      - run: chmod +x efpi-mob-scan/gradlew
+      - run: ./efpi-mob-scan/gradlew clean build --stacktrace
       - uses: actions/upload-artifact@v6
         with:
           name: efpi-mob-scan-forge-1.20.1

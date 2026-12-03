@@ -1,7 +1,7 @@
 package dev.nire9734.efpimobscan;
 
 import com.mojang.brigadier.arguments.IntegerArgumentType;
-import com.mojang.brigadier.arguments.StringArgumentType;
+import net.minecraft.commands.arguments.ResourceLocationArgument;
 import com.mojang.logging.LogUtils;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
@@ -55,7 +55,7 @@ public final class MobScan {
                 .then(Commands.argument("ticks", IntegerArgumentType.integer(20, 600))
                     .executes(ctx -> start(ctx.getSource(), IntegerArgumentType.getInteger(ctx, "ticks"), ""))))
             .then(Commands.literal("scan_from")
-                .then(Commands.argument("entity_id", StringArgumentType.string())
+                .then(Commands.argument("entity_id", ResourceLocationArgument.id())
                     .suggests((ctx, builder) -> {
                         for (ResourceLocation id : ForgeRegistries.ENTITY_TYPES.getKeys()) {
                             String value = id.toString();
@@ -63,10 +63,10 @@ public final class MobScan {
                         }
                         return builder.buildFuture();
                     })
-                    .executes(ctx -> start(ctx.getSource(), DEFAULT_TICKS, StringArgumentType.getString(ctx, "entity_id")))
+                    .executes(ctx -> start(ctx.getSource(), DEFAULT_TICKS, ResourceLocationArgument.getId(ctx, "entity_id").toString()))
                     .then(Commands.argument("ticks", IntegerArgumentType.integer(20, 600))
                         .executes(ctx -> start(ctx.getSource(), IntegerArgumentType.getInteger(ctx, "ticks"),
-                            StringArgumentType.getString(ctx, "entity_id"))))))
+                            ResourceLocationArgument.getId(ctx, "entity_id").toString())))))
             .then(Commands.literal("status").executes(ctx -> {
                 tell(ctx.getSource(), scan == null ? "No active scan." : scan.status());
                 return 1;
