@@ -92,3 +92,6 @@ Each release lists **Added**, **Changed**, **Fixed** and **Removed** items. A **
 - The maximum-Posture multiplier (fixed at 1.0).
 
 Earlier releases are available in the repository's Git tags.
+
+- Prevent a native player stamina guard break from being used as an assassination bypass; validate ordinary PvP executions again at CE's final eligibility check.
+- Increase local player posture HUD contrast and height, reserve space for nearby skill icons, and match NeoForge stamina HUD sliding.
