@@ -219,6 +219,7 @@ public final class PostureManager {
             PostureServerConfig.PVP_IMPACT_DEFENDER.get().floatValue(),
             PostureServerConfig.PVP_PARRY_ATTACKER.get().floatValue(),
             PostureServerConfig.PVP_ARMOR_DIVISOR.get().floatValue(),
+            PostureServerConfig.PVP_GUARD_ARMOR_MAX_REDUCTION.get().floatValue(),
             PostureServerConfig.PVP_PROJECTILE_MULTIPLIER.get().floatValue());
     }
 

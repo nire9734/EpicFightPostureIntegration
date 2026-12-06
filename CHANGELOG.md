@@ -2,7 +2,20 @@
 
 Each release lists **Added**, **Changed**, **Fixed** and **Removed** items. A **Note** marks anything that requires action when updating.
 
-## 3.3.0 (unreleased)
+## 3.3.1 (unreleased)
+
+**Note:** Existing PvP settings are preserved. To adopt the new balance, set `hit_coefficient = 0.5`, `impact_attacker = 2`, `impact_defender = 4`, `parry_attacker = 3`, `armor_divisor = 30` and `regen_delay = 3` under `[pvp]`. The new `guard_armor_max_reduction` option is added automatically. No network protocol change.
+
+### Added
+- `pvp.guard_armor_max_reduction` (default `0.40`): limits Stun Armor's reduction of PvP normal Guard and Impact Guard stamina costs to 40%. Direct-hit mitigation is unaffected by the cap.
+
+### Changed
+- Reduced default PvP hit stamina damage (0.75 → 0.50) and parried-attacker cost (6 → 3 per Impact).
+- Impact Guard now defaults to the same attacker cost as normal Guard (2 per Impact); defender cost is 4 instead of 3, still lower than normal Guard's 5.
+- Increased the PvP Stun Armor divisor from 20 to 30 and reduced the recovery delay from 5 to 3 seconds.
+- PvE balance, native skill costs and post-break recovery are unchanged.
+
+## 3.3.0
 
 **Note:** the network protocol changed. Update the server and every client together; new config keys are added to existing files automatically. Existing `server.toml` files keep their current `guard_posture_damage_enabled` value; set it to `true` to use the new default. PvP Posture is on by default on servers that allow PvP (`pvp=true` in `server.properties`); set `[pvp] posture_enabled = false` to keep the previous PvP behavior.
 

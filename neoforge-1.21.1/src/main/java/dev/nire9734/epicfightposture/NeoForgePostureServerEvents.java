@@ -187,6 +187,7 @@ public final class NeoForgePostureServerEvents {
             NeoForgePostureConfig.PVP_IMPACT_DEFENDER.get().floatValue(),
             NeoForgePostureConfig.PVP_PARRY_ATTACKER.get().floatValue(),
             NeoForgePostureConfig.PVP_ARMOR_DIVISOR.get().floatValue(),
+            NeoForgePostureConfig.PVP_GUARD_ARMOR_MAX_REDUCTION.get().floatValue(),
             NeoForgePostureConfig.PVP_PROJECTILE_MULTIPLIER.get().floatValue());
     }
 

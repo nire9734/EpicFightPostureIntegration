@@ -8,11 +8,11 @@ public final class PvpPostureEngine<P> {
     public record Settings(float referenceMax, int regenDelayTicks, float hitCoefficient,
                            float guardAttacker, float guardDefender, float impactAttacker,
                            float impactDefender, float parryAttacker, float armorDivisor,
-                           float projectileMultiplier) {}
+                           float guardArmorMaxReduction, float projectileMultiplier) {}
     /** Single default balance used by both loader configs and regression tests. */
     public static final boolean DEFAULT_ENABLED = true;
     public static final Settings DEFAULT_SETTINGS = new Settings(
-            100F, 100, .75F, 2F, 5F, 3F, 3F, 6F, 20F, 0F);
+            100F, 60, .50F, 2F, 5F, 2F, 4F, 3F, 30F, .40F, 0F);
 
     public interface Host<P> {
         boolean isEnabled();
@@ -48,10 +48,17 @@ public final class PvpPostureEngine<P> {
         return new PostureEngine.SyncState(host.stamina(p), host.maxStamina(p),
                 host.isGuardBreakActive(p) || (s != null && s.pending) || host.isBeingExecuted(p));
     }
-    private float mitigate(P p, float damage, Settings cfg) {
+    private float armorFactor(P p, Settings cfg) {
         float armor = host.stunArmor(p);
         if (!Float.isFinite(armor)) armor = 0;
-        return damage / (1 + Math.max(0, armor) / cfg.armorDivisor());
+        return 1F / (1F + Math.max(0, armor) / cfg.armorDivisor());
+    }
+    /** Limit Stun Armor's discount on guard payments only, not direct hits. */
+    private float guardArmorFactor(P p, Settings cfg) {
+        float cap = cfg.guardArmorMaxReduction();
+        if (!Float.isFinite(cap)) cap = DEFAULT_SETTINGS.guardArmorMaxReduction();
+        cap = Math.max(0F, Math.min(1F, cap));
+        return Math.max(1F - cap, armorFactor(p, cfg));
     }
     private float converted(P p, float points, Settings cfg) {
         return Math.max(0, points) * host.maxStamina(p) / cfg.referenceMax();
@@ -61,7 +68,7 @@ public final class PvpPostureEngine<P> {
         Settings cfg = host.settings();
         float damage = PostureBalance.attackPostureDamage(host.maxStamina(defender), maxHealth,
                 healthBefore, actualLoss, impact, cfg.hitCoefficient());
-        drain(defender, mitigate(defender, damage, cfg));
+        drain(defender, damage * armorFactor(defender, cfg));
     }
     public void onParried(P attacker, float impact, boolean projectile) {
         if (!accepts(attacker)) return;
@@ -81,8 +88,8 @@ public final class PvpPostureEngine<P> {
     }
     public float guardCost(P defender, float impact, boolean projectile, boolean impactGuard) {
         Settings cfg = host.settings();
-        return converted(defender, mitigate(defender, impact * (impactGuard ? cfg.impactDefender() : cfg.guardDefender())
-                * (projectile ? cfg.projectileMultiplier() : 1), cfg), cfg);
+        return converted(defender, impact * (impactGuard ? cfg.impactDefender() : cfg.guardDefender())
+                * (projectile ? cfg.projectileMultiplier() : 1) * guardArmorFactor(defender, cfg), cfg);
     }
     private void delay(P p) {
         state(p).delay = Math.max(state(p).delay, host.settings().regenDelayTicks());

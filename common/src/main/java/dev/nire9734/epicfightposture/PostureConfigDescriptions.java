@@ -44,6 +44,8 @@ public final class PostureConfigDescriptions {
             "Stamina cost per Impact for an attacker whose hit is parried.";
     public static final String PVP_ARMOR_DIVISOR =
             "Stun Armor reduces the defender's hit and guard costs: cost / (1 + stun armor / this value).";
+    public static final String PVP_GUARD_ARMOR_MAX_REDUCTION =
+            "Maximum Stun Armor reduction of PvP guard costs (0.4 = up to 40%, 0 = no discount, 1 = uncapped). Direct hits are unaffected.";
     public static final String PVP_PROJECTILE_MULTIPLIER =
             "PvP costs for parried or blocked projectiles (0 = Epic Fight's normal guard cost).";
     public static final String PARRY_BASE_MAX =

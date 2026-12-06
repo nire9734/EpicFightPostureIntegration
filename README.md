@@ -137,12 +137,13 @@ To capture a new model, start the client with `-Defpi.rigFixtureDirectory=<folde
 | `pvp.posture_enabled` | true | PvP Posture on Epic Fight stamina. Also requires `pvp=true` in `server.properties`; when off, players cannot execute or assassinate players |
 | `pvp.assassination_enabled` | false | Allow rear assassinations between players |
 | `pvp.max` | 100 | Scale of the per-Impact costs below: a cost of 100 equals the player's maximum stamina |
-| `pvp.regen_delay` | 5 | Seconds before natural stamina recovery after PvP stamina loss |
-| `pvp.hit_coefficient` | 0.75 | Hit drain coefficient (same formula as mob attacks) |
+| `pvp.regen_delay` | 3 | Seconds before natural stamina recovery after PvP stamina loss |
+| `pvp.hit_coefficient` | 0.50 | Hit drain coefficient (same formula as mob attacks) |
 | `pvp.guard_attacker` / `pvp.guard_defender` | 2 / 5 | Normal guard cost per Impact for the attacker / defender |
-| `pvp.impact_attacker` / `pvp.impact_defender` | 3 / 3 | Impact Guard cost per Impact for the attacker / defender |
-| `pvp.parry_attacker` | 6 | Cost per Impact for a parried attacker |
-| `pvp.armor_divisor` | 20 | Defender Stun Armor reduces hit and guard costs by `1 / (1 + armor / divisor)` |
+| `pvp.impact_attacker` / `pvp.impact_defender` | 2 / 4 | Impact Guard cost per Impact for the attacker / defender |
+| `pvp.parry_attacker` | 3 | Cost per Impact for a parried attacker |
+| `pvp.armor_divisor` | 30 | Defender Stun Armor reduces hit and guard costs by `1 / (1 + armor / divisor)` |
+| `pvp.guard_armor_max_reduction` | 0.40 | Maximum Stun Armor discount on guard costs only; 0 = no discount, 1 = uncapped. Direct hits retain the uncapped armor factor |
 | `pvp.projectile_multiplier` | 0 | PvP costs for defended projectiles (0 = Epic Fight's normal guard cost) |
 | `regeneration.delay_seconds` | 15.0 | Delay before regeneration |
 | `regeneration.percent_per_second` | 2.0 | Regeneration rate (% of max Posture) |
@@ -152,6 +153,8 @@ To capture a new model, start the client with `-Defpi.rigFixtureDirectory=<folde
 | `compatibility.automatic_compatibility` | true | Automatic support for compatible mobs |
 | `compatibility.mod_allowlist` | `[]` | Only these mods get automatic support (`[]` = all) |
 | `compatibility.mod_denylist` | `[]` | These mods never get automatic support |
+
+Existing `server.toml` values are preserved when updating. To adopt the 3.3.1 PvP balance, update the existing `[pvp]` values to the defaults above; the new guard cap is added automatically. With the new defaults, both guard types charge the attacker equally and Impact Guard costs the defender less than normal Guard. At any nonnegative Stun Armor, the minimum defender costs per Impact are 3 and 2.4 reference points respectively, both above the attacker's 2. This comparison excludes other stamina use and recovery and is not guaranteed with custom settings.
 
 The TOML comments come from `PostureConfigDescriptions`, shared by both loaders.
 
