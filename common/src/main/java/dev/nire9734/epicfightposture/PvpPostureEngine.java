@@ -27,9 +27,16 @@ public final class PvpPostureEngine<P> {
         boolean isGuardBreakActive(P player);
         boolean isBeingExecuted(P player);
     }
+    // Restore only after a confirmed PvP break. Preserve the execution window.
+    static final float WAKEUP_STAMINA_FRACTION = .30F;
+    static final int WAKEUP_PROTECTION_TICKS = 20;
+    // Failsafe for a native animation that never leaves the break state.
+    // Never grant this recovery while a paired execution is in progress.
+    static final int MAX_OWNED_BREAK_TICKS = 100;
+
     private static final class State {
-        int delay;
-        boolean pending, awaitingNativeBreak, ownsBreak;
+        int delay, breakTicks, recoveryTicks;
+        boolean pending, awaitingNativeBreak, ownsBreak, executionSeen;
     }
     private final Host<P> host;
     private final Map<P, State> states = new WeakHashMap<>();
@@ -39,7 +46,10 @@ public final class PvpPostureEngine<P> {
     public boolean accepts(P p) {
         if (!eligible(p)) return false;
         State s = states.get(p);
-        return (s == null || (!s.pending && !s.awaitingNativeBreak))
+        // The native animation may have just ended, before the engine's
+        // tick has handled wakeup. Never allow a pending hit to re-break at 0.
+        return (s == null || (!s.pending && !s.awaitingNativeBreak && !s.ownsBreak
+                && s.recoveryTicks <= 0))
                 && !host.isGuardBreakActive(p) && !host.isBeingExecuted(p);
     }
     public PostureEngine.SyncState snapshot(P p) {
@@ -107,6 +117,8 @@ public final class PvpPostureEngine<P> {
             State s = state(defender);
             s.pending = false;
             s.awaitingNativeBreak = true;
+            s.breakTicks = s.recoveryTicks = 0;
+            s.executionSeen = false;
             return false;
         }
         if (paid && after < before) delay(defender);
@@ -130,11 +142,14 @@ public final class PvpPostureEngine<P> {
         if (s == null) return;
         if (s.pending) {
             s.pending = false;
-            if (host.isGuardBreakActive(p) || host.isBeingExecuted(p)) {
-                // A native break or execution already owns the animation.
+            if (host.isBeingExecuted(p)) {
                 s.ownsBreak = false;
-            } else if (host.applyNeutralize(p)) {
+            } else if (host.isGuardBreakActive(p) || host.applyNeutralize(p)) {
+                // A native break may already have started on the hit that
+                // exhausted posture. Adopt it without replaying the animation.
                 s.ownsBreak = true;
+                s.breakTicks = 0;
+                s.executionSeen = false;
             } else {
                 // No executable animation: release EFPI's lock, leave stamina
                 // unchanged and let native regeneration recover normally.
@@ -145,14 +160,34 @@ public final class PvpPostureEngine<P> {
         if (s.awaitingNativeBreak) {
             s.awaitingNativeBreak = false;
             s.ownsBreak = host.isGuardBreakActive(p);
+            s.breakTicks = 0;
+            s.executionSeen = false;
             if (!s.ownsBreak && !host.isBeingExecuted(p)) {
                 states.remove(p);
                 return;
             }
         }
-        if (s.ownsBreak && !host.isGuardBreakActive(p) && !host.isBeingExecuted(p)) s.ownsBreak = false;
+        if (s.recoveryTicks > 0) s.recoveryTicks--;
+        if (s.ownsBreak) {
+            if (host.isBeingExecuted(p)) {
+                s.executionSeen = true;
+            } else if (!host.isGuardBreakActive(p) || ++s.breakTicks >= MAX_OWNED_BREAK_TICKS) {
+                s.ownsBreak = false;
+                s.breakTicks = 0;
+                s.delay = 0;
+                if (!s.executionSeen) {
+                    // One-time minimum at wakeup, not a full refill. Hits
+                    // still damage HP and native stun/skill rules are untouched.
+                    // Never erase a greater stamina value provided by another mod.
+                    float floor = host.maxStamina(p) * WAKEUP_STAMINA_FRACTION;
+                    if (host.stamina(p) < floor) host.setStamina(p, floor);
+                    s.recoveryTicks = WAKEUP_PROTECTION_TICKS;
+                }
+                s.executionSeen = false;
+            }
+        }
         if (s.delay > 0) s.delay--;
-        if (s.delay <= 0 && !s.pending && !s.awaitingNativeBreak && !s.ownsBreak) states.remove(p);
+        if (s.delay <= 0 && s.recoveryTicks <= 0 && !s.pending && !s.awaitingNativeBreak && !s.ownsBreak) states.remove(p);
     }
     public void forget(P p) { states.remove(p); }
 }

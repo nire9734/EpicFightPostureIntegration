@@ -61,13 +61,59 @@ class PvpPostureEngineTest {
         assertEquals(14.46F,a.stamina,.001F);assertEquals(15-cost,b.stamina,.001F);
         e.onGuarded(a,b,1.8F,false,true);assertEquals(13.92F,a.stamina,.001F);
     }
-    @Test void parryBreakAndNoFreeRefill(){
+    @Test void parryBreakAndBoundedWakeupRecovery(){
         var e=new PvpPostureEngine<Fighter>(new Host());var a=new Fighter();a.armor=15;
         for(int i=0;i<18;i++)e.onParried(a,1.8F,false);
         assertEquals(.42F,a.stamina,.001F);
         e.onParried(a,1.8F,false);e.tick(a);assertTrue(a.stunned);assertEquals(0F,a.stamina);
         a.stunned=false;for(int i=0;i<100;i++)e.tick(a);
-        assertFalse(e.blocksRegeneration(a));assertEquals(0F,a.stamina);
+        assertFalse(e.blocksRegeneration(a));assertEquals(4.5F,a.stamina,.001F);
+    }
+    @Test void hitsAtWakeupCannotImmediatelyRebreak(){
+        var e=new PvpPostureEngine<Fighter>(new Host());var a=new Fighter();a.stamina=.1F;
+        e.onParried(a,1.8F,false);e.tick(a);
+        for(int i=0;i<40;i++){
+            e.onHit(a,20,20,5,3);e.tick(a);
+            assertEquals(0F,a.stamina);assertTrue(e.blocksRegeneration(a));
+        }
+        a.stunned=false;
+        // PostureManager flushes observed damage before PVP.tick.
+        e.onHit(a,20,20,5,3);
+        assertFalse(e.accepts(a));
+        e.tick(a);
+        assertEquals(4.5F,a.stamina,.001F);assertFalse(e.blocksRegeneration(a));
+        for(int i=0;i<PvpPostureEngine.WAKEUP_PROTECTION_TICKS;i++){
+            e.onHit(a,20,20,5,3);e.onParried(a,3,false);
+            assertEquals(4.5F,a.stamina,.001F);e.tick(a);
+        }
+        assertTrue(e.accepts(a));e.onHit(a,20,20,5,3);
+        assertTrue(a.stamina<4.5F);
+    }
+    @Test void nativeGuardBreakAlsoRecoversWithoutRepeatedRefills(){
+        var e=new PvpPostureEngine<Fighter>(new Host());var a=new Fighter();a.stamina=.2F;
+        assertFalse(e.afterGuardPayment(a,.2F,false,true));a.stunned=true;e.tick(a);
+        a.stunned=false;e.tick(a);assertEquals(4.5F,a.stamina,.001F);
+        a.stamina=2F;
+        for(int i=0;i<100;i++)e.tick(a);
+        assertEquals(2F,a.stamina,.001F);
+    }
+    @Test void executionNeverReceivesWakeupRefill(){
+        var e=new PvpPostureEngine<Fighter>(new Host());var a=new Fighter();a.stamina=.1F;
+        e.onParried(a,1.8F,false);e.tick(a);
+        a.executed=true;
+        for(int i=0;i<200;i++)e.tick(a);
+        assertEquals(0F,a.stamina);assertTrue(e.blocksRegeneration(a));
+        a.executed=false;a.stunned=false;e.tick(a);
+        assertEquals(0F,a.stamina);assertFalse(e.blocksRegeneration(a));
+    }
+    @Test void stuckNativeBreakCannotOwnStaminaLockForever(){
+        var e=new PvpPostureEngine<Fighter>(new Host());var a=new Fighter();a.stamina=.1F;
+        e.onParried(a,1.8F,false);e.tick(a);
+        for(int i=0;i<PvpPostureEngine.MAX_OWNED_BREAK_TICKS;i++)e.tick(a);
+        assertEquals(4.5F,a.stamina,.001F);assertFalse(e.blocksRegeneration(a));
+        assertFalse(e.accepts(a)); // native animation still owns execution eligibility
+        a.stamina=3F;for(int i=0;i<100;i++)e.tick(a);
+        assertEquals(3F,a.stamina,.001F);
     }
     @Test void nativeGuardFailureClearsRemainderWithoutReplay(){
         var e=new PvpPostureEngine<Fighter>(new Host());var a=new Fighter();a.stamina=.2F;

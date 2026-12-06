@@ -13,7 +13,10 @@ Each release lists **Added**, **Changed**, **Fixed** and **Removed** items. A **
 - Reduced default PvP hit stamina damage (0.75 → 0.50) and parried-attacker cost (6 → 3 per Impact).
 - Impact Guard now defaults to the same attacker cost as normal Guard (2 per Impact); defender cost is 4 instead of 3, still lower than normal Guard's 5.
 - Increased the PvP Stun Armor divisor from 20 to 30 and reduced the recovery delay from 5 to 3 seconds.
-- PvE balance, native skill costs and post-break recovery are unchanged.
+- PvE balance and native non-guard skill costs are unchanged.
+
+### Fixed
+- PvP guard-break loops: a confirmed break now restores a minimum of 30% maximum stamina once when the native break ends, followed by 20 ticks of immunity to additional EFPI posture drains (HP damage and native stun/skill behavior remain unchanged). Pending hits at the wakeup boundary cannot immediately re-break a zero-stamina player. A 100-tick failsafe releases EFPI's recovery lock if the native break never ends; it does not cancel the native animation or alter execution eligibility. No recovery grant during or after a detected CE execution, or on failed neutralization. Ordinary paid guard costs remain native-controlled. This is an unreleased balance change, requiring runtime validation.
 
 ## 3.3.0
 
