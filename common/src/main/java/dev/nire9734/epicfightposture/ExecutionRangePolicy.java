@@ -103,6 +103,43 @@ public final class ExecutionRangePolicy {
         return Float.isFinite(bodyYawDegrees) ? bodyYawDegrees * ((float) Math.PI / 180.0F) : originalRadians;
     }
 
+    static final float REAR_ENTRY_RADIANS = 0.5235988F; // CE's native 30 degrees
+    static final float REAR_HOLD_RADIANS = (float) (Math.PI / 4.0D);
+    static final int REAR_GRACE_TICKS = 10;
+
+    /** One observed, strictly eligible target per executor, never renewed by grace itself.
+     * Weak identity prevents stale entity IDs and does not keep unloaded worlds alive. */
+    static final class RearGrace<T> {
+        private java.lang.ref.WeakReference<T> target = new java.lang.ref.WeakReference<>(null);
+        private long lastStrictTick;
+
+        float angleLimit(T current, long tick, float nativeLimit) {
+            long age = tick - lastStrictTick;
+            if (current != null && target.get() == current && age >= 0 && age <= REAR_GRACE_TICKS) {
+                return REAR_HOLD_RADIANS;
+            }
+            clear();
+            return nativeLimit;
+        }
+
+        void observe(T current, long tick, boolean eligible, boolean strictAngle) {
+            if (!eligible || current == null) {
+                clear();
+            } else if (strictAngle) {
+                target = new java.lang.ref.WeakReference<>(current);
+                lastStrictTick = tick;
+            } else {
+                // Do not renew a widened-angle result or transfer it to another target.
+                angleLimit(current, tick, REAR_ENTRY_RADIANS);
+            }
+        }
+
+        void clear() {
+            target.clear();
+            lastStrictTick = 0;
+        }
+    }
+
     /** PvP assassination requires both permissions; Mob eligibility is otherwise unchanged. */
     public static boolean allowsAssassination(boolean playerAttacker, boolean playerTarget,
                                               boolean pvpAllowed, boolean assassinationEnabled) {

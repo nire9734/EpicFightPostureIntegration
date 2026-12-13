@@ -7,9 +7,11 @@ Each release lists **Added**, **Changed**, **Fixed** and **Removed** items. A **
 **Note:** Existing PvP settings are preserved. To adopt the new balance, set `hit_coefficient = 0.5`, `impact_attacker = 2`, `impact_defender = 4`, `parry_attacker = 3`, `armor_divisor = 30` and `regen_delay = 3` under `[pvp]`. The new `guard_armor_max_reduction` option is added automatically. No network protocol change.
 
 ### Added
+- Native iron golem Posture, guard break, executions and rear assassination, with four original shared animation clips on Forge and NeoForge (runtime validation in progress).
 - `pvp.guard_armor_max_reduction` (default `0.40`): limits Stun Armor's reduction of PvP normal Guard and Impact Guard stamina costs to 40%. Direct-hit mitigation is unaffected by the cap.
 
 ### Changed
+- PvE rear assassination uses horizontal body yaw, retaining the 30° entry angle. The same target may remain eligible within 45° for at most 10 ticks after the last strict pass; native range and eligibility checks are unchanged. PvP rear geometry is unchanged.
 - Reduced default PvP hit stamina damage (0.75 → 0.50) and parried-attacker cost (6 → 3 per Impact).
 - Impact Guard now defaults to the same attacker cost as normal Guard (2 per Impact); defender cost is 4 instead of 3, still lower than normal Guard's 5.
 - Increased the PvP Stun Armor divisor from 20 to 30 and reduced the recovery delay from 5 to 3 seconds.

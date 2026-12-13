@@ -69,6 +69,43 @@ class ExecutionRangePolicyTest {
     }
 
     @Test
+    void rearGraceRequiresStrictEntryAndExpiresTenTicksAfterLastStrictPass() {
+        var grace = new ExecutionRangePolicy.RearGrace<Object>();
+        Object target = new Object();
+        float entry = ExecutionRangePolicy.REAR_ENTRY_RADIANS;
+        float hold = ExecutionRangePolicy.REAR_HOLD_RADIANS;
+        assertEquals(Math.toRadians(30), entry, 1E-6);
+        assertEquals(Math.toRadians(45), hold, 1E-6);
+        assertEquals(entry, grace.angleLimit(target, 100, entry));
+        grace.observe(target, 100, true, false);
+        assertEquals(entry, grace.angleLimit(target, 100, entry));
+        grace.observe(target, 100, true, true);
+        assertEquals(hold, grace.angleLimit(target, 105, entry));
+        grace.observe(target, 105, true, false);
+        assertEquals(hold, grace.angleLimit(target, 110, entry));
+        grace.observe(target, 110, true, false);
+        assertEquals(entry, grace.angleLimit(target, 111, entry));
+    }
+
+    @Test
+    void rearGraceRefreshesOnlyOnStrictPassAndRevokesOnFailureOrTargetSwitch() {
+        var grace = new ExecutionRangePolicy.RearGrace<Object>();
+        Object a = new Object(), b = new Object();
+        float entry = ExecutionRangePolicy.REAR_ENTRY_RADIANS;
+        float hold = ExecutionRangePolicy.REAR_HOLD_RADIANS;
+        grace.observe(a, 10, true, true);
+        grace.observe(a, 18, true, true);
+        assertEquals(hold, grace.angleLimit(a, 28, entry));
+        grace.observe(a, 28, false, false);
+        assertEquals(entry, grace.angleLimit(a, 28, entry));
+        grace.observe(a, 29, true, true);
+        assertEquals(entry, grace.angleLimit(b, 30, entry));
+        assertEquals(entry, grace.angleLimit(a, 30, entry));
+        grace.observe(a, 31, true, true);
+        assertEquals(entry, grace.angleLimit(a, 30, entry), "clock rewind must not carry grace");
+    }
+
+    @Test
     void vanillaFriendlyFireRestrictionCannotBeBypassed() {
         assertFalse(ExecutionRangePolicy.allowsExecution(true, true, true, false));
         assertTrue(ExecutionRangePolicy.allowsExecution(true, true, true, true));

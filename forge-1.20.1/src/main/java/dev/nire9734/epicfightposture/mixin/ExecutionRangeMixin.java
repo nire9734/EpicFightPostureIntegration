@@ -1,11 +1,14 @@
 package dev.nire9734.epicfightposture.mixin;
 
 import dev.nire9734.epicfightposture.ExecutionRange;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Constant;
+import org.spongepowered.asm.mixin.injection.ModifyConstant;
 import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -47,7 +50,7 @@ public abstract class ExecutionRangeMixin {
     // CE first stores executor.position - target.position as a Vec3, then
     // independently checks distance to its execution position. Project only
     // that first local onto XZ. CE's own zero-vector check rejects vertical-only
-    // alignment and its original +/-30 degree cosine threshold is untouched.
+    // alignment; the angle threshold below can widen briefly for the same target.
     @ModifyVariable(method = "isBehindTarget(Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/world/entity/LivingEntity;D)Z",
             at = @At("STORE"), ordinal = 0, require = 1, allow = 1)
     private static Vec3 efpi$mobRearDirection(Vec3 direction, LivingEntity executor, LivingEntity target, double range) {
@@ -60,6 +63,31 @@ public abstract class ExecutionRangeMixin {
             at = @At("STORE"), ordinal = 0, require = 1, allow = 1)
     private static float efpi$mobRearYaw(float yawRadians, LivingEntity executor, LivingEntity target, double range) {
         return ExecutionRange.assassinationYawRadians(yawRadians, executor, target);
+    }
+
+    // Native CE range checks and custom execution-position math run first.
+    // Only the final cosine threshold can be widened by a fresh strict pass.
+    @ModifyConstant(method = "isBehindTarget(Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/world/entity/LivingEntity;D)Z",
+            constant = @Constant(floatValue = 0.5235988F), require = 1, allow = 1)
+    private static float efpi$mobRearGraceAngle(float nativeLimit, LivingEntity executor, LivingEntity target, double range) {
+        return ExecutionRange.assassinationAngleLimit(nativeLimit, executor, target);
+    }
+
+    @Inject(method = "isBehindTarget", at = @At("RETURN"))
+    private static void efpi$observeRearGeometry(LivingEntity executor, LivingEntity target, double range,
+                                                 CallbackInfoReturnable<Boolean> cir) {
+        ExecutionRange.observeAssassinationGeometry(executor, target, cir.getReturnValueZ());
+    }
+
+    @Inject(method = "canPlayerAssassinate", at = @At("RETURN"))
+    private static void efpi$observeServerEligibility(ServerPlayer executor, LivingEntity target,
+                                                      CallbackInfoReturnable<Boolean> cir) {
+        ExecutionRange.observeAssassinationEligibility(executor, target, cir.getReturnValueZ());
+    }
+
+    @Inject(method = "tryAssassinate", at = @At("RETURN"))
+    private static void efpi$clearAfterAssassinationAttempt(ServerPlayer executor, CallbackInfoReturnable<Boolean> cir) {
+        ExecutionRange.clearAssassinationGrace(executor);
     }
 
     @ModifyArg(method = {"tryExecute", "tryAssassinate"},

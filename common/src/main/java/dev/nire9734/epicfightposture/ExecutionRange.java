@@ -4,6 +4,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
@@ -12,6 +13,8 @@ import yesman.epicfight.api.collider.Collider;
 import yesman.epicfight.world.capabilities.EpicFightCapabilities;
 import yesman.epicfight.world.capabilities.item.CapabilityItem;
 
+import java.util.Map;
+import java.util.WeakHashMap;
 import java.util.function.DoubleSupplier;
 import java.util.function.BooleanSupplier;
 
@@ -71,6 +74,68 @@ public final class ExecutionRange {
         if (!ExecutionRangePolicy.useMobRearGeometry(attacker instanceof Player, target instanceof Player)
                 || target == null) return original;
         return ExecutionRangePolicy.mobRearYawRadians(original, target.yBodyRot);
+    }
+
+    // Client and server entities are distinct weak keys, including in an integrated
+    // server. Each executor tracks only one target; no client packet can set server state.
+    private static final Map<LivingEntity, ExecutionRangePolicy.RearGrace<LivingEntity>> REAR_GRACE =
+            new WeakHashMap<>();
+
+    private static boolean mobRearPair(LivingEntity attacker, LivingEntity target) {
+        return attacker instanceof Player && target != null && !(target instanceof Player)
+                && attacker.isAlive() && target.isAlive() && attacker.level() == target.level();
+    }
+
+    /** Reproduce the native angle dot product, with the existing XZ/body-yaw changes.
+     * Only a strict 30-degree result may refresh the timer. */
+    private static boolean strictRearAngle(LivingEntity attacker, LivingEntity target) {
+        Vec3 direction = assassinationDirection(attacker.position().subtract(target.position()), attacker, target);
+        if (direction.lengthSqr() == 0.0D) return false;
+        float yaw = assassinationYawRadians(target.getYHeadRot() * ((float) Math.PI / 180.0F), attacker, target);
+        Vec3 facing = new Vec3(-Mth.sin(yaw), 0.0D, Mth.cos(yaw));
+        return -facing.dot(direction.normalize()) >= Mth.cos(ExecutionRangePolicy.REAR_ENTRY_RADIANS);
+    }
+
+    /** Called at the native cosine constant, AFTER CE's unchanged distance/zero-vector checks. */
+    public static float assassinationAngleLimit(float nativeLimit, LivingEntity attacker, LivingEntity target) {
+        synchronized (REAR_GRACE) {
+            if (!mobRearPair(attacker, target)) {
+                REAR_GRACE.remove(attacker);
+                return nativeLimit;
+            }
+            var grace = REAR_GRACE.get(attacker);
+            return grace == null ? nativeLimit : grace.angleLimit(target, attacker.tickCount, nativeLimit);
+        }
+    }
+
+    /** Client records native geometry only; the HUD still requires CE's server reply.
+     * On the server, a geometry failure revokes grace, but only a full eligibility
+     * success (below) may arm it. */
+    public static void observeAssassinationGeometry(LivingEntity attacker, LivingEntity target, boolean passed) {
+        if (!passed || !mobRearPair(attacker, target)) {
+            clearAssassinationGrace(attacker);
+        } else if (attacker.level().isClientSide()) {
+            observeAssassinationEligibility(attacker, target, true);
+        }
+    }
+
+    /** Server eligibility is authoritative; range, protection, weapon, combat state
+     * and custom Mob restrictions are still evaluated by CE on every request. */
+    public static void observeAssassinationEligibility(LivingEntity attacker, LivingEntity target, boolean passed) {
+        synchronized (REAR_GRACE) {
+            if (!passed || !mobRearPair(attacker, target)) {
+                REAR_GRACE.remove(attacker);
+                return;
+            }
+            REAR_GRACE.computeIfAbsent(attacker, ignored -> new ExecutionRangePolicy.RearGrace<>())
+                    .observe(target, attacker.tickCount, true, strictRearAngle(attacker, target));
+        }
+    }
+
+    public static void clearAssassinationGrace(LivingEntity attacker) {
+        synchronized (REAR_GRACE) {
+            REAR_GRACE.remove(attacker);
+        }
     }
 
     /** The vanilla server PvP switch is authoritative even if EFPI PvP is enabled. */
