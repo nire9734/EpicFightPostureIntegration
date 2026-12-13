@@ -1,6 +1,6 @@
-package dev.nire9734.epicfightposture.neoforge.compat;
+package dev.nire9734.epicfightposture.compat.golem;
 
-import dev.nire9734.epicfightposture.neoforge.animation.NeoForgePostureAnimations;
+import dev.nire9734.epicfightposture.animation.GolemAnimations;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.phys.Vec3;
 import net.shelmarow.combat_evolution.execution.ExecutionTypeManager;
@@ -12,7 +12,7 @@ import yesman.epicfight.model.armature.IronGolemArmature;
 import yesman.epicfight.world.capabilities.entitypatch.LivingEntityPatch;
 
 /** Initial native iron-golem trial. Keep CE attack clips, timings and normal eligibility. */
-public final class NeoForgeGolemExecutionSupport {
+public final class GolemExecutionSupport {
     public static boolean isGolem(LivingEntityPatch<?> patch) {
         try {
             return patch != null && patch.getOriginal() != null
@@ -25,10 +25,10 @@ public final class NeoForgeGolemExecutionSupport {
 
     public static boolean isCompatible(LivingEntityPatch<?> patch) {
         if (!isGolem(patch)) return false;
-        return available(NeoForgePostureAnimations.GOLEM_NEUTRALIZED)
-                && available(NeoForgePostureAnimations.GOLEM_EXECUTED_FULL)
-                && available(NeoForgePostureAnimations.GOLEM_EXECUTED_FULL2)
-                && available(NeoForgePostureAnimations.GOLEM_ASSASSINATION);
+        return available(GolemAnimations.GOLEM_NEUTRALIZED)
+                && available(GolemAnimations.GOLEM_EXECUTED_FULL)
+                && available(GolemAnimations.GOLEM_EXECUTED_FULL2)
+                && available(GolemAnimations.GOLEM_ASSASSINATION);
     }
 
     private static boolean available(AnimationAccessor<? extends StaticAnimation> animation) {
@@ -47,9 +47,9 @@ public final class NeoForgeGolemExecutionSupport {
     public static AnimationAccessor<ExecutionHitAnimation> victim(ExecutionTypeManager.Type type) {
         if (type == null) return null;
         var original = type.executedAnimation();
-        if (same(original, ExecutionSkillAnimations.EXECUTED_FULL)) return NeoForgePostureAnimations.GOLEM_EXECUTED_FULL;
-        if (same(original, ExecutionSkillAnimations.EXECUTED_FULL2)) return NeoForgePostureAnimations.GOLEM_EXECUTED_FULL2;
-        if (same(original, ExecutionSkillAnimations.ASSASSINATION)) return NeoForgePostureAnimations.GOLEM_ASSASSINATION;
+        if (same(original, ExecutionSkillAnimations.EXECUTED_FULL)) return GolemAnimations.GOLEM_EXECUTED_FULL;
+        if (same(original, ExecutionSkillAnimations.EXECUTED_FULL2)) return GolemAnimations.GOLEM_EXECUTED_FULL2;
+        if (same(original, ExecutionSkillAnimations.ASSASSINATION)) return GolemAnimations.GOLEM_ASSASSINATION;
         return null;
     }
 
@@ -66,5 +66,5 @@ public final class NeoForgeGolemExecutionSupport {
                 new Vec3(longitudinal, offset.y, offset.z), type.rotationOffset(), type.totalTick());
     }
 
-    private NeoForgeGolemExecutionSupport() {}
+    private GolemExecutionSupport() {}
 }

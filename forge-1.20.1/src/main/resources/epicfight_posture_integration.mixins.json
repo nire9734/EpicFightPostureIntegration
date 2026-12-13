@@ -9,6 +9,7 @@
   },
   "mixins": [
     "SpiderExecutionMixin",
+    "GolemExecutionMixin",
     "ParryDetectionMixin",
     "NormalGuardDetectionMixin",
     "ExecutionRangeMixin",

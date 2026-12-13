@@ -1,7 +1,7 @@
 package dev.nire9734.epicfightposture.neoforge.mixin;
 
-import dev.nire9734.epicfightposture.neoforge.animation.NeoForgePostureAnimations;
-import dev.nire9734.epicfightposture.neoforge.compat.NeoForgeGolemExecutionSupport;
+import dev.nire9734.epicfightposture.animation.GolemAnimations;
+import dev.nire9734.epicfightposture.compat.golem.GolemExecutionSupport;
 import net.shelmarow.combat_evolution.ai.iml.CustomExecuteEntity;
 import net.shelmarow.combat_evolution.execution.ExecutionTypeManager;
 import org.spongepowered.asm.mixin.Mixin;
@@ -22,31 +22,31 @@ public abstract class NeoForgeGolemExecutionMixin implements CustomExecuteEntity
     private void efpi$golemNeutralize(StunType type,
             CallbackInfoReturnable<AnimationAccessor<? extends StaticAnimation>> cir) {
         if (type == StunType.NEUTRALIZE && cir.getReturnValue() == null
-                && NeoForgeGolemExecutionSupport.isCompatible((LivingEntityPatch<?>) (Object) this)) {
-            cir.setReturnValue(NeoForgePostureAnimations.GOLEM_NEUTRALIZED);
+                && GolemExecutionSupport.isCompatible((LivingEntityPatch<?>) (Object) this)) {
+            cir.setReturnValue(GolemAnimations.GOLEM_NEUTRALIZED);
         }
     }
 
     @Override
     public boolean canBeExecuted(LivingEntityPatch<?> executorPatch) {
-        return NeoForgeGolemExecutionSupport.isCompatible((LivingEntityPatch<?>) (Object) this);
+        return GolemExecutionSupport.isCompatible((LivingEntityPatch<?>) (Object) this);
     }
 
     @Override
     public boolean canUseCustomType(LivingEntityPatch<?> executorPatch, ExecutionTypeManager.Type originalType) {
-        return NeoForgeGolemExecutionSupport.isCompatible((LivingEntityPatch<?>) (Object) this)
-                && NeoForgeGolemExecutionSupport.victim(originalType) != null;
+        return GolemExecutionSupport.isCompatible((LivingEntityPatch<?>) (Object) this)
+                && GolemExecutionSupport.victim(originalType) != null;
     }
 
     @Override
     public ExecutionTypeManager.Type getExecutionType(LivingEntityPatch<?> executorPatch,
                                                        ExecutionTypeManager.Type originalType) {
-        return NeoForgeGolemExecutionSupport.replaceVictimAnimation((LivingEntityPatch<?>) (Object) this, originalType);
+        return GolemExecutionSupport.replaceVictimAnimation((LivingEntityPatch<?>) (Object) this, originalType);
     }
 
     @Override
     public boolean canBeAssassinate(LivingEntityPatch<?> executorPatch, LivingEntityPatch<?> targetPatch) {
-        return NeoForgeGolemExecutionSupport.isCompatible(targetPatch)
+        return GolemExecutionSupport.isCompatible(targetPatch)
                 && CustomExecuteEntity.super.canBeAssassinate(executorPatch, targetPatch);
     }
 }

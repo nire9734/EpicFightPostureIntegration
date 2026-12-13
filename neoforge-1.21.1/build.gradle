@@ -39,6 +39,7 @@ neoForge {
 // Include filters prevent loading the Forge-specific or NeoForge adapter code.
 sourceSets {
     main {
+        resources.srcDir('../common/src/main/resources')
         java {
             srcDir('../common/src/main/java')
             include 'dev/nire9734/epicfightposture/PostureBalance.java'
@@ -91,6 +92,8 @@ sourceSets {
             include 'dev/nire9734/epicfightposture/compat/humanoid/runtime/epicfight/HumanoidArmatureFactory.java'
             // Procedural spider victim clip is loader-neutral and shared with Forge.
             include 'dev/nire9734/epicfightposture/animation/ProceduralSpiderExecutionAnimation.java'
+            include 'dev/nire9734/epicfightposture/animation/GolemAnimations.java'
+            include 'dev/nire9734/epicfightposture/compat/golem/**'
         }
     }
     test {
