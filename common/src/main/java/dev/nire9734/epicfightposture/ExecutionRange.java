@@ -7,6 +7,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.phys.Vec3;
 import yesman.epicfight.api.collider.Collider;
 import yesman.epicfight.world.capabilities.EpicFightCapabilities;
 import yesman.epicfight.world.capabilities.item.CapabilityItem;
@@ -53,6 +54,23 @@ public final class ExecutionRange {
         } catch (RuntimeException | LinkageError failure) {
             return false;
         }
+    }
+
+    /** Change only CE's rear-angle inputs for player-to-mob assassinations.
+     * CE still owns its distance check (including custom execution positions),
+     * angle threshold, and all other eligibility checks. */
+    public static Vec3 assassinationDirection(Vec3 direction, LivingEntity attacker, LivingEntity target) {
+        if (!ExecutionRangePolicy.useMobRearGeometry(attacker instanceof Player, target instanceof Player)) {
+            return direction;
+        }
+        return new Vec3(direction.x, ExecutionRangePolicy.mobRearVerticalComponent(direction.y), direction.z);
+    }
+
+    /** CE stores head yaw in radians. Substitute body yaw only for PvE. */
+    public static float assassinationYawRadians(float original, LivingEntity attacker, LivingEntity target) {
+        if (!ExecutionRangePolicy.useMobRearGeometry(attacker instanceof Player, target instanceof Player)
+                || target == null) return original;
+        return ExecutionRangePolicy.mobRearYawRadians(original, target.yBodyRot);
     }
 
     /** The vanilla server PvP switch is authoritative even if EFPI PvP is enabled. */

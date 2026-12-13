@@ -3,9 +3,11 @@ package dev.nire9734.epicfightposture.mixin;
 import dev.nire9734.epicfightposture.ExecutionRange;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.ModifyArg;
+import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import yesman.epicfight.world.capabilities.entitypatch.LivingEntityPatch;
@@ -40,6 +42,24 @@ public abstract class ExecutionRangeMixin {
     private static void efpi$enforceAssassinationPolicy(LivingEntity executor, LivingEntity target,
                                                        double range, CallbackInfoReturnable<Boolean> cir) {
         if (!ExecutionRange.allowsAssassination(executor, target)) cir.setReturnValue(false);
+    }
+
+    // CE first stores executor.position - target.position as a Vec3, then
+    // independently checks distance to its execution position. Project only
+    // that first local onto XZ. CE's own zero-vector check rejects vertical-only
+    // alignment and its original +/-30 degree cosine threshold is untouched.
+    @ModifyVariable(method = "isBehindTarget(Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/world/entity/LivingEntity;D)Z",
+            at = @At("STORE"), ordinal = 0, require = 1, allow = 1)
+    private static Vec3 efpi$mobRearDirection(Vec3 direction, LivingEntity executor, LivingEntity target, double range) {
+        return ExecutionRange.assassinationDirection(direction, executor, target);
+    }
+
+    // The first float local is CE's target head yaw converted to radians.
+    // Replace only that local, leaving native range/threshold/custom logic intact.
+    @ModifyVariable(method = "isBehindTarget(Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/world/entity/LivingEntity;D)Z",
+            at = @At("STORE"), ordinal = 0, require = 1, allow = 1)
+    private static float efpi$mobRearYaw(float yawRadians, LivingEntity executor, LivingEntity target, double range) {
+        return ExecutionRange.assassinationYawRadians(yawRadians, executor, target);
     }
 
     @ModifyArg(method = {"tryExecute", "tryAssassinate"},

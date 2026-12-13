@@ -49,6 +49,26 @@ class ExecutionRangePolicyTest {
     }
 
     @Test
+    void rearGeometryChangeIsLimitedToPlayerAgainstMob() {
+        assertTrue(ExecutionRangePolicy.useMobRearGeometry(true, false));
+        assertFalse(ExecutionRangePolicy.useMobRearGeometry(true, true));
+        assertFalse(ExecutionRangePolicy.useMobRearGeometry(false, true));
+        assertFalse(ExecutionRangePolicy.useMobRearGeometry(false, false));
+    }
+
+    @Test
+    void mobRearAngleUsesBodyYawAndIgnoresHeight() {
+        float nativeHead = 1.2F;
+        assertEquals(0.0F, ExecutionRangePolicy.mobRearYawRadians(nativeHead, 0.0F), 1E-6F);
+        assertEquals((float) Math.PI / 2, ExecutionRangePolicy.mobRearYawRadians(nativeHead, 90.0F), 1E-6F);
+        assertEquals(-(float) Math.PI / 2, ExecutionRangePolicy.mobRearYawRadians(nativeHead, -90.0F), 1E-6F);
+        assertEquals(nativeHead, ExecutionRangePolicy.mobRearYawRadians(nativeHead, Float.NaN), 1E-6F);
+        for (double y : new double[] {-2, 0, 2}) {
+            assertEquals(0.0D, ExecutionRangePolicy.mobRearVerticalComponent(y), EPS);
+        }
+    }
+
+    @Test
     void vanillaFriendlyFireRestrictionCannotBeBypassed() {
         assertFalse(ExecutionRangePolicy.allowsExecution(true, true, true, false));
         assertTrue(ExecutionRangePolicy.allowsExecution(true, true, true, true));

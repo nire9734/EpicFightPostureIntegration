@@ -88,7 +88,22 @@ public final class ExecutionRangePolicy {
 
     public static final boolean DEFAULT_PVP_ASSASSINATION = false;
 
-    /** Mob assassination is unchanged; PvP assassination requires both permissions. */
+    /** Keep CE's original head/3D geometry for PvP and non-player executors. */
+    static boolean useMobRearGeometry(boolean playerAttacker, boolean playerTarget) {
+        return playerAttacker && !playerTarget;
+    }
+
+    /** Project only the angle vector onto the horizontal plane, not the distance. */
+    static double mobRearVerticalComponent(double originalY) {
+        return 0.0D;
+    }
+
+    /** Match CE's degree-to-radian conversion, retaining the native input on invalid yaw. */
+    static float mobRearYawRadians(float originalRadians, float bodyYawDegrees) {
+        return Float.isFinite(bodyYawDegrees) ? bodyYawDegrees * ((float) Math.PI / 180.0F) : originalRadians;
+    }
+
+    /** PvP assassination requires both permissions; Mob eligibility is otherwise unchanged. */
     public static boolean allowsAssassination(boolean playerAttacker, boolean playerTarget,
                                               boolean pvpAllowed, boolean assassinationEnabled) {
         return !playerAttacker || !playerTarget || (pvpAllowed && assassinationEnabled);
