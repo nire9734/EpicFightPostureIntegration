@@ -1,0 +1,70 @@
+package dev.nire9734.epicfightposture.neoforge.compat;
+
+import dev.nire9734.epicfightposture.neoforge.animation.NeoForgePostureAnimations;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.phys.Vec3;
+import net.shelmarow.combat_evolution.execution.ExecutionTypeManager;
+import net.shelmarow.combat_evolution.gameassets.ExecutionSkillAnimations;
+import net.shelmarow.combat_evolution.gameassets.animation.ExecutionHitAnimation;
+import yesman.epicfight.api.animation.AnimationManager.AnimationAccessor;
+import yesman.epicfight.api.animation.types.StaticAnimation;
+import yesman.epicfight.model.armature.IronGolemArmature;
+import yesman.epicfight.world.capabilities.entitypatch.LivingEntityPatch;
+
+/** Initial native iron-golem trial. Keep CE attack clips, timings and normal eligibility. */
+public final class NeoForgeGolemExecutionSupport {
+    public static boolean isGolem(LivingEntityPatch<?> patch) {
+        try {
+            return patch != null && patch.getOriginal() != null
+                    && patch.getOriginal().getType() == EntityType.IRON_GOLEM
+                    && patch.getArmature() instanceof IronGolemArmature;
+        } catch (RuntimeException | LinkageError failure) {
+            return false;
+        }
+    }
+
+    public static boolean isCompatible(LivingEntityPatch<?> patch) {
+        if (!isGolem(patch)) return false;
+        return available(NeoForgePostureAnimations.GOLEM_NEUTRALIZED)
+                && available(NeoForgePostureAnimations.GOLEM_EXECUTED_FULL)
+                && available(NeoForgePostureAnimations.GOLEM_EXECUTED_FULL2)
+                && available(NeoForgePostureAnimations.GOLEM_ASSASSINATION);
+    }
+
+    private static boolean available(AnimationAccessor<? extends StaticAnimation> animation) {
+        try {
+            return animation != null && !animation.isEmpty() && !animation.get().isInvalid();
+        } catch (RuntimeException | LinkageError failure) {
+            return false;
+        }
+    }
+
+    private static boolean same(AnimationAccessor<? extends StaticAnimation> a,
+                                AnimationAccessor<? extends StaticAnimation> b) {
+        return a != null && b != null && (a == b || a.registryName().equals(b.registryName()));
+    }
+
+    public static AnimationAccessor<ExecutionHitAnimation> victim(ExecutionTypeManager.Type type) {
+        if (type == null) return null;
+        var original = type.executedAnimation();
+        if (same(original, ExecutionSkillAnimations.EXECUTED_FULL)) return NeoForgePostureAnimations.GOLEM_EXECUTED_FULL;
+        if (same(original, ExecutionSkillAnimations.EXECUTED_FULL2)) return NeoForgePostureAnimations.GOLEM_EXECUTED_FULL2;
+        if (same(original, ExecutionSkillAnimations.ASSASSINATION)) return NeoForgePostureAnimations.GOLEM_ASSASSINATION;
+        return null;
+    }
+
+    public static ExecutionTypeManager.Type replaceVictimAnimation(LivingEntityPatch<?> patch,
+                                                                   ExecutionTypeManager.Type type) {
+        if (!isCompatible(patch)) return type;
+        var animation = victim(type);
+        if (animation == null) return type;
+        Vec3 offset = type.offset();
+        // CE offset.x is longitudinal. Enlarge front/rear separation by 0.4 blocks,
+        // preserving its sign, lateral offset, and rotation. Trial values only.
+        double longitudinal = offset.x == 0.0 ? 0.0 : offset.x + Math.copySign(0.40, offset.x);
+        return new ExecutionTypeManager.Type(type.executionAnimation(), animation,
+                new Vec3(longitudinal, offset.y, offset.z), type.rotationOffset(), type.totalTick());
+    }
+
+    private NeoForgeGolemExecutionSupport() {}
+}
