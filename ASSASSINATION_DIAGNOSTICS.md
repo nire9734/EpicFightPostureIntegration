@@ -57,3 +57,28 @@ strict pass, and record the remaining TARGET NONE / rejection patterns. Compare
 against the first capture without altering weapons, configs or camera conditions.
 Runtime reproduction of the suspected old key collision is not established;
 regression tests cover equal-but-distinct executor/target identities and expiry.
+
+## DIAG.3 — Forge dedicated selection near-miss fallback
+
+DIAG.2 runtime evidence: server tick 366 passed at 31.30/45 degrees with
+strict=false age=5. Server tick 607 passed at 34.19/45 degrees. Server target
+NONE still occurs even when client geometry passes (e.g. C222 / S213).
+Keep DIAG.2 isolation. Change only Forge's observed dedicated CE selector.
+Native selection wins. If absent, use a 0.25-block inflated AABB ray from the
+player's eye, within the original 2-block reach to the actual box. Reject any
+exact entity obstruction on the original ray; check the adjusted ray to the
+actual surface against blocks and other pickable entities. Never add player
+or multipart targets via fallback. Keep all final native CE eligibility,
+rear geometry, execution-position and aimed-ID checks. No target caching.
+Client overload reuses the same selector for non-entity aim, rejecting a
+nearer block and preserving conflicting entity aim. Record source=NATIVE,
+TOLERANCE or NONE for TARGET; MATCH/TOLERANCE/NONE for CROSSHAIR_MATCH.
+No change to generic execution targeting or configured distance scaling.
+NeoForge retains DIAG.2 behavior: the inspected NeoForge CE 2.3.8 uses a
+different target path, and the current evidence is Forge-specific.
+Both artifact versions are marked diag3. No CI optimization.
+
+Test the same Husk, then a second mob between player and intended victim,
+a solid wall and a miss beyond the tolerance. Verify no through-wall or
+through-entity fallback, successful normal assassination, and native target
+priority. Pure geometry tests do not replace world/runtime obstruction tests.

@@ -2,6 +2,8 @@ package dev.nire9734.epicfightposture.mixin;
 
 import dev.nire9734.epicfightposture.ExecutionRange;
 import dev.nire9734.epicfightposture.AssassinationDiagnostics;
+import dev.nire9734.epicfightposture.compat.AssassinationTargetTolerance;
+import net.shelmarow.combat_evolution.execution.ExecutionHandler;
 import net.minecraft.world.phys.HitResult;
 import dev.nire9734.epicfightposture.compat.humanoid.LightweightHumanoidPatch;
 import dev.nire9734.epicfightposture.compat.humanoid.VanillaHumanoidCompat;
@@ -123,21 +125,42 @@ public abstract class ExecutionRangeMixin {
 
     // Newer Forge CE has a separate strict raycast; absent on older CE builds.
     @Inject(method = "getAssassinationTarget(Lnet/minecraft/world/entity/player/Player;)Lnet/minecraft/world/entity/LivingEntity;",
-            at = @At("RETURN"), require = 0)
+            at = @At("RETURN"), cancellable = true, require = 0)
     private static void efpi$traceAssassinationTarget(Player player, CallbackInfoReturnable<LivingEntity> cir) {
+        LivingEntity nativeTarget = cir.getReturnValue();
+        LivingEntity selected = nativeTarget;
+        if (nativeTarget == null) {
+            try {
+                selected = AssassinationTargetTolerance.find(player);
+            } catch (RuntimeException | LinkageError ignored) {}
+        }
+        if (selected != nativeTarget) cir.setReturnValue(selected);
         try {
             AssassinationDiagnostics.record(player, "TARGET",
-                    AssassinationDiagnostics.target(cir.getReturnValue()));
+                    AssassinationDiagnostics.target(selected)
+                    + " source=" + (nativeTarget != null ? "NATIVE" : selected != null ? "TOLERANCE" : "NONE"));
         } catch (RuntimeException | LinkageError ignored) {}
     }
 
     @Inject(method = "getAssassinationTarget(Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/phys/HitResult;)Lnet/minecraft/world/entity/LivingEntity;",
-            at = @At("RETURN"), require = 0)
+            at = @At("RETURN"), cancellable = true, require = 0)
     private static void efpi$traceCrosshairMatch(Player player, HitResult hit, CallbackInfoReturnable<LivingEntity> cir) {
+        LivingEntity nativeTarget = cir.getReturnValue();
+        LivingEntity selected = nativeTarget;
+        // Preserve exact entity aim, including mismatches. Only a near miss with
+        // no conflicting entity selection may use the same eye-ray selector as the server.
+        if (nativeTarget == null && hit != null && hit.getType() != HitResult.Type.ENTITY) {
+            try {
+                LivingEntity candidate = ExecutionHandler.getAssassinationTarget(player);
+                if (AssassinationTargetTolerance.crosshairAllows(player, hit, candidate)) selected = candidate;
+            } catch (RuntimeException | LinkageError ignored) {}
+        }
+        if (selected != nativeTarget) cir.setReturnValue(selected);
         try {
             AssassinationDiagnostics.record(player, "CROSSHAIR_MATCH",
                     "hit=" + (hit == null ? "NONE" : hit.getType()) + " target="
-                    + AssassinationDiagnostics.target(cir.getReturnValue()));
+                    + AssassinationDiagnostics.target(selected)
+                    + " source=" + (nativeTarget != null ? "MATCH" : selected != null ? "TOLERANCE" : "NONE"));
         } catch (RuntimeException | LinkageError ignored) {}
     }
 
