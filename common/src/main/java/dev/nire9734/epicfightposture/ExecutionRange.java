@@ -4,7 +4,6 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
@@ -86,17 +85,39 @@ public final class ExecutionRange {
                 && attacker.isAlive() && target.isAlive() && attacker.level() == target.level();
     }
 
-    /** Reproduce the native angle dot product, with the existing XZ/body-yaw changes.
-     * Only a strict 30-degree result may refresh the timer. */
-    private static boolean strictRearAngle(LivingEntity attacker, LivingEntity target) {
-        Vec3 direction = assassinationDirection(attacker.position().subtract(target.position()), attacker, target);
-        if (direction.lengthSqr() == 0.0D) return false;
-        float yaw = assassinationYawRadians(target.getYHeadRot() * ((float) Math.PI / 180.0F), attacker, target);
-        Vec3 facing = new Vec3(-Mth.sin(yaw), 0.0D, Mth.cos(yaw));
-        return -facing.dot(direction.normalize()) >= Mth.cos(ExecutionRangePolicy.REAR_ENTRY_RADIANS);
+    /** Only player-to-mob checks use the EFPI geometry. PvP stays native. */
+    public static boolean usesMobRearGeometry(LivingEntity attacker, LivingEntity target) {
+        return attacker instanceof Player && target != null && !(target instanceof Player);
     }
 
-    /** Called at the native cosine constant, AFTER CE's unchanged distance/zero-vector checks. */
+    /**
+     * Called from a stable method-entry injection, not compiler-dependent
+     * local variables. CE supplies its own execution position, including
+     * CustomExecuteEntity offsets. Only the rear-angle geometry is changed.
+     */
+    public static boolean mobRearGeometry(LivingEntity attacker, LivingEntity target,
+                                          Vec3 executionPosition, double range) {
+        if (!mobRearPair(attacker, target) || executionPosition == null
+                || !ExecutionRangePolicy.rearDistanceAllowed(
+                        attacker.position().distanceToSqr(executionPosition), range)) {
+            return false;
+        }
+        return rearAngle(attacker, target,
+                assassinationAngleLimit(ExecutionRangePolicy.REAR_ENTRY_RADIANS, attacker, target));
+    }
+
+    private static boolean rearAngle(LivingEntity attacker, LivingEntity target, float angleLimit) {
+        Vec3 direction = attacker.position().subtract(target.position());
+        float yaw = assassinationYawRadians(target.getYHeadRot() * ((float) Math.PI / 180.0F), attacker, target);
+        return ExecutionRangePolicy.rearAnglePasses(direction.x, direction.z, yaw, angleLimit);
+    }
+
+    /** Only a strict 30-degree result may refresh the timer. */
+    private static boolean strictRearAngle(LivingEntity attacker, LivingEntity target) {
+        return rearAngle(attacker, target, ExecutionRangePolicy.REAR_ENTRY_RADIANS);
+    }
+
+    /** Consult grace only after the native execution-position distance check. */
     public static float assassinationAngleLimit(float nativeLimit, LivingEntity attacker, LivingEntity target) {
         synchronized (REAR_GRACE) {
             if (!mobRearPair(attacker, target)) {

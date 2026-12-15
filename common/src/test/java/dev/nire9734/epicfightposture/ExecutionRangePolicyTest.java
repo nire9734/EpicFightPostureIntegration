@@ -69,6 +69,34 @@ class ExecutionRangePolicyTest {
     }
 
     @Test
+    void rearDotUsesHorizontalBodyFacingAndRejectsInvalidVectors() {
+        float entry = ExecutionRangePolicy.REAR_ENTRY_RADIANS;
+        float hold = ExecutionRangePolicy.REAR_HOLD_RADIANS;
+        assertTrue(ExecutionRangePolicy.rearAnglePasses(0, -1, 0, entry));
+        assertTrue(ExecutionRangePolicy.rearAnglePasses(1, 0, (float) (Math.PI / 2), entry));
+        assertFalse(ExecutionRangePolicy.rearAnglePasses(0, 1, 0, entry));
+        assertFalse(ExecutionRangePolicy.rearAnglePasses(0, 0, 0, entry));
+        assertFalse(ExecutionRangePolicy.rearAnglePasses(Double.NaN, -1, 0, entry));
+        for (int sign : new int[]{-1, 1}) {
+            for (int angle : new int[]{29, 31, 44, 46}) {
+                double r = Math.toRadians(sign * angle);
+                assertEquals(angle <= 30, ExecutionRangePolicy.rearAnglePasses(
+                        Math.sin(r), -Math.cos(r), 0, entry));
+                assertEquals(angle <= 45, ExecutionRangePolicy.rearAnglePasses(
+                        Math.sin(r), -Math.cos(r), 0, hold));
+            }
+        }
+    }
+
+    @Test
+    void rearGraceCannotOverrideExecutionPositionDistance() {
+        assertTrue(ExecutionRangePolicy.rearDistanceAllowed(4.0, 2.0));
+        assertFalse(ExecutionRangePolicy.rearDistanceAllowed(4.01, 2.0));
+        assertFalse(ExecutionRangePolicy.rearDistanceAllowed(Double.NaN, 2.0));
+        assertFalse(ExecutionRangePolicy.rearDistanceAllowed(0.0, -1.0));
+    }
+
+    @Test
     void rearGraceRequiresStrictEntryAndExpiresTenTicksAfterLastStrictPass() {
         var grace = new ExecutionRangePolicy.RearGrace<Object>();
         Object target = new Object();

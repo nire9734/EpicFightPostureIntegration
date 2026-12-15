@@ -9,11 +9,9 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Constant;
-import org.spongepowered.asm.mixin.injection.ModifyConstant;
 import org.spongepowered.asm.mixin.injection.ModifyArg;
-import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import yesman.epicfight.world.capabilities.entitypatch.LivingEntityPatch;
@@ -56,54 +54,48 @@ public abstract class NeoForgeExecutionRangeMixin {
         if (!ExecutionRange.allowsExecution(executor, target)) cir.setReturnValue(false);
     }
 
-    // Both the client prompt and the actual server assassination call this
-    // predicate. Do not veto canExecute here: ordinary executions remain valid.
-    @Inject(method = "isBehindTarget", at = @At("HEAD"), cancellable = true)
-    private static void efpi$enforceAssassinationPolicy(LivingEntity executor, LivingEntity target,
-                                                       double range, CallbackInfoReturnable<Boolean> cir) {
-        if (!ExecutionRange.allowsAssassination(executor, target)) cir.setReturnValue(false);
+    // CE's own execution-position method preserves custom entity offsets.
+    @Shadow
+    private static Vec3 getExecutionPosition(LivingEntity executor, LivingEntity target) {
+        throw new AssertionError("Mixin shadow");
     }
 
-    // CE first stores executor.position - target.position as a Vec3, then
-    // independently checks distance to its execution position. Project only
-    // that first local onto XZ. CE's own zero-vector check rejects vertical-only
-    // alignment; the angle threshold below can widen briefly for the same target.
-    @ModifyVariable(method = "isBehindTarget(Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/world/entity/LivingEntity;D)Z",
-            at = @At("STORE"), ordinal = 0, require = 1, allow = 1)
-    private static Vec3 efpi$mobRearDirection(Vec3 direction, LivingEntity executor, LivingEntity target, double range) {
-        return ExecutionRange.assassinationDirection(direction, executor, target);
+    // Forge and NeoForge CE builds use different float/double locals for
+    // rear geometry. Replace the PvE predicate at method entry instead of
+    // depending on those local slots; native PvP geometry remains untouched.
+    @Inject(method = "isBehindTarget(Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/world/entity/LivingEntity;D)Z",
+            at = @At("HEAD"), cancellable = true)
+    private static void efpi$rearGeometry(LivingEntity executor, LivingEntity target,
+                                          double range, CallbackInfoReturnable<Boolean> cir) {
+        if (!ExecutionRange.allowsAssassination(executor, target)) {
+            ExecutionRange.clearAssassinationGrace(executor);
+            cir.setReturnValue(false);
+        } else if (ExecutionRange.usesMobRearGeometry(executor, target)) {
+            boolean passed = ExecutionRange.mobRearGeometry(executor, target,
+                    getExecutionPosition(executor, target), range);
+            ExecutionRange.observeAssassinationGeometry(executor, target, passed);
+            cir.setReturnValue(passed);
+        } else {
+            ExecutionRange.clearAssassinationGrace(executor);
+        }
     }
 
-    // The first float local is CE's target head yaw converted to radians.
-    // Replace only that local, leaving native range/threshold/custom logic intact.
-    @ModifyVariable(method = "isBehindTarget(Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/world/entity/LivingEntity;D)Z",
-            at = @At("STORE"), ordinal = 0, require = 1, allow = 1)
-    private static float efpi$mobRearYaw(float yawRadians, LivingEntity executor, LivingEntity target, double range) {
-        return ExecutionRange.assassinationYawRadians(yawRadians, executor, target);
-    }
-
-    // Native CE range checks and custom execution-position math run first.
-    // Only the final cosine threshold can be widened by a fresh strict pass.
-    @ModifyConstant(method = "isBehindTarget(Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/world/entity/LivingEntity;D)Z",
-            constant = @Constant(floatValue = 0.5235988F), require = 1, allow = 1)
-    private static float efpi$mobRearGraceAngle(float nativeLimit, LivingEntity executor, LivingEntity target, double range) {
-        return ExecutionRange.assassinationAngleLimit(nativeLimit, executor, target);
-    }
-
-    @Inject(method = "isBehindTarget", at = @At("RETURN"))
-    private static void efpi$observeRearGeometry(LivingEntity executor, LivingEntity target, double range,
-                                                 CallbackInfoReturnable<Boolean> cir) {
-        ExecutionRange.observeAssassinationGeometry(executor, target, cir.getReturnValueZ());
-    }
-
-    @Inject(method = "canPlayerAssassinate", at = @At("RETURN"))
+    @Inject(method = "canPlayerAssassinate(Lnet/minecraft/server/level/ServerPlayer;Lnet/minecraft/world/entity/LivingEntity;)Z", at = @At("RETURN"))
     private static void efpi$observeServerEligibility(ServerPlayer executor, LivingEntity target,
                                                       CallbackInfoReturnable<Boolean> cir) {
         ExecutionRange.observeAssassinationEligibility(executor, target, cir.getReturnValueZ());
     }
 
-    @Inject(method = "tryAssassinate", at = @At("RETURN"))
+    @Inject(method = "tryAssassinate(Lnet/minecraft/server/level/ServerPlayer;)Z", at = @At("RETURN"))
     private static void efpi$clearAfterAssassinationAttempt(ServerPlayer executor, CallbackInfoReturnable<Boolean> cir) {
+        ExecutionRange.clearAssassinationGrace(executor);
+    }
+
+    // Newer CE builds also expose a two-argument attempt entry point.
+    @Inject(method = "tryAssassinate(Lnet/minecraft/server/level/ServerPlayer;Ljava/lang/Integer;)Z",
+            at = @At("RETURN"), require = 0)
+    private static void efpi$clearAfterAimedAssassinationAttempt(ServerPlayer executor, Integer targetId,
+                                                                 CallbackInfoReturnable<Boolean> cir) {
         ExecutionRange.clearAssassinationGrace(executor);
     }
 

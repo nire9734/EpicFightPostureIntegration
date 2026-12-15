@@ -11,7 +11,7 @@ Each release lists **Added**, **Changed**, **Fixed** and **Removed** items. A **
 - `pvp.guard_armor_max_reduction` (default `0.40`): limits Stun Armor's reduction of PvP normal Guard and Impact Guard stamina costs to 40%. Direct-hit mitigation is unaffected by the cap.
 
 ### Changed
-- PvE rear assassination uses horizontal body yaw, retaining the 30° entry angle. The same target may remain eligible within 45° for at most 10 ticks after the last strict pass; native range and eligibility checks are unchanged. PvP rear geometry is unchanged.
+- PvE rear assassination uses horizontal body yaw with a 30° entry angle. The same target may remain eligible within 45° for at most 10 ticks after the last strict pass; CE's execution-position distance and other eligibility checks are retained. The PvE rear predicate no longer depends on CE's compiler-specific local-variable layout. PvP rear geometry is unchanged.
 - Reduced default PvP hit stamina damage (0.75 → 0.50) and parried-attacker cost (6 → 3 per Impact).
 - Impact Guard now defaults to the same attacker cost as normal Guard (2 per Impact); defender cost is 4 instead of 3, still lower than normal Guard's 5.
 - Increased the PvP Stun Armor divisor from 20 to 30 and reduced the recovery delay from 5 to 3 seconds.

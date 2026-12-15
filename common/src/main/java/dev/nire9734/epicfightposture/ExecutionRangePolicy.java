@@ -103,9 +103,25 @@ public final class ExecutionRangePolicy {
         return Float.isFinite(bodyYawDegrees) ? bodyYawDegrees * ((float) Math.PI / 180.0F) : originalRadians;
     }
 
-    static final float REAR_ENTRY_RADIANS = 0.5235988F; // CE's native 30 degrees
+    static final float REAR_ENTRY_RADIANS = 0.5235988F; // EFPI's 30-degree PvE entry
     static final float REAR_HOLD_RADIANS = (float) (Math.PI / 4.0D);
     static final int REAR_GRACE_TICKS = 10;
+
+    /** Distance remains measured to CE's actual execution position in three dimensions. */
+    static boolean rearDistanceAllowed(double squaredDistance, double range) {
+        return Double.isFinite(squaredDistance) && squaredDistance >= 0.0D
+                && Double.isFinite(range) && range >= 0.0D && squaredDistance <= range * range;
+    }
+
+    /** Horizontal rear dot product; deliberately independent of compiler local-variable layout. */
+    static boolean rearAnglePasses(double x, double z, float yawRadians, float limitRadians) {
+        double horizontalDistance = Math.hypot(x, z);
+        if (!Double.isFinite(horizontalDistance) || horizontalDistance == 0.0D
+                || !Float.isFinite(yawRadians) || !Float.isFinite(limitRadians)) return false;
+        double rearDot = Math.sin(yawRadians) * (x / horizontalDistance)
+                - Math.cos(yawRadians) * (z / horizontalDistance);
+        return rearDot >= Math.cos(limitRadians);
+    }
 
     /** One observed, strictly eligible target per executor, never renewed by grace itself.
      * Weak identity prevents stale entity IDs and does not keep unloaded worlds alive. */
