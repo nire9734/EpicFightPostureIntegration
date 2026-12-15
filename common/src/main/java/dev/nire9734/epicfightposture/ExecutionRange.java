@@ -112,7 +112,7 @@ public final class ExecutionRange {
         if (!mobRearPair(attacker, target)) return false;
         // Apply PvE range scaling once at the common predicate, including newer
         // CE's dedicated HUD path which bypasses the legacy ModifyArg hook.
-        range = scaledToTarget(attacker, target, ExecutionRangePolicy.mobAssassinationBaseRange(range));
+        range = mobAssassinationRange(attacker, target, range);
         boolean distanceOk = executionPosition != null && ExecutionRangePolicy.rearDistanceAllowed(
                 attacker.position().distanceToSqr(executionPosition), range);
         float limit = distanceOk
@@ -216,6 +216,28 @@ public final class ExecutionRange {
             return ExecutionRangePolicy.range(combatEvolutionRange, multiplier, weaponReach(attacker));
         } catch (RuntimeException | LinkageError failure) {
             return combatEvolutionRange;
+        }
+    }
+
+    /** Shared PvE reach for acquisition and the final execution-position check. */
+    public static double mobAssassinationRange(Entity attacker, Entity target, double nativeRange) {
+        return mobAssassinationRangeForWidth(attacker, target == null ? Double.NaN : target.getBbWidth(), nativeRange);
+    }
+
+    /** A broad phase may use the maximum allowed width, then check each candidate's own range. */
+    public static double mobAssassinationSearchRange(Entity attacker, double nativeRange) {
+        return mobAssassinationRangeForWidth(attacker,
+                2.0D * (ExecutionRangePolicy.STANDARD_HALF_WIDTH + ExecutionRangePolicy.MAX_SIZE_BONUS),
+                nativeRange);
+    }
+
+    private static double mobAssassinationRangeForWidth(Entity attacker, double width, double nativeRange) {
+        try {
+            double multiplier = multiplier(attacker);
+            return ExecutionRangePolicy.mobAssassinationRange(nativeRange, multiplier,
+                    ExecutionRangePolicy.isEnabled(multiplier) ? weaponReach(attacker) : Double.NaN, width);
+        } catch (RuntimeException | LinkageError failure) {
+            return ExecutionRangePolicy.mobAssassinationBaseRange(nativeRange);
         }
     }
 

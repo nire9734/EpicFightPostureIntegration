@@ -18,7 +18,7 @@ class AssassinationTargetToleranceTest {
         Vec3 actual = AssassinationTargetTolerance.closestPoint(target, padded);
         assertEquals(0.1, actual.x, 1e-8);
         assertEquals(1.0, actual.z, 1e-8);
-        assertTrue(AssassinationTargetTolerance.withinRange(eye.distanceToSqr(actual)));
+        assertTrue(AssassinationTargetTolerance.withinRange(eye.distanceToSqr(actual), 2.5));
     }
 
     @Test
@@ -37,9 +37,18 @@ class AssassinationTargetToleranceTest {
                 target.inflate(AssassinationTargetTolerance.PADDING), eye, new Vec3(0, 1.6, 2.5));
         assertNotNull(hit);
         assertFalse(AssassinationTargetTolerance.withinRange(
-                eye.distanceToSqr(AssassinationTargetTolerance.closestPoint(target, hit))));
-        assertTrue(AssassinationTargetTolerance.withinRange(6.25));
-        assertFalse(AssassinationTargetTolerance.withinRange(Double.NaN));
+                eye.distanceToSqr(AssassinationTargetTolerance.closestPoint(target, hit)), 2.5));
+        assertTrue(AssassinationTargetTolerance.withinRange(6.25, 2.5));
+        assertFalse(AssassinationTargetTolerance.withinRange(Double.NaN, 2.5));
+    }
+
+    @Test
+    void candidateDistanceUsesTheSuppliedWeaponRangeNotFixedTwoPointFive() {
+        double dist = 2.8 * 2.8;
+        assertFalse(AssassinationTargetTolerance.withinRange(dist, 2.5));
+        assertTrue(AssassinationTargetTolerance.withinRange(dist, 3.0));
+        assertFalse(AssassinationTargetTolerance.withinRange(9.001, 3.0));
+        assertFalse(AssassinationTargetTolerance.withinRange(dist, Double.NaN));
     }
 
     @Test

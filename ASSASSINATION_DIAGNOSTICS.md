@@ -123,3 +123,23 @@ renewal, equal-but-distinct executor identity, and bounded padding.
 Runtime tests must include an actual assassination with the key, near misses,
 and a wall / intervening entity. In DIAG.3 the action itself was not recorded;
 do not claim end-to-end safety or success before these are observed.
+
+### DIAG.4-r2 — bounded weapon differences and matching acquisition
+
+User requested consistent weapon-dependent search without the 3.75-block
+standard-size greatsword/spear reach. Keep DIAG.4 angles, grace and padding.
+PvE assassination uses 1 + 0.4 * (ordinaryWeaponFactor - 1), giving
+0.90..1.20 (base 2.25..3.0 blocks for ordinary sized targets, multiplier 1).
+Sword remains 2.5. Server multiplier and capped size allowance still apply;
+3.0 is not a hard cap with nondefault configuration or large targets.
+The same shared policy supplies final execution-position range and Forge
+fallback acquisition, including held selection. Broad phase includes the
+maximum size allowance, then individual candidates are range-checked.
+Native selection retains priority and CE still owns final eligibility.
+Older CE tryAssassinate getEntityLookedAt receives the standard-size
+assassination weapon range instead of ordinary execution scaling; its
+native selector is not replaced and does not get per-target size expansion.
+Legacy HUD/key acquisition and native PvP geometry remain intact; native
+legacy selection range can change because the target is not known yet.
+Normal execution range and all unrelated systems remain unchanged.
+DIAG.4 CI #49662010121 succeeded; r2 requires its own CI and runtime test.

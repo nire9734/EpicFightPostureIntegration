@@ -117,6 +117,21 @@ public final class ExecutionRangePolicy {
                 ? nativeRange * ASSASSINATION_DISTANCE_FACTOR : nativeRange;
     }
 
+    // Only 40% of the weapon's ordinary reach advantage/disadvantage carries
+    // over to PvE assassination: 0.90..1.20 instead of 0.75..1.50.
+    static double assassinationWeaponFactor(double colliderReach) {
+        return 1.0D + 0.4D * (weaponFactor(colliderReach) - 1.0D);
+    }
+
+    static double mobAssassinationRange(double nativeRange, double multiplier,
+                                        double colliderReach, double targetWidth) {
+        double base = mobAssassinationBaseRange(nativeRange);
+        if (!isEnabled(multiplier) || !Double.isFinite(base) || base <= 0.0D) return base;
+        return base * assassinationWeaponFactor(colliderReach)
+                * Math.max(MIN_MULTIPLIER, Math.min(MAX_MULTIPLIER, multiplier))
+                + sizeBonus(targetWidth, multiplier);
+    }
+
     /** Distance remains measured to CE's actual execution position in three dimensions. */
     static boolean rearDistanceAllowed(double squaredDistance, double range) {
         return Double.isFinite(squaredDistance) && squaredDistance >= 0.0D

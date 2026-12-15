@@ -1,5 +1,6 @@
 package dev.nire9734.epicfightposture.compat;
 
+import dev.nire9734.epicfightposture.ExecutionRange;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.List;
@@ -21,7 +22,6 @@ import net.minecraft.world.phys.Vec3;
 public final class AssassinationTargetTolerance {
     static final double PADDING = 0.35D;
     static final double HOLD_PADDING = 0.60D;
-    static final double RANGE = 2.5D;
     static final double NATIVE_RANGE = 2.0D;
     static final int HOLD_TICKS = 5;
     private static final double EPS = 1.0E-7D;
@@ -71,7 +71,9 @@ public final class AssassinationTargetTolerance {
     private static LivingEntity select(Player player, LivingEntity heldOnly) {
         if (player == null || !player.isAlive() || player.isSpectator()) return null;
         Vec3 eye = player.getEyePosition();
-        Vec3 end = eye.add(Vec3.directionFromRotation(player.getXRot(), player.getYRot()).scale(RANGE));
+        Vec3 view = Vec3.directionFromRotation(player.getXRot(), player.getYRot());
+        double searchRange = ExecutionRange.mobAssassinationSearchRange(player, NATIVE_RANGE);
+        Vec3 end = eye.add(view.scale(searchRange));
         List<Entity> entities = player.level().getEntities(player, new AABB(eye, end).inflate(1.0D),
                 entity -> entity.isPickable() && !entity.isSpectator()
                         && (entity.getRootVehicle() != player.getRootVehicle() || entity.canRiderInteract()));
@@ -96,7 +98,7 @@ public final class AssassinationTargetTolerance {
             // native rejection. Never override it or select behind that entity.
             if (heldOnly != null || exactDistance <= NATIVE_RANGE * NATIVE_RANGE + EPS
                     || !(exact instanceof LivingEntity target) || !candidate(player, target)
-                    || !withinRange(exactDistance)
+                    || !withinRange(exactDistance, ExecutionRange.mobAssassinationRange(player, target, NATIVE_RANGE))
                     || !unobstructed(player, entities, target, eye, exactPoint)) return null;
             return target;
         }
@@ -107,11 +109,13 @@ public final class AssassinationTargetTolerance {
             if (!(entity instanceof LivingEntity target) || !candidate(player, target)
                     || (heldOnly != null && target != heldOnly)) continue;
             AABB box = target.getBoundingBox();
-            Vec3 aim = intersection(box.inflate(heldOnly == null ? PADDING : HOLD_PADDING), eye, end);
+            double targetRange = ExecutionRange.mobAssassinationRange(player, target, NATIVE_RANGE);
+            Vec3 targetEnd = eye.add(view.scale(targetRange));
+            Vec3 aim = intersection(box.inflate(heldOnly == null ? PADDING : HOLD_PADDING), eye, targetEnd);
             if (aim == null || eye.distanceToSqr(aim) >= blockDistance - EPS) continue;
             Vec3 actual = closestPoint(box, aim);
             double distance = eye.distanceToSqr(actual);
-            if (!withinRange(distance) || !unobstructed(player, entities, target, eye, actual)) continue;
+            if (!withinRange(distance, targetRange) || !unobstructed(player, entities, target, eye, actual)) continue;
             if (distance < bestDistance - EPS
                     || (Math.abs(distance - bestDistance) <= EPS && best != null && target.getId() < best.getId())) {
                 best = target;
@@ -149,8 +153,9 @@ public final class AssassinationTargetTolerance {
                 Math.max(box.minZ, Math.min(box.maxZ, p.z)));
     }
 
-    static boolean withinRange(double squaredDistance) {
-        return Double.isFinite(squaredDistance) && squaredDistance >= 0.0D && squaredDistance <= RANGE * RANGE;
+    static boolean withinRange(double squaredDistance, double range) {
+        return Double.isFinite(squaredDistance) && squaredDistance >= 0.0D
+                && Double.isFinite(range) && range >= 0.0D && squaredDistance <= range * range;
     }
 
     /** Preserve exact entity aim. A non-entity aim must not indicate a nearer block. */

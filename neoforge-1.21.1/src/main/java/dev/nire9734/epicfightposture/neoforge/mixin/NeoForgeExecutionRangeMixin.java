@@ -163,10 +163,18 @@ public abstract class NeoForgeExecutionRangeMixin {
         } catch (RuntimeException | LinkageError ignored) {}
     }
 
-    @ModifyArg(method = {"tryExecute", "tryAssassinate"},
+    @ModifyArg(method = "tryExecute",
             at = @At(value = "INVOKE", target = LOOKED_AT), index = 1, require = 0)
     private static double efpi$lookRange(Player player, double range) {
         return ExecutionRange.scaled(player, range);
+    }
+
+    // Older CE has no dedicated assassination selector. Align its search with
+    // the standard-size PvE weapon range, leaving ordinary execution untouched.
+    @ModifyArg(method = "tryAssassinate",
+            at = @At(value = "INVOKE", target = LOOKED_AT), index = 1, require = 0)
+    private static double efpi$legacyAssassinationLookRange(Player player, double range) {
+        return ExecutionRange.mobAssassinationRange(player, null, range);
     }
 
     @ModifyArg(method = "tryExecute", at = @At(value = "INVOKE", target = IN_RANGE), index = 3, require = 0)
