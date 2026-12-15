@@ -3,7 +3,6 @@ package dev.nire9734.epicfightposture.mixin;
 import dev.nire9734.epicfightposture.ExecutionRange;
 import dev.nire9734.epicfightposture.AssassinationDiagnostics;
 import dev.nire9734.epicfightposture.compat.AssassinationTargetTolerance;
-import net.shelmarow.combat_evolution.execution.ExecutionHandler;
 import net.minecraft.world.phys.HitResult;
 import dev.nire9734.epicfightposture.compat.humanoid.LightweightHumanoidPatch;
 import dev.nire9734.epicfightposture.compat.humanoid.VanillaHumanoidCompat;
@@ -151,7 +150,11 @@ public abstract class ExecutionRangeMixin {
         // no conflicting entity selection may use the same eye-ray selector as the server.
         if (nativeTarget == null && hit != null && hit.getType() != HitResult.Type.ENTITY) {
             try {
-                LivingEntity candidate = ExecutionHandler.getAssassinationTarget(player);
+                // The dedicated CE overload does not exist in the minimum
+                // compile-time dependency. The same conservative fallback is
+                // sufficient here: it rejects all exact entity hits, and the
+                // server's one-argument selector also uses it on a native miss.
+                LivingEntity candidate = AssassinationTargetTolerance.find(player);
                 if (AssassinationTargetTolerance.crosshairAllows(player, hit, candidate)) selected = candidate;
             } catch (RuntimeException | LinkageError ignored) {}
         }

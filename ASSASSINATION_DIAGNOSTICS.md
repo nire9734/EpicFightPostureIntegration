@@ -82,3 +82,9 @@ Test the same Husk, then a second mob between player and intended victim,
 a solid wall and a miss beyond the tolerance. Verify no through-wall or
 through-entity fallback, successful normal assassination, and native target
 priority. Pure geometry tests do not replace world/runtime obstruction tests.
+
+DIAG.3 build correction: Forge CI #49659260356 failed at compileJava because
+its pinned CE dependency lacks getAssassinationTarget(Player). Keep both
+optional runtime injection descriptors and call the same conservative fallback
+directly from the non-entity client aim path. Exact hits remain excluded from
+that fallback. No dependency bump and no changes to the DIAG.3 test protocol.
