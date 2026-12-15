@@ -88,3 +88,38 @@ its pinned CE dependency lacks getAssassinationTarget(Player). Keep both
 optional runtime injection descriptors and call the same conservative fallback
 directly from the non-entity client aim path. Exact hits remain excluded from
 that fallback. No dependency bump and no changes to the DIAG.3 test protocol.
+
+## DIAG.4 — combined usability experiment
+
+DIAG.3 showed real tolerance selections and accepted server eligibility, but
+the user's subjective improvement was only slight. Test a deliberately larger
+combined change rather than attributing any benefit to one variable:
+
+* Shared PvE rear geometry: 45-degree entry, 60-degree hold, 15 ticks since
+  the last strict pass. Base distance multiplied by 1.25 (2.0 -> 2.5).
+  Apply existing weapon/size/config scaling exactly once at the common PvE
+  predicate, including dedicated HUD paths. PvP geometry and normal executions
+  retain their previous rules.
+* Forge dedicated selector: fixed 2.5-block eye-ray search, 0.35-block padded
+  hitbox fallback, native target priority. An exact extended-range hit beyond
+  CE's original 2 blocks can be selected if eligible and unobstructed; do not
+  override a null native result for a nearer exact entity. Selection does not
+  change CE's final distance-to-execution-position requirement.
+* Five-tick target history, per logical side and executor reference identity.
+  No refresh on held selection. Only the previous target, and only within a
+  0.60-block near-miss padding; no arbitrary turn-away target retention.
+  Recheck actual entity, range, block and entity obstructions. Clear on
+  invalid geometry, failed server eligibility, conflicting aim or attempt.
+  Native CE still checks full server eligibility and aimed target identity.
+  Record source=HELD when a held selection is returned.
+* NeoForge receives shared angle/distance changes, not Forge-specific dedicated
+  selector/history. Its legacy target acquisition remains unchanged; effective
+  reach can still be limited by that acquisition. Forge fallback search is
+  capped at 2.5 blocks even if configured weapon/size scaling extends the final
+  geometry further. No CI configuration changes.
+
+Regression tests cover new angular and distance boundaries, expiry without
+renewal, equal-but-distinct executor identity, and bounded padding.
+Runtime tests must include an actual assassination with the key, near misses,
+and a wall / intervening entity. In DIAG.3 the action itself was not recorded;
+do not claim end-to-end safety or success before these are observed.

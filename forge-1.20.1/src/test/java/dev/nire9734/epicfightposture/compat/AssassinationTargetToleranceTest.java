@@ -23,7 +23,7 @@ class AssassinationTargetToleranceTest {
 
     @Test
     void largeMissRemainsOutsideTolerance() {
-        AABB target = new AABB(0.26, 0, 1, 0.86, 2, 1.6);
+        AABB target = new AABB(0.36, 0, 1, 0.96, 2, 1.6);
         assertNull(AssassinationTargetTolerance.intersection(
                 target.inflate(AssassinationTargetTolerance.PADDING),
                 new Vec3(0, 1.6, 0), new Vec3(0, 1.6, 2)));
@@ -31,15 +31,49 @@ class AssassinationTargetToleranceTest {
 
     @Test
     void paddedHitCannotExtendPhysicalReach() {
-        AABB target = new AABB(0.1, 0, 2.1, 0.7, 2, 2.7);
+        AABB target = new AABB(0.1, 0, 2.6, 0.7, 2, 3.2);
         Vec3 eye = new Vec3(0, 1.6, 0);
         Vec3 hit = AssassinationTargetTolerance.intersection(
-                target.inflate(AssassinationTargetTolerance.PADDING), eye, new Vec3(0, 1.6, 2));
+                target.inflate(AssassinationTargetTolerance.PADDING), eye, new Vec3(0, 1.6, 2.5));
         assertNotNull(hit);
         assertFalse(AssassinationTargetTolerance.withinRange(
                 eye.distanceToSqr(AssassinationTargetTolerance.closestPoint(target, hit))));
-        assertTrue(AssassinationTargetTolerance.withinRange(4.0));
+        assertTrue(AssassinationTargetTolerance.withinRange(6.25));
         assertFalse(AssassinationTargetTolerance.withinRange(Double.NaN));
+    }
+
+    @Test
+    void holdPaddingOnlyCoversASecondBoundedNearMiss() {
+        AABB target = new AABB(0.45, 0, 1, 1.05, 2, 1.6);
+        Vec3 eye = new Vec3(0, 1.6, 0);
+        Vec3 end = new Vec3(0, 1.6, 2.5);
+        assertNull(AssassinationTargetTolerance.intersection(
+                target.inflate(AssassinationTargetTolerance.PADDING), eye, end));
+        assertNotNull(AssassinationTargetTolerance.intersection(
+                target.inflate(AssassinationTargetTolerance.HOLD_PADDING), eye, end));
+        assertNull(AssassinationTargetTolerance.intersection(
+                target.move(0.16, 0, 0).inflate(AssassinationTargetTolerance.HOLD_PADDING), eye, end));
+    }
+
+    private record SameId(int id) {}
+
+    @Test
+    void selectionHistoryExpiresAfterFiveTicksWithoutRenewalAndUsesIdentity() {
+        var memory = new AssassinationTargetTolerance.SelectionMemory<SameId, SameId>();
+        SameId player = new SameId(1), otherPlayer = new SameId(1);
+        SameId target = new SameId(2), next = new SameId(2);
+        memory.remember(player, target, 100);
+        assertNull(memory.recent(otherPlayer, 101));
+        memory.clear(otherPlayer);
+        assertSame(target, memory.recent(player, 101));
+        assertSame(target, memory.recent(player, 105));
+        assertNull(memory.recent(player, 106));
+        memory.remember(player, next, 110);
+        assertSame(next, memory.recent(player, 110));
+        memory.clear(player);
+        assertNull(memory.recent(player, 111));
+        memory.remember(player, target, 120);
+        assertNull(memory.recent(player, 119));
     }
 
     @Test

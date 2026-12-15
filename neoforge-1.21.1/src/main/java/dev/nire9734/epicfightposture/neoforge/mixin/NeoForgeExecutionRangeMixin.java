@@ -178,6 +178,6 @@ public abstract class NeoForgeExecutionRangeMixin {
     @ModifyArg(method = {"tryAssassinate", "canPlayerAssassinate"},
             at = @At(value = "INVOKE", target = BEHIND), index = 2, require = 0)
     private static double efpi$assassinationRange(LivingEntity player, LivingEntity target, double range) {
-        return ExecutionRange.scaledToTarget(player, target, range);
+        return ExecutionRange.assassinationCallRange(player, target, range);
     }
 }

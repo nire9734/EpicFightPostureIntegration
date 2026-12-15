@@ -1,5 +1,7 @@
 package dev.nire9734.epicfightposture.compat;
 
+import java.lang.ref.WeakReference;
+import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
@@ -7,21 +9,66 @@ import net.minecraft.world.entity.ai.targeting.TargetingConditions;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * DIAG.3: conservative fallback for CE's dedicated strict assassination ray.
- * A native selection always wins. Only ordinary PvE living entities can be
- * selected by the fallback; exact entity hits (including noneligible blockers)
- * are never skipped. No change to CE's final eligibility or execution position.
+ * DIAG.4: conservative extension of CE's dedicated PvE selection.
+ * Native selection wins. Fallbacks never skip a nearer exact entity or block.
+ * Cached selections are local to each logical side and are not authorization.
  */
 public final class AssassinationTargetTolerance {
-    static final double PADDING = 0.25D;
-    static final double RANGE = 2.0D;
+    static final double PADDING = 0.35D;
+    static final double HOLD_PADDING = 0.60D;
+    static final double RANGE = 2.5D;
+    static final double NATIVE_RANGE = 2.0D;
+    static final int HOLD_TICKS = 5;
     private static final double EPS = 1.0E-7D;
+    private static final SelectionMemory<Player, LivingEntity> CLIENT = new SelectionMemory<>();
+    private static final SelectionMemory<Player, LivingEntity> SERVER = new SelectionMemory<>();
+
+    private static SelectionMemory<Player, LivingEntity> memory(Player player) {
+        return player.level().isClientSide() ? CLIENT : SERVER;
+    }
+
+    public static void remember(Player player, LivingEntity target) {
+        if (player == null) return;
+        if (candidate(player, target)) memory(player).remember(player, target, player.tickCount);
+        else memory(player).clear(player);
+    }
+
+    public static void clear(Player player) {
+        if (player != null) memory(player).clear(player);
+    }
+
+    public static LivingEntity held(Player player) {
+        if (player == null) return null;
+        LivingEntity previous = memory(player).recent(player, player.tickCount);
+        if (!candidate(player, previous)) {
+            clear(player);
+            return null;
+        }
+        LivingEntity found = select(player, previous);
+        if (found == null) clear(player);
+        // A retained target never refreshes the expiry.
+        return found;
+    }
 
     public static LivingEntity find(Player player) {
+        return select(player, null);
+    }
+
+    private static boolean candidate(Player player, LivingEntity target) {
+        return player != null && target != null && target != player && !(target instanceof Player)
+                && target.level() == player.level() && !target.isRemoved() && target.isAlive()
+                && target.isPickable() && !target.isSpectator() && !target.isMultipartEntity()
+                && !target.isInvulnerable() && player.canAttack(target, TargetingConditions.forCombat())
+                && (target.getRootVehicle() != player.getRootVehicle() || target.canRiderInteract());
+    }
+
+    /** A held-only query is allowed only on a near miss; it cannot override a fresh exact hit. */
+    private static LivingEntity select(Player player, LivingEntity heldOnly) {
         if (player == null || !player.isAlive() || player.isSpectator()) return null;
         Vec3 eye = player.getEyePosition();
         Vec3 end = eye.add(Vec3.directionFromRotation(player.getXRot(), player.getYRot()).scale(RANGE));
@@ -29,22 +76,38 @@ public final class AssassinationTargetTolerance {
                 entity -> entity.isPickable() && !entity.isSpectator()
                         && (entity.getRootVehicle() != player.getRootVehicle() || entity.canRiderInteract()));
         double blockDistance = blockDistance(player, eye, end);
-
-        // If the exact ray already hits a real entity before a block, the native
-        // null may mean that entity is ineligible. Never select through it.
+        Entity exact = null;
+        Vec3 exactPoint = null;
+        double exactDistance = blockDistance;
         for (Entity entity : entities) {
             Vec3 hit = intersection(entity.getBoundingBox(), eye, end);
-            if (hit != null && eye.distanceToSqr(hit) <= blockDistance + EPS) return null;
+            if (hit == null) continue;
+            double distance = eye.distanceToSqr(hit);
+            if (distance >= blockDistance - EPS) continue;
+            if (exact == null || distance < exactDistance - EPS
+                    || (Math.abs(distance - exactDistance) <= EPS && entity.getId() < exact.getId())) {
+                exact = entity;
+                exactPoint = hit;
+                exactDistance = distance;
+            }
+        }
+        if (exact != null) {
+            // A null native result inside its original range can be a deliberate
+            // native rejection. Never override it or select behind that entity.
+            if (heldOnly != null || exactDistance <= NATIVE_RANGE * NATIVE_RANGE + EPS
+                    || !(exact instanceof LivingEntity target) || !candidate(player, target)
+                    || !withinRange(exactDistance)
+                    || !unobstructed(player, entities, target, eye, exactPoint)) return null;
+            return target;
         }
 
         LivingEntity best = null;
         double bestDistance = Double.POSITIVE_INFINITY;
         for (Entity entity : entities) {
-            if (!(entity instanceof LivingEntity target) || target instanceof Player
-                    || target.isMultipartEntity() || !target.isAlive() || target.isInvulnerable()
-                    || !player.canAttack(target, TargetingConditions.forCombat())) continue;
+            if (!(entity instanceof LivingEntity target) || !candidate(player, target)
+                    || (heldOnly != null && target != heldOnly)) continue;
             AABB box = target.getBoundingBox();
-            Vec3 aim = intersection(box.inflate(PADDING), eye, end);
+            Vec3 aim = intersection(box.inflate(heldOnly == null ? PADDING : HOLD_PADDING), eye, end);
             if (aim == null || eye.distanceToSqr(aim) >= blockDistance - EPS) continue;
             Vec3 actual = closestPoint(box, aim);
             double distance = eye.distanceToSqr(actual);
@@ -90,13 +153,49 @@ public final class AssassinationTargetTolerance {
         return Double.isFinite(squaredDistance) && squaredDistance >= 0.0D && squaredDistance <= RANGE * RANGE;
     }
 
-    /** Allow a non-entity crosshair result only if it does not indicate a nearer block. */
+    /** Preserve exact entity aim. A non-entity aim must not indicate a nearer block. */
     public static boolean crosshairAllows(Player player, HitResult hit, LivingEntity target) {
-        if (hit == null || target == null || target instanceof Player || target.isMultipartEntity()) return false;
+        if (hit == null || !candidate(player, target)) return false;
+        if (hit instanceof EntityHitResult entityHit) return entityHit.getEntity() == target;
         if (hit.getType() == HitResult.Type.MISS) return true;
         if (hit.getType() != HitResult.Type.BLOCK) return false;
         Vec3 eye = player.getEyePosition();
         return eye.distanceToSqr(hit.getLocation()) > eye.distanceToSqr(closestPoint(target.getBoundingBox(), eye)) + EPS;
+    }
+
+    /** Weak reference identity and an absolute deadline, never entity equals/hashCode. */
+    static final class SelectionMemory<P, T> {
+        private record Slot<P, T>(WeakReference<P> player, WeakReference<T> target, long tick) {}
+        private final List<Slot<P, T>> slots = new ArrayList<>();
+
+        synchronized void remember(P player, T target, long tick) {
+            clear(player);
+            if (player != null && target != null)
+                slots.add(new Slot<>(new WeakReference<>(player), new WeakReference<>(target), tick));
+        }
+
+        synchronized T recent(P player, long tick) {
+            T result = null;
+            var it = slots.iterator();
+            while (it.hasNext()) {
+                Slot<P, T> slot = it.next();
+                P owner = slot.player().get();
+                T target = slot.target().get();
+                if (owner == null || target == null) {
+                    it.remove();
+                } else if (owner == player) {
+                    long age = tick - slot.tick();
+                    if (age >= 0 && age <= HOLD_TICKS) result = target;
+                    else it.remove();
+                }
+            }
+            return result;
+        }
+
+        synchronized void clear(P player) {
+            slots.removeIf(slot -> slot.player().get() == null || slot.target().get() == null
+                    || slot.player().get() == player);
+        }
     }
 
     private AssassinationTargetTolerance() {}

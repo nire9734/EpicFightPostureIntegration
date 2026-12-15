@@ -77,6 +77,7 @@ public abstract class ExecutionRangeMixin {
             boolean passed = ExecutionRange.mobRearGeometry(executor, target,
                     getExecutionPosition(executor, target), range);
             ExecutionRange.observeAssassinationGeometry(executor, target, passed);
+            if (!passed && executor instanceof Player player) AssassinationTargetTolerance.clear(player);
             cir.setReturnValue(passed);
         } else {
             ExecutionRange.clearAssassinationGrace(executor);
@@ -87,6 +88,7 @@ public abstract class ExecutionRangeMixin {
     private static void efpi$observeServerEligibility(ServerPlayer executor, LivingEntity target,
                                                       CallbackInfoReturnable<Boolean> cir) {
         ExecutionRange.observeAssassinationEligibility(executor, target, cir.getReturnValueZ());
+        if (!cir.getReturnValueZ()) AssassinationTargetTolerance.clear(executor);
         try {
             AssassinationDiagnostics.record(executor, "ELIGIBILITY",
                     AssassinationDiagnostics.target(target) + " result=" + cir.getReturnValueZ());
@@ -96,6 +98,7 @@ public abstract class ExecutionRangeMixin {
     @Inject(method = "tryAssassinate(Lnet/minecraft/server/level/ServerPlayer;)Z", at = @At("RETURN"))
     private static void efpi$clearAfterAssassinationAttempt(ServerPlayer executor, CallbackInfoReturnable<Boolean> cir) {
         ExecutionRange.clearAssassinationGrace(executor);
+        AssassinationTargetTolerance.clear(executor);
         try {
             AssassinationDiagnostics.record(executor, "ATTEMPT", "result=" + cir.getReturnValueZ());
         } catch (RuntimeException | LinkageError ignored) {}
@@ -107,6 +110,7 @@ public abstract class ExecutionRangeMixin {
     private static void efpi$clearAfterAimedAssassinationAttempt(ServerPlayer executor, Integer targetId,
                                                                  CallbackInfoReturnable<Boolean> cir) {
         ExecutionRange.clearAssassinationGrace(executor);
+        AssassinationTargetTolerance.clear(executor);
         try {
             AssassinationDiagnostics.record(executor, "ATTEMPT_AIMED",
                     "targetId=" + targetId + " result=" + cir.getReturnValueZ());
@@ -128,16 +132,30 @@ public abstract class ExecutionRangeMixin {
     private static void efpi$traceAssassinationTarget(Player player, CallbackInfoReturnable<LivingEntity> cir) {
         LivingEntity nativeTarget = cir.getReturnValue();
         LivingEntity selected = nativeTarget;
-        if (nativeTarget == null) {
-            try {
+        String source = nativeTarget == null ? "NONE" : "NATIVE";
+        try {
+            if (selected == null) {
                 selected = AssassinationTargetTolerance.find(player);
-            } catch (RuntimeException | LinkageError ignored) {}
+                if (selected != null) source = "TOLERANCE";
+            }
+            // Client history belongs to the crosshair overload, not its nested
+            // one-argument query. Otherwise a mismatch could refresh history.
+            if (!player.level().isClientSide()) {
+                if (selected != null) AssassinationTargetTolerance.remember(player, selected);
+                else {
+                    selected = AssassinationTargetTolerance.held(player);
+                    if (selected != null) source = "HELD";
+                }
+            }
+        } catch (RuntimeException | LinkageError ignored) {
+            selected = nativeTarget;
+            source = nativeTarget == null ? "NONE" : "NATIVE";
+            AssassinationTargetTolerance.clear(player);
         }
         if (selected != nativeTarget) cir.setReturnValue(selected);
         try {
             AssassinationDiagnostics.record(player, "TARGET",
-                    AssassinationDiagnostics.target(selected)
-                    + " source=" + (nativeTarget != null ? "NATIVE" : selected != null ? "TOLERANCE" : "NONE"));
+                    AssassinationDiagnostics.target(selected) + " source=" + source);
         } catch (RuntimeException | LinkageError ignored) {}
     }
 
@@ -146,24 +164,37 @@ public abstract class ExecutionRangeMixin {
     private static void efpi$traceCrosshairMatch(Player player, HitResult hit, CallbackInfoReturnable<LivingEntity> cir) {
         LivingEntity nativeTarget = cir.getReturnValue();
         LivingEntity selected = nativeTarget;
-        // Preserve exact entity aim, including mismatches. Only a near miss with
-        // no conflicting entity selection may use the same eye-ray selector as the server.
-        if (nativeTarget == null && hit != null && hit.getType() != HitResult.Type.ENTITY) {
-            try {
-                // The dedicated CE overload does not exist in the minimum
-                // compile-time dependency. The same conservative fallback is
-                // sufficient here: it rejects all exact entity hits, and the
-                // server's one-argument selector also uses it on a native miss.
+        String source = nativeTarget == null ? "NONE" : "MATCH";
+        try {
+            if (selected != null) {
+                AssassinationTargetTolerance.remember(player, selected);
+            } else {
                 LivingEntity candidate = AssassinationTargetTolerance.find(player);
-                if (AssassinationTargetTolerance.crosshairAllows(player, hit, candidate)) selected = candidate;
-            } catch (RuntimeException | LinkageError ignored) {}
+                if (candidate != null) {
+                    if (AssassinationTargetTolerance.crosshairAllows(player, hit, candidate)) {
+                        selected = candidate;
+                        source = "TOLERANCE";
+                        AssassinationTargetTolerance.remember(player, selected);
+                    } else AssassinationTargetTolerance.clear(player);
+                } else {
+                    candidate = AssassinationTargetTolerance.held(player);
+                    if (AssassinationTargetTolerance.crosshairAllows(player, hit, candidate)) {
+                        selected = candidate;
+                        source = "HELD";
+                        // Do not refresh the remembered tick.
+                    } else AssassinationTargetTolerance.clear(player);
+                }
+            }
+        } catch (RuntimeException | LinkageError ignored) {
+            selected = nativeTarget;
+            source = nativeTarget == null ? "NONE" : "MATCH";
+            AssassinationTargetTolerance.clear(player);
         }
         if (selected != nativeTarget) cir.setReturnValue(selected);
         try {
             AssassinationDiagnostics.record(player, "CROSSHAIR_MATCH",
                     "hit=" + (hit == null ? "NONE" : hit.getType()) + " target="
-                    + AssassinationDiagnostics.target(selected)
-                    + " source=" + (nativeTarget != null ? "MATCH" : selected != null ? "TOLERANCE" : "NONE"));
+                    + AssassinationDiagnostics.target(selected) + " source=" + source);
         } catch (RuntimeException | LinkageError ignored) {}
     }
 
@@ -204,6 +235,6 @@ public abstract class ExecutionRangeMixin {
     @ModifyArg(method = {"tryAssassinate", "canPlayerAssassinate"},
             at = @At(value = "INVOKE", target = BEHIND), index = 2, require = 0)
     private static double efpi$assassinationRange(LivingEntity player, LivingEntity target, double range) {
-        return ExecutionRange.scaledToTarget(player, target, range);
+        return ExecutionRange.assassinationCallRange(player, target, range);
     }
 }

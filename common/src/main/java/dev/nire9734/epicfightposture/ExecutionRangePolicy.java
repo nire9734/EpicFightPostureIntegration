@@ -107,9 +107,15 @@ public final class ExecutionRangePolicy {
         return Float.isFinite(bodyYawDegrees) ? bodyYawDegrees * ((float) Math.PI / 180.0F) : originalRadians;
     }
 
-    static final float REAR_ENTRY_RADIANS = 0.5235988F; // EFPI's 30-degree PvE entry
-    static final float REAR_HOLD_RADIANS = (float) (Math.PI / 4.0D);
-    static final int REAR_GRACE_TICKS = 10;
+    static final float REAR_ENTRY_RADIANS = (float) (Math.PI / 4.0D); // DIAG.4: 45 degrees
+    static final float REAR_HOLD_RADIANS = (float) (Math.PI / 3.0D); // 60 degrees
+    static final int REAR_GRACE_TICKS = 15;
+    static final double ASSASSINATION_DISTANCE_FACTOR = 1.25D;
+
+    static double mobAssassinationBaseRange(double nativeRange) {
+        return Double.isFinite(nativeRange) && nativeRange > 0
+                ? nativeRange * ASSASSINATION_DISTANCE_FACTOR : nativeRange;
+    }
 
     /** Distance remains measured to CE's actual execution position in three dimensions. */
     static boolean rearDistanceAllowed(double squaredDistance, double range) {

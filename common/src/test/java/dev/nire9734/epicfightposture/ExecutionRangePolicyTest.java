@@ -78,14 +78,23 @@ class ExecutionRangePolicyTest {
         assertFalse(ExecutionRangePolicy.rearAnglePasses(0, 0, 0, entry));
         assertFalse(ExecutionRangePolicy.rearAnglePasses(Double.NaN, -1, 0, entry));
         for (int sign : new int[]{-1, 1}) {
-            for (int angle : new int[]{29, 31, 44, 46}) {
+            for (int angle : new int[]{44, 46, 59, 61}) {
                 double r = Math.toRadians(sign * angle);
-                assertEquals(angle <= 30, ExecutionRangePolicy.rearAnglePasses(
-                        Math.sin(r), -Math.cos(r), 0, entry));
                 assertEquals(angle <= 45, ExecutionRangePolicy.rearAnglePasses(
+                        Math.sin(r), -Math.cos(r), 0, entry));
+                assertEquals(angle <= 60, ExecutionRangePolicy.rearAnglePasses(
                         Math.sin(r), -Math.cos(r), 0, hold));
             }
         }
+    }
+
+    @Test
+    void diagnosticMobRangeExtendsNativeBaseBeforeWeaponScaling() {
+        assertEquals(2.5, ExecutionRangePolicy.mobAssassinationBaseRange(2.0), EPS);
+        assertEquals(2.5, ExecutionRangePolicy.range(2.5, 1.0, SWORD), EPS);
+        assertEquals(5.0, ExecutionRangePolicy.range(2.5, 2.0, SWORD), EPS);
+        assertTrue(ExecutionRangePolicy.rearDistanceAllowed(6.25, 2.5));
+        assertFalse(ExecutionRangePolicy.rearDistanceAllowed(6.251, 2.5));
     }
 
     @Test
@@ -97,22 +106,22 @@ class ExecutionRangePolicyTest {
     }
 
     @Test
-    void rearGraceRequiresStrictEntryAndExpiresTenTicksAfterLastStrictPass() {
+    void rearGraceRequiresStrictEntryAndExpiresFifteenTicksAfterLastStrictPass() {
         var grace = new ExecutionRangePolicy.RearGrace<Object>();
         Object target = new Object();
         float entry = ExecutionRangePolicy.REAR_ENTRY_RADIANS;
         float hold = ExecutionRangePolicy.REAR_HOLD_RADIANS;
-        assertEquals(Math.toRadians(30), entry, 1E-6);
-        assertEquals(Math.toRadians(45), hold, 1E-6);
+        assertEquals(Math.toRadians(45), entry, 1E-6);
+        assertEquals(Math.toRadians(60), hold, 1E-6);
         assertEquals(entry, grace.angleLimit(target, 100, entry));
         grace.observe(target, 100, true, false);
         assertEquals(entry, grace.angleLimit(target, 100, entry));
         grace.observe(target, 100, true, true);
         assertEquals(hold, grace.angleLimit(target, 105, entry));
         grace.observe(target, 105, true, false);
-        assertEquals(hold, grace.angleLimit(target, 110, entry));
-        grace.observe(target, 110, true, false);
-        assertEquals(entry, grace.angleLimit(target, 111, entry));
+        assertEquals(hold, grace.angleLimit(target, 115, entry));
+        grace.observe(target, 115, true, false);
+        assertEquals(entry, grace.angleLimit(target, 116, entry));
     }
 
     @Test
@@ -168,8 +177,8 @@ class ExecutionRangePolicyTest {
         assertTrue(client.clear(clientPlayer));
         assertEquals(hold, server.angleLimit(serverPlayer, serverMob, 205, entry));
         assertEquals(5L, server.observe(serverPlayer, serverMob, 205, true, false));
-        assertEquals(hold, server.angleLimit(serverPlayer, serverMob, 210, entry));
-        assertEquals(entry, server.angleLimit(serverPlayer, serverMob, 211, entry));
+        assertEquals(hold, server.angleLimit(serverPlayer, serverMob, 215, entry));
+        assertEquals(entry, server.angleLimit(serverPlayer, serverMob, 216, entry));
     }
 
     @Test
@@ -184,8 +193,8 @@ class ExecutionRangePolicyTest {
         assertEquals(entry, registry.angleLimit(player, replacement, 31, entry));
         assertEquals(entry, registry.angleLimit(player, original, 31, entry));
         registry.observe(player, replacement, 40, true, true);
-        assertEquals(10L, registry.observe(player, replacement, 50, true, false));
-        assertEquals(entry, registry.angleLimit(player, replacement, 51, entry));
+        assertEquals(15L, registry.observe(player, replacement, 55, true, false));
+        assertEquals(entry, registry.angleLimit(player, replacement, 56, entry));
         registry.observe(player, replacement, 60, true, true);
         assertEquals(hold, registry.angleLimit(player, replacement, 60, entry));
         assertEquals(-1L, registry.observe(player, replacement, 61, false, true));

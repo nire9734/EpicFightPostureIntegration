@@ -110,6 +110,9 @@ public final class ExecutionRange {
     public static boolean mobRearGeometry(LivingEntity attacker, LivingEntity target,
                                           Vec3 executionPosition, double range) {
         if (!mobRearPair(attacker, target)) return false;
+        // Apply PvE range scaling once at the common predicate, including newer
+        // CE's dedicated HUD path which bypasses the legacy ModifyArg hook.
+        range = scaledToTarget(attacker, target, ExecutionRangePolicy.mobAssassinationBaseRange(range));
         boolean distanceOk = executionPosition != null && ExecutionRangePolicy.rearDistanceAllowed(
                 attacker.position().distanceToSqr(executionPosition), range);
         float limit = distanceOk
@@ -129,7 +132,7 @@ public final class ExecutionRange {
         return ExecutionRangePolicy.rearAnglePasses(direction.x, direction.z, yaw, angleLimit);
     }
 
-    /** Only a strict 30-degree result may refresh the timer. */
+    /** Only a strict 45-degree result may refresh the timer. */
     private static boolean strictRearAngle(LivingEntity attacker, LivingEntity target) {
         return rearAngle(attacker, target, ExecutionRangePolicy.REAR_ENTRY_RADIANS);
     }
@@ -214,6 +217,11 @@ public final class ExecutionRange {
         } catch (RuntimeException | LinkageError failure) {
             return combatEvolutionRange;
         }
+    }
+
+    /** Legacy call-site hooks must not double-scale the PvE predicate. */
+    public static double assassinationCallRange(LivingEntity attacker, LivingEntity target, double nativeRange) {
+        return usesMobRearGeometry(attacker, target) ? nativeRange : scaledToTarget(attacker, target, nativeRange);
     }
 
     /** As {@link #scaled}, plus an allowance for targets wider than a player. */
