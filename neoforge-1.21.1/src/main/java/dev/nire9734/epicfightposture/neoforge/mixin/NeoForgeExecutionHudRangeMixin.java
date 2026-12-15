@@ -1,6 +1,13 @@
 package dev.nire9734.epicfightposture.neoforge.mixin;
 
 import dev.nire9734.epicfightposture.ExecutionRange;
+import dev.nire9734.epicfightposture.AssassinationDiagnostics;
+import net.minecraft.client.Minecraft;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.phys.EntityHitResult;
+import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import org.spongepowered.asm.mixin.Mixin;
@@ -22,6 +29,45 @@ public abstract class NeoForgeExecutionHudRangeMixin {
             "Lnet/shelmarow/combat_evolution/execution/ExecutionHandler;targetIsInRange(Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/world/entity/LivingEntity;DDD)Z";
     private static final String BEHIND =
             "Lnet/shelmarow/combat_evolution/execution/ExecutionHandler;isBehindTarget(Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/world/entity/LivingEntity;D)Z";
+
+    @Shadow private static boolean showExecutionIcon;
+    @Shadow private static boolean showAssassinationIcon;
+    @Shadow private static int eligibilityTargetId;
+    @Shadow private static boolean serverSaysAssassinationEligible;
+    @Shadow private static int lastEligibilityRequestTargetId;
+    @Shadow private static int lastEligibilityRequestTick;
+
+    @Inject(method = "onPlayerClientTick", at = @At("RETURN"), require = 0)
+    private static void efpi$traceHud(net.neoforged.neoforge.event.tick.PlayerTickEvent.Post event, CallbackInfo ci) {
+        try {
+            Minecraft mc = Minecraft.getInstance();
+            if (mc.player == null || !mc.isSameThread() || event.getEntity() != mc.player) return;
+            int tick = mc.player.tickCount;
+            String aim = mc.hitResult instanceof EntityHitResult hit
+                    ? AssassinationDiagnostics.target(hit.getEntity())
+                    : mc.hitResult == null ? "NONE" : mc.hitResult.getType().toString();
+            String actual = "aim=" + aim + " icon=" + showAssassinationIcon
+                    + " executionIcon=" + showExecutionIcon
+                    + " replyTarget=" + eligibilityTargetId + " reply=" + serverSaysAssassinationEligible
+                    + " requestTarget=" + lastEligibilityRequestTargetId
+                    + " requestAge=" + (tick - lastEligibilityRequestTick)
+                    + " camera=" + mc.options.getCameraType();
+            AssassinationDiagnostics.record(mc.player, "HUD", actual);
+            if (tick % 5 == 0) {
+                mc.player.displayClientMessage(Component.literal(
+                        "EFPI DIAG | aim=" + aim + " | server=" + serverSaysAssassinationEligible
+                        + " | icon=" + showAssassinationIcon), true);
+            }
+        } catch (RuntimeException | LinkageError ignored) {}
+    }
+
+    @Inject(method = "setServerAssassinationEligibility(IZ)V", at = @At("RETURN"), require = 0)
+    private static void efpi$traceServerReply(int targetId, boolean eligible, CallbackInfo ci) {
+        try {
+            AssassinationDiagnostics.record(Minecraft.getInstance().player, "REPLY",
+                    "targetId=" + targetId + " result=" + eligible);
+        } catch (RuntimeException | LinkageError ignored) {}
+    }
 
     @ModifyArg(method = "onPlayerClientTick", at = @At(value = "INVOKE", target = LOOKED_AT), index = 1, require = 0)
     private static double efpi$hudLookRange(Player player, double range) {

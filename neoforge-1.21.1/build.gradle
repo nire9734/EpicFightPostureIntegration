@@ -50,6 +50,7 @@ sourceSets {
             include 'dev/nire9734/epicfightposture/HookGuard.java'
             include 'dev/nire9734/epicfightposture/ExecutionRangePolicy.java'
             include 'dev/nire9734/epicfightposture/ExecutionRange.java'
+            include 'dev/nire9734/epicfightposture/AssassinationDiagnostics.java'
             include 'dev/nire9734/epicfightposture/GuardPosturePolicy.java'
             include 'dev/nire9734/epicfightposture/CompatibilityImpactPolicy.java'
             include 'dev/nire9734/epicfightposture/AutomaticPatchSafety.java'

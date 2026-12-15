@@ -1,6 +1,8 @@
 package dev.nire9734.epicfightposture.neoforge.mixin;
 
 import dev.nire9734.epicfightposture.ExecutionRange;
+import dev.nire9734.epicfightposture.AssassinationDiagnostics;
+import net.minecraft.world.phys.HitResult;
 import dev.nire9734.epicfightposture.neoforge.compat.NeoForgeAutoCompatibility;
 import dev.nire9734.epicfightposture.neoforge.compat.NeoForgeLightweightHumanoidPatch;
 import dev.nire9734.epicfightposture.neoforge.compat.NeoForgeLightweightSpiderPatch;
@@ -84,11 +86,18 @@ public abstract class NeoForgeExecutionRangeMixin {
     private static void efpi$observeServerEligibility(ServerPlayer executor, LivingEntity target,
                                                       CallbackInfoReturnable<Boolean> cir) {
         ExecutionRange.observeAssassinationEligibility(executor, target, cir.getReturnValueZ());
+        try {
+            AssassinationDiagnostics.record(executor, "ELIGIBILITY",
+                    AssassinationDiagnostics.target(target) + " result=" + cir.getReturnValueZ());
+        } catch (RuntimeException | LinkageError ignored) {}
     }
 
     @Inject(method = "tryAssassinate(Lnet/minecraft/server/level/ServerPlayer;)Z", at = @At("RETURN"))
     private static void efpi$clearAfterAssassinationAttempt(ServerPlayer executor, CallbackInfoReturnable<Boolean> cir) {
         ExecutionRange.clearAssassinationGrace(executor);
+        try {
+            AssassinationDiagnostics.record(executor, "ATTEMPT", "result=" + cir.getReturnValueZ());
+        } catch (RuntimeException | LinkageError ignored) {}
     }
 
     // Newer CE builds also expose a two-argument attempt entry point.
@@ -97,6 +106,61 @@ public abstract class NeoForgeExecutionRangeMixin {
     private static void efpi$clearAfterAimedAssassinationAttempt(ServerPlayer executor, Integer targetId,
                                                                  CallbackInfoReturnable<Boolean> cir) {
         ExecutionRange.clearAssassinationGrace(executor);
+        try {
+            AssassinationDiagnostics.record(executor, "ATTEMPT_AIMED",
+                    "targetId=" + targetId + " result=" + cir.getReturnValueZ());
+        } catch (RuntimeException | LinkageError ignored) {}
+    }
+
+    @Inject(method = "getEntityLookedAt(Lnet/minecraft/world/entity/player/Player;D)Lnet/minecraft/world/entity/LivingEntity;",
+            at = @At("RETURN"), require = 0)
+    private static void efpi$traceLook(Player player, double range, CallbackInfoReturnable<LivingEntity> cir) {
+        try {
+            AssassinationDiagnostics.record(player, "LOOK",
+                    AssassinationDiagnostics.target(cir.getReturnValue()) + " range=" + AssassinationDiagnostics.number(range));
+        } catch (RuntimeException | LinkageError ignored) {}
+    }
+
+    // Newer Forge CE has a separate strict raycast; absent on older CE builds.
+    @Inject(method = "getAssassinationTarget(Lnet/minecraft/world/entity/player/Player;)Lnet/minecraft/world/entity/LivingEntity;",
+            at = @At("RETURN"), require = 0)
+    private static void efpi$traceAssassinationTarget(Player player, CallbackInfoReturnable<LivingEntity> cir) {
+        try {
+            AssassinationDiagnostics.record(player, "TARGET",
+                    AssassinationDiagnostics.target(cir.getReturnValue()));
+        } catch (RuntimeException | LinkageError ignored) {}
+    }
+
+    @Inject(method = "getAssassinationTarget(Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/phys/HitResult;)Lnet/minecraft/world/entity/LivingEntity;",
+            at = @At("RETURN"), require = 0)
+    private static void efpi$traceCrosshairMatch(Player player, HitResult hit, CallbackInfoReturnable<LivingEntity> cir) {
+        try {
+            AssassinationDiagnostics.record(player, "CROSSHAIR_MATCH",
+                    "hit=" + (hit == null ? "NONE" : hit.getType()) + " target="
+                    + AssassinationDiagnostics.target(cir.getReturnValue()));
+        } catch (RuntimeException | LinkageError ignored) {}
+    }
+
+    @Inject(method = "canAssassinate", at = @At("RETURN"), require = 0)
+    private static void efpi$traceAssassinate(LivingEntityPatch<?> executorPatch, LivingEntityPatch<?> targetPatch,
+                                               CallbackInfoReturnable<Boolean> cir) {
+        try {
+            if (executorPatch == null || targetPatch == null) return;
+            LivingEntity victim = targetPatch.getOriginal();
+            AssassinationDiagnostics.record(executorPatch.getOriginal(), "CAN_ASSASSINATE",
+                    AssassinationDiagnostics.target(victim) + " result=" + cir.getReturnValueZ()
+                    + " hasAttackTarget=" + (victim instanceof net.minecraft.world.entity.Mob mob && mob.getTarget() != null));
+        } catch (RuntimeException | LinkageError ignored) {}
+    }
+
+    @Inject(method = "canExecute", at = @At("RETURN"), require = 0)
+    private static void efpi$traceCanExecute(LivingEntity executor, LivingEntityPatch<?> executorPatch,
+                                            LivingEntity target, LivingEntityPatch<?> targetPatch,
+                                            CallbackInfoReturnable<Boolean> cir) {
+        try {
+            AssassinationDiagnostics.record(executor, "CAN_EXECUTE",
+                    AssassinationDiagnostics.target(target) + " result=" + cir.getReturnValueZ());
+        } catch (RuntimeException | LinkageError ignored) {}
     }
 
     @ModifyArg(method = {"tryExecute", "tryAssassinate"},

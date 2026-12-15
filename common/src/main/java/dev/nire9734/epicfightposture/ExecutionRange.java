@@ -97,13 +97,18 @@ public final class ExecutionRange {
      */
     public static boolean mobRearGeometry(LivingEntity attacker, LivingEntity target,
                                           Vec3 executionPosition, double range) {
-        if (!mobRearPair(attacker, target) || executionPosition == null
-                || !ExecutionRangePolicy.rearDistanceAllowed(
-                        attacker.position().distanceToSqr(executionPosition), range)) {
-            return false;
+        if (!mobRearPair(attacker, target)) return false;
+        boolean distanceOk = executionPosition != null && ExecutionRangePolicy.rearDistanceAllowed(
+                attacker.position().distanceToSqr(executionPosition), range);
+        float limit = distanceOk
+                ? assassinationAngleLimit(ExecutionRangePolicy.REAR_ENTRY_RADIANS, attacker, target) : Float.NaN;
+        boolean passed = distanceOk && rearAngle(attacker, target, limit);
+        try {
+            AssassinationDiagnostics.geometry(attacker, target, executionPosition, range, limit, distanceOk, passed);
+        } catch (RuntimeException | LinkageError ignored) {
+            // Diagnostics cannot change eligibility.
         }
-        return rearAngle(attacker, target,
-                assassinationAngleLimit(ExecutionRangePolicy.REAR_ENTRY_RADIANS, attacker, target));
+        return passed;
     }
 
     private static boolean rearAngle(LivingEntity attacker, LivingEntity target, float angleLimit) {
