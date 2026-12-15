@@ -2,6 +2,7 @@ package dev.nire9734.epicfightposture.neoforge.mixin;
 
 import dev.nire9734.epicfightposture.ExecutionRange;
 import dev.nire9734.epicfightposture.AssassinationDiagnostics;
+import dev.nire9734.epicfightposture.compat.AssassinationTargetTolerance;
 import net.minecraft.world.phys.HitResult;
 import dev.nire9734.epicfightposture.neoforge.compat.NeoForgeAutoCompatibility;
 import dev.nire9734.epicfightposture.neoforge.compat.NeoForgeLightweightHumanoidPatch;
@@ -14,6 +15,8 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.ModifyArg;
+import org.spongepowered.asm.mixin.injection.Redirect;
+import net.shelmarow.combat_evolution.execution.ExecutionHandler;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import yesman.epicfight.world.capabilities.entitypatch.LivingEntityPatch;
@@ -76,6 +79,7 @@ public abstract class NeoForgeExecutionRangeMixin {
             boolean passed = ExecutionRange.mobRearGeometry(executor, target,
                     getExecutionPosition(executor, target), range);
             ExecutionRange.observeAssassinationGeometry(executor, target, passed);
+            if (!passed && executor instanceof Player player) AssassinationTargetTolerance.clear(player);
             cir.setReturnValue(passed);
         } else {
             ExecutionRange.clearAssassinationGrace(executor);
@@ -86,6 +90,8 @@ public abstract class NeoForgeExecutionRangeMixin {
     private static void efpi$observeServerEligibility(ServerPlayer executor, LivingEntity target,
                                                       CallbackInfoReturnable<Boolean> cir) {
         ExecutionRange.observeAssassinationEligibility(executor, target, cir.getReturnValueZ());
+        if (!cir.getReturnValueZ()) AssassinationTargetTolerance.clear(executor);
+        if (!AssassinationDiagnostics.ENABLED) return;
         try {
             AssassinationDiagnostics.record(executor, "ELIGIBILITY",
                     AssassinationDiagnostics.target(target) + " result=" + cir.getReturnValueZ());
@@ -95,6 +101,8 @@ public abstract class NeoForgeExecutionRangeMixin {
     @Inject(method = "tryAssassinate(Lnet/minecraft/server/level/ServerPlayer;)Z", at = @At("RETURN"))
     private static void efpi$clearAfterAssassinationAttempt(ServerPlayer executor, CallbackInfoReturnable<Boolean> cir) {
         ExecutionRange.clearAssassinationGrace(executor);
+        AssassinationTargetTolerance.clear(executor);
+        if (!AssassinationDiagnostics.ENABLED) return;
         try {
             AssassinationDiagnostics.record(executor, "ATTEMPT", "result=" + cir.getReturnValueZ());
         } catch (RuntimeException | LinkageError ignored) {}
@@ -106,6 +114,8 @@ public abstract class NeoForgeExecutionRangeMixin {
     private static void efpi$clearAfterAimedAssassinationAttempt(ServerPlayer executor, Integer targetId,
                                                                  CallbackInfoReturnable<Boolean> cir) {
         ExecutionRange.clearAssassinationGrace(executor);
+        AssassinationTargetTolerance.clear(executor);
+        if (!AssassinationDiagnostics.ENABLED) return;
         try {
             AssassinationDiagnostics.record(executor, "ATTEMPT_AIMED",
                     "targetId=" + targetId + " result=" + cir.getReturnValueZ());
@@ -115,35 +125,32 @@ public abstract class NeoForgeExecutionRangeMixin {
     @Inject(method = "getEntityLookedAt(Lnet/minecraft/world/entity/player/Player;D)Lnet/minecraft/world/entity/LivingEntity;",
             at = @At("RETURN"), require = 0)
     private static void efpi$traceLook(Player player, double range, CallbackInfoReturnable<LivingEntity> cir) {
+        if (!AssassinationDiagnostics.ENABLED) return;
         try {
             AssassinationDiagnostics.record(player, "LOOK",
                     AssassinationDiagnostics.target(cir.getReturnValue()) + " range=" + AssassinationDiagnostics.number(range));
         } catch (RuntimeException | LinkageError ignored) {}
     }
 
-    // Newer Forge CE has a separate strict raycast; absent on older CE builds.
+    // Optional on both loaders: CE versions differ, not just the loader.
     @Inject(method = "getAssassinationTarget(Lnet/minecraft/world/entity/player/Player;)Lnet/minecraft/world/entity/LivingEntity;",
-            at = @At("RETURN"), require = 0)
-    private static void efpi$traceAssassinationTarget(Player player, CallbackInfoReturnable<LivingEntity> cir) {
-        try {
-            AssassinationDiagnostics.record(player, "TARGET",
-                    AssassinationDiagnostics.target(cir.getReturnValue()));
-        } catch (RuntimeException | LinkageError ignored) {}
+            at = @At("RETURN"), cancellable = true, require = 0)
+    private static void efpi$assassinationTarget(Player player, CallbackInfoReturnable<LivingEntity> cir) {
+        LivingEntity selected = AssassinationTargetTolerance.dedicated(player, cir.getReturnValue());
+        if (selected != cir.getReturnValue()) cir.setReturnValue(selected);
     }
 
     @Inject(method = "getAssassinationTarget(Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/phys/HitResult;)Lnet/minecraft/world/entity/LivingEntity;",
-            at = @At("RETURN"), require = 0)
-    private static void efpi$traceCrosshairMatch(Player player, HitResult hit, CallbackInfoReturnable<LivingEntity> cir) {
-        try {
-            AssassinationDiagnostics.record(player, "CROSSHAIR_MATCH",
-                    "hit=" + (hit == null ? "NONE" : hit.getType()) + " target="
-                    + AssassinationDiagnostics.target(cir.getReturnValue()));
-        } catch (RuntimeException | LinkageError ignored) {}
+            at = @At("RETURN"), cancellable = true, require = 0)
+    private static void efpi$crosshairTarget(Player player, HitResult hit, CallbackInfoReturnable<LivingEntity> cir) {
+        LivingEntity selected = AssassinationTargetTolerance.crosshair(player, hit, cir.getReturnValue());
+        if (selected != cir.getReturnValue()) cir.setReturnValue(selected);
     }
 
     @Inject(method = "canAssassinate", at = @At("RETURN"), require = 0)
     private static void efpi$traceAssassinate(LivingEntityPatch<?> executorPatch, LivingEntityPatch<?> targetPatch,
                                                CallbackInfoReturnable<Boolean> cir) {
+        if (!AssassinationDiagnostics.ENABLED) return;
         try {
             if (executorPatch == null || targetPatch == null) return;
             LivingEntity victim = targetPatch.getOriginal();
@@ -157,6 +164,7 @@ public abstract class NeoForgeExecutionRangeMixin {
     private static void efpi$traceCanExecute(LivingEntity executor, LivingEntityPatch<?> executorPatch,
                                             LivingEntity target, LivingEntityPatch<?> targetPatch,
                                             CallbackInfoReturnable<Boolean> cir) {
+        if (!AssassinationDiagnostics.ENABLED) return;
         try {
             AssassinationDiagnostics.record(executor, "CAN_EXECUTE",
                     AssassinationDiagnostics.target(target) + " result=" + cir.getReturnValueZ());
@@ -171,10 +179,12 @@ public abstract class NeoForgeExecutionRangeMixin {
 
     // Older CE has no dedicated assassination selector. Align its search with
     // the standard-size PvE weapon range, leaving ordinary execution untouched.
-    @ModifyArg(method = "tryAssassinate",
-            at = @At(value = "INVOKE", target = LOOKED_AT), index = 1, require = 0)
-    private static double efpi$legacyAssassinationLookRange(Player player, double range) {
-        return ExecutionRange.mobAssassinationRange(player, null, range);
+    @Redirect(method = "tryAssassinate",
+            at = @At(value = "INVOKE", target = LOOKED_AT), require = 0)
+    private static LivingEntity efpi$legacyAssassinationLook(Player player, double range) {
+        LivingEntity nativeTarget = ExecutionHandler.getEntityLookedAt(player,
+                ExecutionRange.mobAssassinationRange(player, null, range));
+        return AssassinationTargetTolerance.legacy(player, nativeTarget, null);
     }
 
     @ModifyArg(method = "tryExecute", at = @At(value = "INVOKE", target = IN_RANGE), index = 3, require = 0)

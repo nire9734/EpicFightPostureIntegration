@@ -1,6 +1,8 @@
 package dev.nire9734.epicfightposture.neoforge.mixin;
 
 import dev.nire9734.epicfightposture.ExecutionRange;
+import dev.nire9734.epicfightposture.compat.AssassinationTargetTolerance;
+import net.shelmarow.combat_evolution.execution.ExecutionHandler;
 import dev.nire9734.epicfightposture.AssassinationDiagnostics;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
@@ -12,6 +14,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.ModifyArg;
 
 /**
@@ -39,6 +42,7 @@ public abstract class NeoForgeExecutionHudRangeMixin {
 
     @Inject(method = "onPlayerClientTick", at = @At("RETURN"), require = 0)
     private static void efpi$traceHud(net.neoforged.neoforge.event.tick.PlayerTickEvent.Post event, CallbackInfo ci) {
+        if (!AssassinationDiagnostics.ENABLED) return;
         try {
             Minecraft mc = Minecraft.getInstance();
             if (mc.player == null || !mc.isSameThread() || event.getEntity() != mc.player) return;
@@ -63,15 +67,18 @@ public abstract class NeoForgeExecutionHudRangeMixin {
 
     @Inject(method = "setServerAssassinationEligibility(IZ)V", at = @At("RETURN"), require = 0)
     private static void efpi$traceServerReply(int targetId, boolean eligible, CallbackInfo ci) {
+        if (!AssassinationDiagnostics.ENABLED) return;
         try {
             AssassinationDiagnostics.record(Minecraft.getInstance().player, "REPLY",
                     "targetId=" + targetId + " result=" + eligible);
         } catch (RuntimeException | LinkageError ignored) {}
     }
 
-    @ModifyArg(method = "onPlayerClientTick", at = @At(value = "INVOKE", target = LOOKED_AT), index = 1, require = 0)
-    private static double efpi$hudLookRange(Player player, double range) {
-        return ExecutionRange.scaled(player, range);
+    @Redirect(method = "onPlayerClientTick", at = @At(value = "INVOKE", target = LOOKED_AT), require = 0)
+    private static LivingEntity efpi$hudLookRange(Player player, double range) {
+        LivingEntity nativeTarget = ExecutionHandler.getEntityLookedAt(player, ExecutionRange.scaled(player, range));
+        if (AssassinationTargetTolerance.usesDedicatedSelector()) return nativeTarget;
+        return AssassinationTargetTolerance.legacy(player, nativeTarget, Minecraft.getInstance().hitResult);
     }
 
     @ModifyArg(method = "onPlayerClientTick", at = @At(value = "INVOKE", target = IN_RANGE), index = 3, require = 0)

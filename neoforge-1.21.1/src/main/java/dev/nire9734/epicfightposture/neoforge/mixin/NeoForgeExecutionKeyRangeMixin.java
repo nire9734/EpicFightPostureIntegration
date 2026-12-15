@@ -1,11 +1,14 @@
 package dev.nire9734.epicfightposture.neoforge.mixin;
 
 import dev.nire9734.epicfightposture.ExecutionRange;
+import dev.nire9734.epicfightposture.compat.AssassinationTargetTolerance;
+import net.shelmarow.combat_evolution.execution.ExecutionHandler;
+import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.ModifyArg;
+import org.spongepowered.asm.mixin.injection.Redirect;
 
 /**
  * Client side: the execution key uses the same weapon-scaled range as the server.
@@ -24,8 +27,10 @@ public abstract class NeoForgeExecutionKeyRangeMixin {
             "Lnet/shelmarow/combat_evolution/execution/ExecutionHandler;isBehindTarget(Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/world/entity/LivingEntity;D)Z";
 
     /** The key handler only sends a request when a target is within this range. */
-    @ModifyArg(method = "onKeyInput", at = @At(value = "INVOKE", target = LOOKED_AT), index = 1, require = 0)
-    private static double efpi$keyLookRange(Player player, double range) {
-        return ExecutionRange.scaled(player, range);
+    @Redirect(method = "onKeyInput", at = @At(value = "INVOKE", target = LOOKED_AT), require = 0)
+    private static LivingEntity efpi$keyLookRange(Player player, double range) {
+        LivingEntity nativeTarget = ExecutionHandler.getEntityLookedAt(player, ExecutionRange.scaled(player, range));
+        if (AssassinationTargetTolerance.usesDedicatedSelector()) return nativeTarget;
+        return AssassinationTargetTolerance.legacy(player, nativeTarget, Minecraft.getInstance().hitResult);
     }
 }

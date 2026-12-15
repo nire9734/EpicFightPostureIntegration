@@ -1,6 +1,8 @@
 package dev.nire9734.epicfightposture.compat;
 
 import dev.nire9734.epicfightposture.ExecutionRange;
+import dev.nire9734.epicfightposture.AssassinationDiagnostics;
+import net.shelmarow.combat_evolution.execution.ExecutionHandler;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.List;
@@ -15,7 +17,7 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * DIAG.4: conservative extension of CE's dedicated PvE selection.
+ * Shared conservative extension of CE PvE selection.
  * Native selection wins. Fallbacks never skip a nearer exact entity or block.
  * Cached selections are local to each logical side and are not authorization.
  */
@@ -27,6 +29,122 @@ public final class AssassinationTargetTolerance {
     private static final double EPS = 1.0E-7D;
     private static final SelectionMemory<Player, LivingEntity> CLIENT = new SelectionMemory<>();
     private static final SelectionMemory<Player, LivingEntity> SERVER = new SelectionMemory<>();
+    // CE methods are not Minecraft-obfuscated. Probe once; minimum supported
+    // builds do not expose the dedicated selector.
+    private static final boolean DEDICATED = hasDedicatedSelector();
+
+    private static boolean hasDedicatedSelector() {
+        try {
+            return ExecutionHandler.class.getDeclaredMethod("getAssassinationTarget", Player.class)
+                    .getReturnType() == LivingEntity.class;
+        } catch (ReflectiveOperationException | LinkageError | SecurityException ignored) {
+            return false;
+        }
+    }
+
+    public static boolean usesDedicatedSelector() { return DEDICATED; }
+
+    /** New CE one-argument return hook; never refresh client history here. */
+    public static LivingEntity dedicated(Player player, LivingEntity nativeTarget) {
+        LivingEntity selected = nativeTarget;
+        String source = nativeTarget == null ? "NONE" : "NATIVE";
+        try {
+            if (selected == null) {
+                selected = find(player);
+                if (selected != null) source = "TOLERANCE";
+            }
+            if (!player.level().isClientSide()) {
+                if (selected != null) remember(player, selected);
+                else {
+                    selected = held(player);
+                    if (selected != null) source = "HELD";
+                }
+            }
+        } catch (RuntimeException | LinkageError ignored) {
+            selected = nativeTarget;
+            source = nativeTarget == null ? "NONE" : "NATIVE";
+            clear(player);
+        }
+        trace(player, "TARGET", selected, source);
+        return selected;
+    }
+
+    /** New CE crosshair return hook. Preserve conflicting exact entity aim. */
+    public static LivingEntity crosshair(Player player, HitResult hit, LivingEntity nativeTarget) {
+        LivingEntity selected = nativeTarget;
+        String source = nativeTarget == null ? "NONE" : "MATCH";
+        try {
+            if (selected != null) remember(player, selected);
+            else {
+                LivingEntity candidate = find(player);
+                if (candidate != null) {
+                    if (crosshairAllows(player, hit, candidate)) {
+                        selected = candidate;
+                        source = "TOLERANCE";
+                        remember(player, selected);
+                    } else clear(player);
+                } else {
+                    candidate = held(player);
+                    if (crosshairAllows(player, hit, candidate)) {
+                        selected = candidate;
+                        source = "HELD";
+                    } else clear(player);
+                }
+            }
+        } catch (RuntimeException | LinkageError ignored) {
+            selected = nativeTarget;
+            source = nativeTarget == null ? "NONE" : "MATCH";
+            clear(player);
+        }
+        if (AssassinationDiagnostics.ENABLED) {
+            AssassinationDiagnostics.record(player, "CROSSHAIR_MATCH",
+                    "hit=" + (hit == null ? "NONE" : hit.getType()) + " target="
+                    + AssassinationDiagnostics.target(selected) + " source=" + source);
+        }
+        return selected;
+    }
+
+    /**
+     * Older CE shares a generic selector with guard-break execution. Only
+     * supplement a native miss at explicit legacy call sites. A native target
+     * (including custom multipart/PvP selection) always wins; do not change
+     * ordinary execution's selection on dedicated-selector CE.
+     */
+    public static LivingEntity legacy(Player player, LivingEntity nativeTarget, HitResult clientHit) {
+        if (DEDICATED) return nativeTarget;
+        LivingEntity selected = nativeTarget;
+        String source = nativeTarget == null ? "NONE" : "NATIVE";
+        try {
+            if (selected != null) remember(player, selected);
+            else {
+                selected = select(player, null, true);
+                if (selected != null) {
+                    if (!player.level().isClientSide() || crosshairAllows(player, clientHit, selected)) {
+                        remember(player, selected);
+                        source = "TOLERANCE";
+                    } else { selected = null; clear(player); }
+                } else {
+                    LivingEntity previous = memory(player).recent(player, player.tickCount);
+                    if (candidate(player, previous)) selected = select(player, previous, true);
+                    if (selected != null && (!player.level().isClientSide()
+                            || crosshairAllows(player, clientHit, selected))) source = "HELD";
+                    else { selected = null; clear(player); }
+                }
+            }
+        } catch (RuntimeException | LinkageError ignored) {
+            selected = nativeTarget;
+            source = nativeTarget == null ? "NONE" : "NATIVE";
+            clear(player);
+        }
+        trace(player, "LEGACY_TARGET", selected, source);
+        return selected;
+    }
+
+    private static void trace(Player player, String stage, LivingEntity target, String source) {
+        if (AssassinationDiagnostics.ENABLED)
+            AssassinationDiagnostics.record(player, stage,
+                    AssassinationDiagnostics.target(target) + " source=" + source);
+    }
 
     private static SelectionMemory<Player, LivingEntity> memory(Player player) {
         return player.level().isClientSide() ? CLIENT : SERVER;
@@ -49,14 +167,14 @@ public final class AssassinationTargetTolerance {
             clear(player);
             return null;
         }
-        LivingEntity found = select(player, previous);
+        LivingEntity found = select(player, previous, false);
         if (found == null) clear(player);
         // A retained target never refreshes the expiry.
         return found;
     }
 
     public static LivingEntity find(Player player) {
-        return select(player, null);
+        return select(player, null, false);
     }
 
     private static boolean candidate(Player player, LivingEntity target) {
@@ -68,7 +186,7 @@ public final class AssassinationTargetTolerance {
     }
 
     /** A held-only query is allowed only on a near miss; it cannot override a fresh exact hit. */
-    private static LivingEntity select(Player player, LivingEntity heldOnly) {
+    private static LivingEntity select(Player player, LivingEntity heldOnly, boolean legacy) {
         if (player == null || !player.isAlive() || player.isSpectator()) return null;
         Vec3 eye = player.getEyePosition();
         Vec3 view = Vec3.directionFromRotation(player.getXRot(), player.getYRot());
@@ -96,7 +214,7 @@ public final class AssassinationTargetTolerance {
         if (exact != null) {
             // A null native result inside its original range can be a deliberate
             // native rejection. Never override it or select behind that entity.
-            if (heldOnly != null || exactDistance <= NATIVE_RANGE * NATIVE_RANGE + EPS
+            if (heldOnly != null || (!legacy && exactDistance <= NATIVE_RANGE * NATIVE_RANGE + EPS)
                     || !(exact instanceof LivingEntity target) || !candidate(player, target)
                     || !withinRange(exactDistance, ExecutionRange.mobAssassinationRange(player, target, NATIVE_RANGE))
                     || !unobstructed(player, entities, target, eye, exactPoint)) return null;

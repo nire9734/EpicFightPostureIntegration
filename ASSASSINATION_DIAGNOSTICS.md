@@ -143,3 +143,31 @@ Legacy HUD/key acquisition and native PvP geometry remain intact; native
 legacy selection range can change because the target is not known yet.
 Normal execution range and all unrelated systems remain unchanged.
 DIAG.4 CI #49662010121 succeeded; r2 requires its own CI and runtime test.
+
+## Release candidate 1 — approved tuning, shared implementation
+
+DIAG.4-r2 CI #49665417596 passed. Forge runtime log 20261215-230732
+confirmed 2.50 geometry, 45/60 degree window and HELD selections on both
+logical sides; the user reports improved usability and approved these
+settings. Keep the exact tuning and shared range policy unchanged.
+
+Move AssassinationTargetTolerance and its tests to common. The dedicated
+selector overloads delegate to the same shared code in both loader adapters.
+For legacy CE (including NeoForge 2.3.8, inspected from the actual jar),
+supplement a native miss in the assassination attempt and client HUD/key
+generic lookups with the same bounded fallback and side-local history.
+Keep the native target whenever present (including multipart/custom targets).
+The legacy HUD also has lock-on and multipart routes before the generic
+lookup; these remain CE-owned. Legacy CE's execution packet does not carry
+an aimed ID and its eligibility request does not reselect the target:
+strict parity with newer CE is not claimed. Dedicated-selector CE retains
+its original normal execution lookup, and newer CE's aimed-ID checks are
+not bypassed. No CE dependency changes.
+
+Diagnostic logging/actionbar disabled by default; opt in with JVM option
+-Defpi.assassinationDiagnostics=true (no space between -D and efpi).
+The legacy generic client fallback may also supply the HUD's ordinary
+execution candidate on a native miss; native server execution remains
+unchanged. Full actual-assassination, wall/other-entity and NeoForge runtime
+verification remain outstanding. RC1 stays on the diagnostic branch pending
+its own CI and validation; release branch not yet moved.

@@ -168,13 +168,13 @@ public final class ExecutionRange {
         }
         boolean strict = strictRearAngle(attacker, target);
         long age = rearGrace(attacker).observe(attacker, target, attacker.tickCount, true, strict);
-        traceGrace(attacker, "GRACE_OBSERVE", AssassinationDiagnostics.target(target)
+        if (AssassinationDiagnostics.ENABLED) traceGrace(attacker, "GRACE_OBSERVE", AssassinationDiagnostics.target(target)
                 + " strict=" + strict + " age=" + age);
     }
 
     public static void clearAssassinationGrace(LivingEntity attacker) {
         if (attacker != null && rearGrace(attacker).clear(attacker)) {
-            traceGrace(attacker, "GRACE_CLEAR", "removed=true");
+            if (AssassinationDiagnostics.ENABLED) traceGrace(attacker, "GRACE_CLEAR", "removed=true");
         }
     }
 

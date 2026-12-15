@@ -10,8 +10,9 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 import org.slf4j.Logger;
 
-/** Diagnostic branch only. Observes actual calls; never invokes CE eligibility again. */
+/** Opt-in diagnostics; observes actual calls and never invokes CE eligibility again. */
 public final class AssassinationDiagnostics {
+    public static final boolean ENABLED = Boolean.getBoolean("efpi.assassinationDiagnostics");
     private static final Logger LOG = LogUtils.getLogger();
     private static final Map<String, Sample> SAMPLES = new HashMap<>();
     private static final int MAX_STAGES = 64;
@@ -27,7 +28,7 @@ public final class AssassinationDiagnostics {
 
     /** Fixed stage names and bounded storage; at most one log per stage/side per five ticks. */
     public static synchronized void record(LivingEntity executor, String stage, String value) {
-        if (!(executor instanceof Player)) return;
+        if (!ENABLED || !(executor instanceof Player)) return;
         String side = executor.level().isClientSide() ? "C" : "S";
         String key = side + ":" + stage;
         int tick = executor.tickCount;
@@ -49,7 +50,7 @@ public final class AssassinationDiagnostics {
 
     public static void geometry(LivingEntity executor, LivingEntity target, Vec3 executionPosition,
                                 double range, float angleLimit, boolean distanceOk, boolean result) {
-        if (!(executor instanceof Player)) return;
+        if (!ENABLED || !(executor instanceof Player)) return;
         Vec3 delta = executor.position().subtract(target.position());
         double yaw = Math.toRadians(target.yBodyRot);
         double length = Math.hypot(delta.x, delta.z);
