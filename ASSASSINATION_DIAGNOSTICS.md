@@ -35,3 +35,25 @@ Singleplayer is the intended first test. Multi-player stage samples are aggregat
 The Forge CE JAR from the user's environment was not available for direct bytecode validation;
 the NeoForge CE 2.3.8 JAR and Forge CE public source informed the hook choices.
 Do not merge this branch as-is. First analyze results, then make a minimal production fix.
+
+## DIAG.2 — isolate rear-angle grace
+
+The first Forge capture (EF 20.15.2 / CE 2.3.8.1) showed client 45-degree
+geometry records but no observed server 45-degree records. At server tick 227,
+geometry passed; at tick 232, a 35.43-degree angle was rejected against 30 degrees.
+The adjacent client samples passed at 5.40 and 4.88 degrees. Server target search
+also returned NONE repeatedly; that is a separate, still unmodified bottleneck.
+
+Replace the shared equals-based WeakHashMap with separate client/server weak
+reference-identity registries. Distinct equal-ID executors cannot borrow or clear
+one another's grace. Existing 30/45 degrees, 10 ticks, full server eligibility
+requirement, distance and target selection are unchanged.
+
+New GRACE_OBSERVE samples report strict=true/false and age (0 = newly armed or
+refreshed; -1 = no active grace). GRACE_CLEAR reports removal of a slot. GEOMETRY
+continues to report the effective limit. Logs remain sampled, not full traces.
+Repeat the same Husk test with diag2, aiming to observe server limit=45 after a
+strict pass, and record the remaining TARGET NONE / rejection patterns. Compare
+against the first capture without altering weapons, configs or camera conditions.
+Runtime reproduction of the suspected old key collision is not established;
+regression tests cover equal-but-distinct executor/target identities and expiry.

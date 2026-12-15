@@ -1,5 +1,9 @@
 package dev.nire9734.epicfightposture;
 
+import java.lang.ref.WeakReference;
+import java.util.ArrayList;
+import java.util.List;
+
 /**
  * Pure math for weapon-scaled execution and assassination ranges.
  *
@@ -129,9 +133,14 @@ public final class ExecutionRangePolicy {
         private java.lang.ref.WeakReference<T> target = new java.lang.ref.WeakReference<>(null);
         private long lastStrictTick;
 
-        float angleLimit(T current, long tick, float nativeLimit) {
+        long activeAge(T current, long tick) {
             long age = tick - lastStrictTick;
-            if (current != null && target.get() == current && age >= 0 && age <= REAR_GRACE_TICKS) {
+            return current != null && target.get() == current && age >= 0 && age <= REAR_GRACE_TICKS
+                    ? age : -1;
+        }
+
+        float angleLimit(T current, long tick, float nativeLimit) {
+            if (activeAge(current, tick) >= 0) {
                 return REAR_HOLD_RADIANS;
             }
             clear();
@@ -153,6 +162,61 @@ public final class ExecutionRangePolicy {
         void clear() {
             target.clear();
             lastStrictTick = 0;
+        }
+    }
+
+    /**
+     * One registry per logical side. Neither Minecraft entity IDs nor equals/hashCode
+     * identify a live executor instance (integrated client and server can share IDs).
+     * Weak references avoid retaining unloaded entities; the small set of active
+     * executors is pruned on each operation. Never use WeakHashMap<Entity, ...>.
+     */
+    static final class RearGraceRegistry<T> {
+        private record Slot<T>(WeakReference<T> executor, RearGrace<T> grace) {}
+        private final List<Slot<T>> slots = new ArrayList<>();
+
+        private Slot<T> find(T executor) {
+            Slot<T> found = null;
+            var iterator = slots.iterator();
+            while (iterator.hasNext()) {
+                Slot<T> slot = iterator.next();
+                T owner = slot.executor().get();
+                if (owner == null) iterator.remove();
+                else if (owner == executor) found = slot;
+            }
+            return found;
+        }
+
+        synchronized float angleLimit(T executor, T target, long tick, float nativeLimit) {
+            Slot<T> slot = find(executor);
+            if (slot == null) return nativeLimit;
+            long age = slot.grace().activeAge(target, tick);
+            if (age >= 0) return REAR_HOLD_RADIANS;
+            slots.remove(slot);
+            return nativeLimit;
+        }
+
+        /** Returns active grace age, or -1 when no grace remains. */
+        synchronized long observe(T executor, T target, long tick, boolean eligible, boolean strict) {
+            Slot<T> slot = find(executor);
+            if (executor == null || target == null || !eligible) {
+                if (slot != null) slots.remove(slot);
+                return -1;
+            }
+            if (slot == null) {
+                if (!strict) return -1;
+                slot = new Slot<>(new WeakReference<>(executor), new RearGrace<>());
+                slots.add(slot);
+            }
+            slot.grace().observe(target, tick, true, strict);
+            long age = slot.grace().activeAge(target, tick);
+            if (age < 0) slots.remove(slot);
+            return age;
+        }
+
+        synchronized boolean clear(T executor) {
+            Slot<T> slot = find(executor);
+            return slot != null && slots.remove(slot);
         }
     }
 

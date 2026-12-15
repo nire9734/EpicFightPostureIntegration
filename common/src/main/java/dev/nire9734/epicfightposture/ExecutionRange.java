@@ -12,8 +12,6 @@ import yesman.epicfight.api.collider.Collider;
 import yesman.epicfight.world.capabilities.EpicFightCapabilities;
 import yesman.epicfight.world.capabilities.item.CapabilityItem;
 
-import java.util.Map;
-import java.util.WeakHashMap;
 import java.util.function.DoubleSupplier;
 import java.util.function.BooleanSupplier;
 
@@ -75,10 +73,24 @@ public final class ExecutionRange {
         return ExecutionRangePolicy.mobRearYawRadians(original, target.yBodyRot);
     }
 
-    // Client and server entities are distinct weak keys, including in an integrated
-    // server. Each executor tracks only one target; no client packet can set server state.
-    private static final Map<LivingEntity, ExecutionRangePolicy.RearGrace<LivingEntity>> REAR_GRACE =
-            new WeakHashMap<>();
+    // Explicit logical-side isolation AND weak reference identity. Equal Minecraft
+    // entity IDs must never let a client lookup clear an integrated server's grace.
+    private static final ExecutionRangePolicy.RearGraceRegistry<LivingEntity> CLIENT_REAR_GRACE =
+            new ExecutionRangePolicy.RearGraceRegistry<>();
+    private static final ExecutionRangePolicy.RearGraceRegistry<LivingEntity> SERVER_REAR_GRACE =
+            new ExecutionRangePolicy.RearGraceRegistry<>();
+
+    private static ExecutionRangePolicy.RearGraceRegistry<LivingEntity> rearGrace(LivingEntity attacker) {
+        return attacker.level().isClientSide() ? CLIENT_REAR_GRACE : SERVER_REAR_GRACE;
+    }
+
+    private static void traceGrace(LivingEntity attacker, String stage, String detail) {
+        try {
+            AssassinationDiagnostics.record(attacker, stage, detail);
+        } catch (RuntimeException | LinkageError ignored) {
+            // Diagnostic output cannot alter eligibility.
+        }
+    }
 
     private static boolean mobRearPair(LivingEntity attacker, LivingEntity target) {
         return attacker instanceof Player && target != null && !(target instanceof Player)
@@ -124,14 +136,12 @@ public final class ExecutionRange {
 
     /** Consult grace only after the native execution-position distance check. */
     public static float assassinationAngleLimit(float nativeLimit, LivingEntity attacker, LivingEntity target) {
-        synchronized (REAR_GRACE) {
-            if (!mobRearPair(attacker, target)) {
-                REAR_GRACE.remove(attacker);
-                return nativeLimit;
-            }
-            var grace = REAR_GRACE.get(attacker);
-            return grace == null ? nativeLimit : grace.angleLimit(target, attacker.tickCount, nativeLimit);
+        if (attacker == null) return nativeLimit;
+        if (!mobRearPair(attacker, target)) {
+            clearAssassinationGrace(attacker);
+            return nativeLimit;
         }
+        return rearGrace(attacker).angleLimit(attacker, target, attacker.tickCount, nativeLimit);
     }
 
     /** Client records native geometry only; the HUD still requires CE's server reply.
@@ -148,19 +158,20 @@ public final class ExecutionRange {
     /** Server eligibility is authoritative; range, protection, weapon, combat state
      * and custom Mob restrictions are still evaluated by CE on every request. */
     public static void observeAssassinationEligibility(LivingEntity attacker, LivingEntity target, boolean passed) {
-        synchronized (REAR_GRACE) {
-            if (!passed || !mobRearPair(attacker, target)) {
-                REAR_GRACE.remove(attacker);
-                return;
-            }
-            REAR_GRACE.computeIfAbsent(attacker, ignored -> new ExecutionRangePolicy.RearGrace<>())
-                    .observe(target, attacker.tickCount, true, strictRearAngle(attacker, target));
+        if (attacker == null) return;
+        if (!passed || !mobRearPair(attacker, target)) {
+            clearAssassinationGrace(attacker);
+            return;
         }
+        boolean strict = strictRearAngle(attacker, target);
+        long age = rearGrace(attacker).observe(attacker, target, attacker.tickCount, true, strict);
+        traceGrace(attacker, "GRACE_OBSERVE", AssassinationDiagnostics.target(target)
+                + " strict=" + strict + " age=" + age);
     }
 
     public static void clearAssassinationGrace(LivingEntity attacker) {
-        synchronized (REAR_GRACE) {
-            REAR_GRACE.remove(attacker);
+        if (attacker != null && rearGrace(attacker).clear(attacker)) {
+            traceGrace(attacker, "GRACE_CLEAR", "removed=true");
         }
     }
 

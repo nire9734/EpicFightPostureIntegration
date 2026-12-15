@@ -133,6 +133,65 @@ class ExecutionRangePolicyTest {
         assertEquals(entry, grace.angleLimit(a, 30, entry), "clock rewind must not carry grace");
     }
 
+    // Mirrors Entity equality: distinct live objects with equal numeric IDs.
+    private record EqualEntity(int id) {}
+
+    @Test
+    void graceCannotBeClearedOrBorrowedByEqualExecutorOnSameSide() {
+        var registry = new ExecutionRangePolicy.RearGraceRegistry<EqualEntity>();
+        var a = new EqualEntity(1);
+        var b = new EqualEntity(1);
+        var target = new EqualEntity(2);
+        float entry = ExecutionRangePolicy.REAR_ENTRY_RADIANS;
+        float hold = ExecutionRangePolicy.REAR_HOLD_RADIANS;
+        assertEquals(a, b);
+        assertEquals(0L, registry.observe(a, target, 100, true, true));
+        assertEquals(entry, registry.angleLimit(b, target, 101, entry));
+        assertFalse(registry.clear(b));
+        assertEquals(hold, registry.angleLimit(a, target, 101, entry));
+        assertEquals(-1L, registry.observe(b, target, 101, true, false));
+        assertEquals(hold, registry.angleLimit(a, target, 102, entry));
+    }
+
+    @Test
+    void integratedClientAndServerGraceRemainIndependent() {
+        var client = new ExecutionRangePolicy.RearGraceRegistry<EqualEntity>();
+        var server = new ExecutionRangePolicy.RearGraceRegistry<EqualEntity>();
+        var clientPlayer = new EqualEntity(1);
+        var serverPlayer = new EqualEntity(1);
+        var clientMob = new EqualEntity(2);
+        var serverMob = new EqualEntity(2);
+        float entry = ExecutionRangePolicy.REAR_ENTRY_RADIANS;
+        float hold = ExecutionRangePolicy.REAR_HOLD_RADIANS;
+        assertEquals(0L, server.observe(serverPlayer, serverMob, 200, true, true));
+        assertEquals(0L, client.observe(clientPlayer, clientMob, 211, true, true));
+        assertTrue(client.clear(clientPlayer));
+        assertEquals(hold, server.angleLimit(serverPlayer, serverMob, 205, entry));
+        assertEquals(5L, server.observe(serverPlayer, serverMob, 205, true, false));
+        assertEquals(hold, server.angleLimit(serverPlayer, serverMob, 210, entry));
+        assertEquals(entry, server.angleLimit(serverPlayer, serverMob, 211, entry));
+    }
+
+    @Test
+    void registryDoesNotTransferGraceToReplacementTargetOrRenewWidenedPass() {
+        var registry = new ExecutionRangePolicy.RearGraceRegistry<EqualEntity>();
+        var player = new EqualEntity(1);
+        var original = new EqualEntity(2);
+        var replacement = new EqualEntity(2);
+        float entry = ExecutionRangePolicy.REAR_ENTRY_RADIANS;
+        float hold = ExecutionRangePolicy.REAR_HOLD_RADIANS;
+        registry.observe(player, original, 30, true, true);
+        assertEquals(entry, registry.angleLimit(player, replacement, 31, entry));
+        assertEquals(entry, registry.angleLimit(player, original, 31, entry));
+        registry.observe(player, replacement, 40, true, true);
+        assertEquals(10L, registry.observe(player, replacement, 50, true, false));
+        assertEquals(entry, registry.angleLimit(player, replacement, 51, entry));
+        registry.observe(player, replacement, 60, true, true);
+        assertEquals(hold, registry.angleLimit(player, replacement, 60, entry));
+        assertEquals(-1L, registry.observe(player, replacement, 61, false, true));
+        assertEquals(entry, registry.angleLimit(player, replacement, 61, entry));
+    }
+
     @Test
     void vanillaFriendlyFireRestrictionCannotBeBypassed() {
         assertFalse(ExecutionRangePolicy.allowsExecution(true, true, true, false));
