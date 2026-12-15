@@ -505,23 +505,20 @@ public final class VanillaHumanoidCompat {
      * Returning a null patch makes EntityPatchProvider.hasCapability() false.
      */
     private static Function<Entity, Supplier<EntityPatch<?>>> guardedHumanoidFactory() {
-        return entity -> !(entity instanceof LivingEntity)
-                || !PostureServerConfig.isAutomaticCompatibilityAllowed(EntityType.getKey(entity.getType()))
-                || PostureServerConfig.isExplicitlyBlacklisted(EntityType.getKey(entity.getType()))
-                ? () -> null : AutomaticPatchSafety.guardedSupplier(
-                true,
-                STRUCTURAL_MULTIPART.get(entity.getClass()), entity::isMultipartEntity,
-                LightweightHumanoidPatch::new);
+        return entity -> canPreparePatch(entity)
+                ? LightweightHumanoidPatch::new : () -> null;
     }
 
     private static Function<Entity, Supplier<EntityPatch<?>>> guardedSpiderFactory() {
-        return entity -> !(entity instanceof LivingEntity)
-                || !PostureServerConfig.isAutomaticCompatibilityAllowed(EntityType.getKey(entity.getType()))
-                || PostureServerConfig.isExplicitlyBlacklisted(EntityType.getKey(entity.getType()))
-                ? () -> null : AutomaticPatchSafety.guardedSupplier(
-                true,
-                STRUCTURAL_MULTIPART.get(entity.getClass()), entity::isMultipartEntity,
-                LightweightSpiderPatch::new);
+        return entity -> canPreparePatch(entity)
+                ? LightweightSpiderPatch::new : () -> null;
+    }
+
+    private static boolean canPreparePatch(Entity entity) {
+        return entity instanceof LivingEntity
+                && AutomaticPatchSafety.canAttach(true, STRUCTURAL_MULTIPART.get(entity.getClass()),
+                        entity::isMultipartEntity)
+                && PostureServerConfig.canPrepareAutomaticPatch(EntityType.getKey(entity.getType()));
     }
 
     private static boolean isLocallyExcluded(ResourceLocation id) {

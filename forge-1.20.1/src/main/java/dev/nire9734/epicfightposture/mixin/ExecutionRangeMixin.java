@@ -1,6 +1,9 @@
 package dev.nire9734.epicfightposture.mixin;
 
 import dev.nire9734.epicfightposture.ExecutionRange;
+import dev.nire9734.epicfightposture.compat.humanoid.LightweightHumanoidPatch;
+import dev.nire9734.epicfightposture.compat.humanoid.VanillaHumanoidCompat;
+import dev.nire9734.epicfightposture.compat.spider.LightweightSpiderPatch;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
@@ -30,6 +33,20 @@ public abstract class ExecutionRangeMixin {
             "Lnet/shelmarow/combat_evolution/execution/ExecutionHandler;targetIsInRange(Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/world/entity/LivingEntity;DDD)Z";
     private static final String BEHIND =
             "Lnet/shelmarow/combat_evolution/execution/ExecutionHandler;isBehindTarget(Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/world/entity/LivingEntity;D)Z";
+
+    // A prepared lightweight patch is not an active CE target. CE's native
+    // humanoid-armature check alone would otherwise admit a policy-disabled one.
+    // Leave native and addon-owned patches entirely unchanged.
+    @Inject(method = "isTargetSupported", at = @At("HEAD"), cancellable = true)
+    private static void efpi$requireActiveAutomaticPatch(LivingEntityPatch<?> executorPatch,
+                                                         LivingEntityPatch<?> targetPatch,
+                                                         CallbackInfoReturnable<Boolean> cir) {
+        if ((targetPatch instanceof LightweightHumanoidPatch || targetPatch instanceof LightweightSpiderPatch)
+                && (targetPatch.getOriginal() == null
+                    || !VanillaHumanoidCompat.isCompatibilityEnabled(targetPatch.getOriginal().getType()))) {
+            cir.setReturnValue(false);
+        }
+    }
 
     // CE calls canExecute for HUD, eligibility requests and actual server actions.
     @Inject(method = "canExecute", at = @At("HEAD"), cancellable = true)

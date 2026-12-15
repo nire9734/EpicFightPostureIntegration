@@ -435,9 +435,10 @@ public final class NeoForgeAutoCompatibility {
     }
 
     private static boolean isSafePatchTarget(LivingEntity entity) {
-        return NeoForgeServerSettings.allows(BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()))
-                && AutomaticPatchSafety.canAttach(true, STRUCTURAL_MULTIPART.get(entity.getClass()),
-                        entity::isMultipartEntity);
+        return AutomaticPatchSafety.canAttach(true, STRUCTURAL_MULTIPART.get(entity.getClass()),
+                        entity::isMultipartEntity)
+                && NeoForgeServerSettings.canPrepareAutomaticPatch(
+                        BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()));
     }
 
     @SuppressWarnings("unchecked")

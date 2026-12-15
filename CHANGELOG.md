@@ -18,6 +18,7 @@ Each release lists **Added**, **Changed**, **Fixed** and **Removed** items. A **
 - PvE balance and native non-guard skill costs are unchanged.
 
 ### Fixed
+- Automatic compatibility now prepares safe client patches even if initial server settings have not arrived, while keeping their combat, execution and special-rendering gates disabled until authorized. Addresses missing Posture bars on saved mobs after world reload (runtime validation pending). The login log includes one aggregate pre-policy preparation count; no individual identifiers or new network messages.
 - PvP guard-break loops: a confirmed break now restores a minimum of 30% maximum stamina once when the native break ends, followed by 20 ticks of immunity to additional EFPI posture drains (HP damage and native stun/skill behavior remain unchanged). Pending hits at the wakeup boundary cannot immediately re-break a zero-stamina player. A 100-tick failsafe releases EFPI's recovery lock if the native break never ends; it does not cancel the native animation or alter execution eligibility. No recovery grant during or after a detected CE execution, or on failed neutralization. Ordinary paid guard costs remain native-controlled. This is an unreleased balance change, requiring runtime validation.
 
 ## 3.3.0

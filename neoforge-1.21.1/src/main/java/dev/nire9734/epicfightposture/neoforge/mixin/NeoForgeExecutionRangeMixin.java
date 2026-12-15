@@ -1,6 +1,9 @@
 package dev.nire9734.epicfightposture.neoforge.mixin;
 
 import dev.nire9734.epicfightposture.ExecutionRange;
+import dev.nire9734.epicfightposture.neoforge.compat.NeoForgeAutoCompatibility;
+import dev.nire9734.epicfightposture.neoforge.compat.NeoForgeLightweightHumanoidPatch;
+import dev.nire9734.epicfightposture.neoforge.compat.NeoForgeLightweightSpiderPatch;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
@@ -30,6 +33,20 @@ public abstract class NeoForgeExecutionRangeMixin {
             "Lnet/shelmarow/combat_evolution/execution/ExecutionHandler;targetIsInRange(Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/world/entity/LivingEntity;DDD)Z";
     private static final String BEHIND =
             "Lnet/shelmarow/combat_evolution/execution/ExecutionHandler;isBehindTarget(Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/world/entity/LivingEntity;D)Z";
+
+    // A prepared lightweight patch is not an active CE target. CE's native
+    // humanoid-armature check alone would otherwise admit a policy-disabled one.
+    // Leave native and addon-owned patches entirely unchanged.
+    @Inject(method = "isTargetSupported", at = @At("HEAD"), cancellable = true)
+    private static void efpi$requireActiveAutomaticPatch(LivingEntityPatch<?> executorPatch,
+                                                         LivingEntityPatch<?> targetPatch,
+                                                         CallbackInfoReturnable<Boolean> cir) {
+        if ((targetPatch instanceof NeoForgeLightweightHumanoidPatch<?> || targetPatch instanceof NeoForgeLightweightSpiderPatch<?>)
+                && (targetPatch.getOriginal() == null
+                    || !NeoForgeAutoCompatibility.isEnabled(targetPatch.getOriginal().getType()))) {
+            cir.setReturnValue(false);
+        }
+    }
 
     // CE calls canExecute for HUD, eligibility requests and actual server actions.
     @Inject(method = "canExecute", at = @At("HEAD"), cancellable = true)

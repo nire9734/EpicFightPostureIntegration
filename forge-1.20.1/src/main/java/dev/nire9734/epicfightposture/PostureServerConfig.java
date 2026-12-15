@@ -22,6 +22,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /** Server-authoritative posture tuning and cached compatibility policy. */
 @Mod.EventBusSubscriber(modid = EpicFightPostureIntegration.MODID, bus = Mod.EventBusSubscriber.Bus.MOD)
@@ -86,6 +87,7 @@ public final class PostureServerConfig {
     private static volatile Set<String> modAllowlist = Set.of();
     private static volatile Set<String> modDenylist = Set.of();
     private static volatile Snapshot remoteSnapshot;
+    private static final AtomicInteger EARLY_PATCH_APPROVALS = new AtomicInteger();
 
     static {
         BUILDER.push("posture");
@@ -313,6 +315,22 @@ public final class PostureServerConfig {
         return PostureConfigPolicy.allowsAutomatic(true, entityId.getNamespace(), allow, deny);
     }
 
+    /**
+     * The Epic Fight capability factory runs once during entity construction.
+     * Do not mistake absent client policy for a permanent construction veto.
+     * This does not authorize stuns, execution, rendering or server posture.
+     */
+    public static boolean canPrepareAutomaticPatch(ResourceLocation id) {
+        boolean localSafetyAllows = id != null && isLocalAutomaticCompatibilityEnabled()
+                && !isExplicitlyBlacklisted(id);
+        if (!localSafetyAllows) return false;
+        boolean waiting = effectiveClientSnapshot() == CLIENT_FAIL_CLOSED_DEFAULTS;
+        boolean permitted = PostureConfigPolicy.canPreparePatch(true, waiting,
+                isAutomaticCompatibilityAllowed(id));
+        if (permitted && waiting) EARLY_PATCH_APPROVALS.incrementAndGet();
+        return permitted;
+    }
+
     /** Before login, safely stage renderers; after login, do not stage server-disabled targets. */
     public static boolean mayPrepareAutomaticCompatibility(ResourceLocation entityId) {
         if (entityId == null || !isLocalAutomaticCompatibilityEnabled()
@@ -372,7 +390,12 @@ public final class PostureServerConfig {
     /** Installs server-authoritative settings received by a logical client. */
     public static void applyRemoteSnapshot(Snapshot snapshot) {
         if (FMLEnvironment.dist == Dist.CLIENT) {
+            boolean firstPolicy = remoteSnapshot == null && snapshot != null;
             remoteSnapshot = snapshot;
+            if (firstPolicy) {
+                LOGGER.info("EFPI received server settings; {} automatic patch preparation(s) approved before policy sync",
+                        EARLY_PATCH_APPROVALS.getAndSet(0));
+            }
         }
     }
 
@@ -380,6 +403,7 @@ public final class PostureServerConfig {
     public static void clearRemoteSnapshot() {
         if (FMLEnvironment.dist == Dist.CLIENT) {
             remoteSnapshot = null;
+            EARLY_PATCH_APPROVALS.set(0);
         }
     }
 

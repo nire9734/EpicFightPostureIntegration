@@ -9,6 +9,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 import net.minecraft.resources.ResourceLocation;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.fml.LogicalSide;
@@ -64,6 +65,7 @@ public final class NeoForgeServerSettings {
     private static volatile LocalSettings local;
     private static volatile boolean localConfigReady;
     private static volatile Snapshot remote;
+    private static final AtomicInteger EARLY_PATCH_APPROVALS = new AtomicInteger();
 
     public static synchronized void invalidateLocal() {
         local = null;
@@ -195,6 +197,17 @@ public final class NeoForgeServerSettings {
                 && !isLocalSafetyExcluded(id) && effectiveSnapshot().allows(id);
     }
 
+    /** Prepare a safe client attachment while waiting for policy, without activating it. */
+    public static boolean canPrepareAutomaticPatch(ResourceLocation id) {
+        boolean localSafetyAllows = id != null && isLocalAutomaticCompatibilityEnabled()
+                && !isLocalSafetyExcluded(id);
+        if (!localSafetyAllows) return false;
+        boolean waiting = effectiveSnapshot() == CLIENT_FAIL_CLOSED;
+        boolean permitted = PostureConfigPolicy.canPreparePatch(true, waiting, allows(id));
+        if (permitted && waiting) EARLY_PATCH_APPROVALS.incrementAndGet();
+        return permitted;
+    }
+
     /** A local OFF is an opt-out even if the remote server enables automation. */
     public static boolean isLocalAutomaticCompatibilityEnabled() {
         if (!localConfigReady) return false;
@@ -226,11 +239,21 @@ public final class NeoForgeServerSettings {
     }
 
     public static void applyRemoteSnapshot(Snapshot snapshot) {
-        if (FMLEnvironment.dist == Dist.CLIENT) remote = snapshot;
+        if (FMLEnvironment.dist == Dist.CLIENT) {
+            boolean firstPolicy = remote == null && snapshot != null;
+            remote = snapshot;
+            if (firstPolicy) {
+                LOGGER.info("EFPI received server settings; {} automatic patch preparation(s) approved before policy sync",
+                        EARLY_PATCH_APPROVALS.getAndSet(0));
+            }
+        }
     }
 
     public static void clearRemoteSnapshot() {
-        if (FMLEnvironment.dist == Dist.CLIENT) remote = null;
+        if (FMLEnvironment.dist == Dist.CLIENT) {
+            remote = null;
+            EARLY_PATCH_APPROVALS.set(0);
+        }
     }
 
     private static Set<String> parseNamespaces(List<? extends String> entries, String configPath) {
