@@ -2,6 +2,8 @@ package dev.nire9734.epicfightposture.compat.golem;
 
 import dev.nire9734.epicfightposture.animation.GolemAnimations;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.tags.TagKey;
 import net.minecraft.world.phys.Vec3;
 import net.shelmarow.combat_evolution.execution.ExecutionTypeManager;
 import net.shelmarow.combat_evolution.gameassets.ExecutionSkillAnimations;
@@ -29,6 +31,14 @@ public final class GolemExecutionSupport {
                 && available(GolemAnimations.GOLEM_EXECUTED_FULL)
                 && available(GolemAnimations.GOLEM_EXECUTED_FULL2)
                 && available(GolemAnimations.GOLEM_ASSASSINATION);
+    }
+
+    /** CE's default Mob eligibility, evaluated directly to avoid interface-super
+     * dispatch from a merged Mixin. The loader supplies CE's own boss tag. */
+    public static boolean canBeAssassinate(LivingEntityPatch<?> targetPatch, TagKey<EntityType<?>> bosses) {
+        return isCompatible(targetPatch)
+                && targetPatch.getOriginal() instanceof Mob mob && mob.getTarget() == null
+                && !mob.getType().is(bosses);
     }
 
     private static boolean available(AnimationAccessor<? extends StaticAnimation> animation) {

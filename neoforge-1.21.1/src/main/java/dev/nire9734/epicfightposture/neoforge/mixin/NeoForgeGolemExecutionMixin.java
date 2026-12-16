@@ -1,6 +1,7 @@
 package dev.nire9734.epicfightposture.neoforge.mixin;
 
 import dev.nire9734.epicfightposture.animation.GolemAnimations;
+import net.neoforged.neoforge.common.Tags;
 import dev.nire9734.epicfightposture.compat.golem.GolemExecutionSupport;
 import net.shelmarow.combat_evolution.ai.iml.CustomExecuteEntity;
 import net.shelmarow.combat_evolution.execution.ExecutionTypeManager;
@@ -46,7 +47,6 @@ public abstract class NeoForgeGolemExecutionMixin implements CustomExecuteEntity
 
     @Override
     public boolean canBeAssassinate(LivingEntityPatch<?> executorPatch, LivingEntityPatch<?> targetPatch) {
-        return GolemExecutionSupport.isCompatible(targetPatch)
-                && CustomExecuteEntity.super.canBeAssassinate(executorPatch, targetPatch);
+        return GolemExecutionSupport.canBeAssassinate(targetPatch, Tags.EntityTypes.BOSSES);
     }
 }
