@@ -24,7 +24,8 @@ public abstract class NeoForgeExecutionKeyRangeMixin {
     @Redirect(method = "onKeyInput", at = @At(value = "INVOKE", target = LOOKED_AT), require = 0)
     private static LivingEntity efpi$keyLookRange(Player player, double range) {
         LivingEntity nativeTarget = ExecutionHandler.getEntityLookedAt(player, ExecutionRange.scaled(player, range));
-        if (nativeTarget != null || AssassinationTargetTolerance.usesDedicatedSelector()) return nativeTarget;
+        if (nativeTarget != null || AssassinationTargetTolerance.usesDedicatedSelector())
+            return ExecutionRange.executionLookAllows(player, nativeTarget, range) ? nativeTarget : null;
         return AssassinationTargetTolerance.legacy(player);
     }
 }

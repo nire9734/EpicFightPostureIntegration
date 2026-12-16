@@ -145,7 +145,7 @@ public abstract class ExecutionHudRangeMixin {
     @Redirect(method = "onPlayerClientTick", at = @At(value = "INVOKE", target = LOOKED_AT), require = 0)
     private static LivingEntity efpi$hudLookRange(Player player, double range) {
         return Boolean.TRUE.equals(efpi$assassinationPass.get()) ? null
-                : ExecutionHandler.getEntityLookedAt(player, ExecutionRange.scaled(player, range));
+                : ExecutionRange.executionLook(player, range);
     }
 
     @ModifyArg(method = "onPlayerClientTick", at = @At(value = "INVOKE", target = IN_RANGE), index = 3, require = 0)

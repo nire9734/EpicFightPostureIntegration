@@ -65,6 +65,11 @@ public final class AssassinationTargetTolerance {
             source = nativeTarget == null ? "NONE" : "NATIVE";
             clear(player);
         }
+        if (!ExecutionRange.assassinationSurfaceAllows(player, selected, NATIVE_RANGE)) {
+            clear(player);
+            selected = null;
+            source = "OUT_OF_RANGE";
+        }
         trace(player, "TARGET", selected, source);
         return selected;
     }
@@ -96,6 +101,11 @@ public final class AssassinationTargetTolerance {
             source = nativeTarget == null ? "NONE" : "MATCH";
             clear(player);
         }
+        if (!ExecutionRange.assassinationSurfaceAllows(player, selected, NATIVE_RANGE)) {
+            clear(player);
+            selected = null;
+            source = "OUT_OF_RANGE";
+        }
         if (AssassinationDiagnostics.ENABLED) {
             AssassinationDiagnostics.record(player, "CROSSHAIR_MATCH",
                     "hit=" + (hit == null ? "NONE" : hit.getType()) + " target="
@@ -124,6 +134,11 @@ public final class AssassinationTargetTolerance {
             } catch (RuntimeException | LinkageError ignored) {
                 // A failed fallback leaves the native miss in place.
             }
+        }
+        if (!ExecutionRange.assassinationSurfaceAllows(player, selected, NATIVE_RANGE)) {
+            clear(player);
+            selected = null;
+            source = "OUT_OF_RANGE";
         }
         trace(player, "LEGACY_TARGET", selected, source);
         return selected;
@@ -205,6 +220,7 @@ public final class AssassinationTargetTolerance {
             // native rejection. Never override it or select behind that entity.
             if (heldOnly != null || (!legacy && exactDistance <= NATIVE_RANGE * NATIVE_RANGE + EPS)
                     || !(exact instanceof LivingEntity target) || !candidate(player, target)
+                    || !ExecutionRange.assassinationSurfaceAllows(player, target, NATIVE_RANGE)
                     || !withinRange(exactDistance, fallbackRange(player, target))
                     || !unobstructed(player, entities, target, eye, exactPoint)) return null;
             return target;
@@ -214,7 +230,8 @@ public final class AssassinationTargetTolerance {
         double bestDistance = Double.POSITIVE_INFINITY;
         for (Entity entity : entities) {
             if (!(entity instanceof LivingEntity target) || !candidate(player, target)
-                    || (heldOnly != null && target != heldOnly)) continue;
+                    || (heldOnly != null && target != heldOnly)
+                    || !ExecutionRange.assassinationSurfaceAllows(player, target, NATIVE_RANGE)) continue;
             AABB box = target.getBoundingBox();
             double targetRange = fallbackRange(player, target);
             if (!Double.isFinite(targetRange)) continue;
@@ -234,8 +251,9 @@ public final class AssassinationTargetTolerance {
     }
 
     private static double fallbackRange(Player player, LivingEntity target) {
-        return ExecutionRange.usesAssassinationSurface(player, target)
-                ? ExecutionRange.mobAssassinationSearchRange(player, NATIVE_RANGE)
+        return ExecutionRange.usesSurfaceDistance(player, target)
+                ? ExecutionRange.mobAssassinationSurfaceRange(player, NATIVE_RANGE)
+                    + player.getEyePosition().distanceTo(player.position())
                 : ExecutionRange.mobAssassinationRange(player, target, NATIVE_RANGE);
     }
 

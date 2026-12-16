@@ -11,6 +11,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.AABB;
 import net.shelmarow.combat_evolution.execution.ExecutionTypeManager;
+import net.shelmarow.combat_evolution.execution.ExecutionHandler;
 import yesman.epicfight.api.collider.Collider;
 import yesman.epicfight.world.capabilities.EpicFightCapabilities;
 import yesman.epicfight.world.capabilities.item.CapabilityItem;
@@ -140,7 +141,7 @@ public final class ExecutionRange {
                 box.minX, box.minY, box.minZ, box.maxX, box.maxY, box.maxZ);
     }
 
-    public static boolean usesAssassinationSurface(LivingEntity attacker, LivingEntity target) {
+    public static boolean usesSurfaceDistance(LivingEntity attacker, LivingEntity target) {
         try {
             return ExecutionRangePolicy.isEnabled(multiplier(attacker)) && ordinaryMobBox(attacker, target);
         } catch (RuntimeException | LinkageError failure) {
@@ -153,7 +154,7 @@ public final class ExecutionRange {
     public static Vec3 executionOffset(LivingEntity executor, LivingEntity target,
                                        ExecutionTypeManager.Type type, Vec3 offset) {
         try {
-            if (offset == null || type == null || !usesAssassinationSurface(executor, target)) return offset;
+            if (offset == null || type == null || !usesSurfaceDistance(executor, target)) return offset;
             if (!(type == ExecutionTypeManager.SWORD_TYPE || type == ExecutionTypeManager.DAGGER_TYPE
                     || type == ExecutionTypeManager.TACHI_TYPE || type == ExecutionTypeManager.SPEAR_TYPE
                     || type == ExecutionTypeManager.GREATSWORD_TYPE || type == ExecutionTypeManager.COLOSSALSWORD_TYPE
@@ -174,8 +175,8 @@ public final class ExecutionRange {
         if (!mobRearPair(attacker, target)) return false;
         // Apply PvE range scaling once at the common predicate, including newer
         // CE's dedicated HUD path which bypasses the legacy ModifyArg hook.
-        boolean surface = usesAssassinationSurface(attacker, target);
-        range = surface ? mobAssassinationSearchRange(attacker, range)
+        boolean surface = usesSurfaceDistance(attacker, target);
+        range = surface ? mobAssassinationSurfaceRange(attacker, range)
                 : mobAssassinationRange(attacker, target, range);
         double distanceSquared = surface ? surfaceDistanceSquared(attacker, target)
                 : executionPosition == null ? Double.NaN : attacker.position().distanceToSqr(executionPosition);
@@ -290,8 +291,8 @@ public final class ExecutionRange {
         return mobAssassinationRangeForWidth(attacker, target == null ? Double.NaN : target.getBbWidth(), nativeRange);
     }
 
-    /** Ray acquisition already intersects the box surface; no extra width allowance. */
-    public static double mobAssassinationSearchRange(Entity attacker, double nativeRange) {
+    /** Common surface threshold for both ray selection and final rear geometry. */
+    public static double mobAssassinationSurfaceRange(Entity attacker, double nativeRange) {
         double base = mobAssassinationRangeForWidth(attacker, Double.NaN, nativeRange);
         try {
             return ExecutionRangePolicy.isEnabled(multiplier(attacker))
@@ -299,6 +300,39 @@ public final class ExecutionRange {
         } catch (RuntimeException | LinkageError failure) {
             return base;
         }
+    }
+
+    /** Broad phase only. Preserve reach for CE custom anchors, and allow the eye
+     * ray to approach from above the player's feet. Every ordinary candidate
+     * is then checked against the same surface threshold as rear geometry. */
+    public static double mobAssassinationSearchRange(Entity attacker, double nativeRange) {
+        double legacy = mobAssassinationRangeForWidth(attacker,
+                2.0D * (ExecutionRangePolicy.STANDARD_HALF_WIDTH + ExecutionRangePolicy.MAX_SIZE_BONUS),
+                nativeRange);
+        if (attacker instanceof LivingEntity living && ExecutionRangePolicy.isEnabled(multiplier(attacker))) {
+            return Math.max(legacy, mobAssassinationSurfaceRange(attacker, nativeRange)
+                    + living.getEyePosition().distanceTo(living.position()));
+        }
+        return legacy;
+    }
+
+    public static boolean assassinationSurfaceAllows(Player player, LivingEntity target, double nativeRange) {
+        if (target == null || !usesSurfaceDistance(player, target)) return true;
+        return ExecutionRangePolicy.rearDistanceAllowed(surfaceDistanceSquared(player, target),
+                mobAssassinationSurfaceRange(player, nativeRange));
+    }
+
+    /** Preserve native target priority and line-of-sight. A rejected native
+     * target is never substituted with a different target by this helper. */
+    public static LivingEntity executionLook(Player player, double nativeRange) {
+        LivingEntity target = ExecutionHandler.getEntityLookedAt(player, scaled(player, nativeRange));
+        return executionLookAllows(player, target, nativeRange) ? target : null;
+    }
+
+    public static boolean executionLookAllows(Player player, LivingEntity target, double nativeRange) {
+        if (target == null || !usesSurfaceDistance(player, target)) return true;
+        return ExecutionRangePolicy.rearDistanceAllowed(surfaceDistanceSquared(player, target),
+                ExecutionRangePolicy.surfaceRange(scaled(player, nativeRange)));
     }
 
     private static double mobAssassinationRangeForWidth(Entity attacker, double width, double nativeRange) {

@@ -169,10 +169,10 @@ public abstract class NeoForgeExecutionRangeMixin {
         } catch (RuntimeException | LinkageError ignored) {}
     }
 
-    @ModifyArg(method = "tryExecute",
-            at = @At(value = "INVOKE", target = LOOKED_AT), index = 1, require = 0)
-    private static double efpi$lookRange(Player player, double range) {
-        return ExecutionRange.scaled(player, range);
+    @Redirect(method = "tryExecute",
+            at = @At(value = "INVOKE", target = LOOKED_AT), require = 0)
+    private static LivingEntity efpi$lookRange(Player player, double range) {
+        return ExecutionRange.executionLook(player, range);
     }
 
     // Older CE has no dedicated assassination selector. Align its search with
