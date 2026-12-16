@@ -117,10 +117,12 @@ public final class ExecutionRangePolicy {
                 ? nativeRange * ASSASSINATION_DISTANCE_FACTOR : nativeRange;
     }
 
-    // Only 40% of the weapon's ordinary reach advantage/disadvantage carries
-    // over to PvE assassination: 0.90..1.20 instead of 0.75..1.50.
+    // Preserve 60% of the ordinary weapon reach difference for PvE
+    // assassination: 0.85..1.30 instead of 0.75..1.50.
+    static final double ASSASSINATION_WEAPON_WEIGHT = 0.60D;
+
     static double assassinationWeaponFactor(double colliderReach) {
-        return 1.0D + 0.4D * (weaponFactor(colliderReach) - 1.0D);
+        return 1.0D + ASSASSINATION_WEAPON_WEIGHT * (weaponFactor(colliderReach) - 1.0D);
     }
 
     static double mobAssassinationRange(double nativeRange, double multiplier,

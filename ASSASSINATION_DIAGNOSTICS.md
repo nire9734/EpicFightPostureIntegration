@@ -183,3 +183,13 @@ integration into 3.3.1. Preserve the tested RC1 combat code and opt-in
 diagnostics, restore release artifact versions and document the policy.
 No CE dependency or protocol changes. Full per-weapon, obstruction and
 action-level runtime coverage is not established by the supplied logs.
+
+### Final weapon-distance tuning
+
+At the user's request, increase the PvE assassination weapon weight from
+0.40 to 0.60. The sword base remains 2.5 blocks. Standard-size targets at
+multiplier 1 now use 2.125..3.25 blocks; greatsword and spear use 3.25.
+Both loaders consume the same shared policy for fallback search and final
+PvE geometry. Keep angles, tolerance, grace, ordinary execution, PvP
+geometry, size bonus and multiplier rules unchanged. Updated shared
+regression expectations; the new tuning needs its own CI and runtime check.

@@ -99,25 +99,25 @@ class ExecutionRangePolicyTest {
 
     @Test
     void mobAssassinationCompressesWeaponDifferencesWithoutChangingExecution() {
-        assertEquals(2.3055555555555554, ExecutionRangePolicy.mobAssassinationRange(2, 1, DAGGER, 0.6), EPS);
+        assertEquals(2.2083333333333333, ExecutionRangePolicy.mobAssassinationRange(2, 1, DAGGER, 0.6), EPS);
         assertEquals(2.5, ExecutionRangePolicy.mobAssassinationRange(2, 1, SWORD, 0.6), EPS);
-        assertEquals(2.7777777777777777, ExecutionRangePolicy.mobAssassinationRange(2, 1, LONGSWORD, 0.6), EPS);
-        assertEquals(2.9722222222222223, ExecutionRangePolicy.mobAssassinationRange(2, 1, TACHI, 0.6), EPS);
-        assertEquals(3.0, ExecutionRangePolicy.mobAssassinationRange(2, 1, SPEAR, 0.6), EPS);
-        assertEquals(3.0, ExecutionRangePolicy.mobAssassinationRange(2, 1, GREATSWORD, 0.6), EPS);
-        assertEquals(2.25, ExecutionRangePolicy.mobAssassinationRange(2, 1, FIST, 0.6), EPS);
-        assertEquals(3.0, ExecutionRangePolicy.mobAssassinationRange(2, 1, 100, 0.6), EPS);
+        assertEquals(2.9166666666666667, ExecutionRangePolicy.mobAssassinationRange(2, 1, LONGSWORD, 0.6), EPS);
+        assertEquals(3.2083333333333333, ExecutionRangePolicy.mobAssassinationRange(2, 1, TACHI, 0.6), EPS);
+        assertEquals(3.25, ExecutionRangePolicy.mobAssassinationRange(2, 1, SPEAR, 0.6), EPS);
+        assertEquals(3.25, ExecutionRangePolicy.mobAssassinationRange(2, 1, GREATSWORD, 0.6), EPS);
+        assertEquals(2.125, ExecutionRangePolicy.mobAssassinationRange(2, 1, FIST, 0.6), EPS);
+        assertEquals(3.25, ExecutionRangePolicy.mobAssassinationRange(2, 1, 100, 0.6), EPS);
         assertEquals(6.0, ExecutionRangePolicy.range(4, 1, SPEAR), EPS);
     }
 
     @Test
     void mobAssassinationUsesConfiguredMultiplierAndBoundedSizeAllowance() {
-        assertEquals(6.0, ExecutionRangePolicy.mobAssassinationRange(2, 2, SPEAR, 0.6), EPS);
-        assertEquals(1.5, ExecutionRangePolicy.mobAssassinationRange(2, 0.5, SPEAR, 0.6), EPS);
+        assertEquals(6.5, ExecutionRangePolicy.mobAssassinationRange(2, 2, SPEAR, 0.6), EPS);
+        assertEquals(1.625, ExecutionRangePolicy.mobAssassinationRange(2, 0.5, SPEAR, 0.6), EPS);
         assertEquals(2.5, ExecutionRangePolicy.mobAssassinationRange(2, 0, SPEAR, 20), EPS);
         assertEquals(2.5, ExecutionRangePolicy.mobAssassinationRange(2, 1, Double.NaN, 0.6), EPS);
         assertEquals(3.175, ExecutionRangePolicy.mobAssassinationRange(2, 1, SWORD, 1.95), EPS);
-        assertEquals(9.0, ExecutionRangePolicy.mobAssassinationRange(2, 2, SPEAR, 20), EPS);
+        assertEquals(9.5, ExecutionRangePolicy.mobAssassinationRange(2, 2, SPEAR, 20), EPS);
     }
 
     @Test
