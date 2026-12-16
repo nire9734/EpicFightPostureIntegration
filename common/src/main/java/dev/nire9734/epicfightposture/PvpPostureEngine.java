@@ -94,8 +94,14 @@ public final class PvpPostureEngine<P> {
     }
     public boolean replacesGuardCost(P attacker, P defender, boolean projectile) {
         return attacker != defender && eligible(attacker) && eligible(defender)
+                && !protectsWakeup(defender)
                 && (!projectile || host.settings().projectileMultiplier() > 0);
     }
+    private boolean protectsWakeup(P defender) {
+        State state = states.get(defender);
+        return state != null && (state.ownsBreak || state.recoveryTicks > 0);
+    }
+
     public float guardCost(P defender, float impact, boolean projectile, boolean impactGuard) {
         Settings cfg = host.settings();
         return converted(defender, impact * (impactGuard ? cfg.impactDefender() : cfg.guardDefender())
@@ -109,7 +115,7 @@ public final class PvpPostureEngine<P> {
      * an actual payment exhausting stamina is an EFPI break. A canceled event
      * or a different resource failing keeps the native result and stamina. */
     public boolean afterGuardPayment(P defender, float before, boolean paid, boolean staminaRejected) {
-        if (!eligible(defender)) return paid;
+        if (!eligible(defender) || protectsWakeup(defender)) return paid;
         float after = host.stamina(defender);
         if ((!paid && staminaRejected) || (paid && after < before && after <= 0)) {
             host.setStamina(defender, 0);

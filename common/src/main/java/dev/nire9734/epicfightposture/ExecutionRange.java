@@ -1,6 +1,7 @@
 package dev.nire9734.epicfightposture;
 
 import net.minecraft.nbt.CompoundTag;
+import net.shelmarow.combat_evolution.ai.iml.CustomExecuteEntity;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.server.MinecraftServer;
@@ -11,6 +12,7 @@ import net.minecraft.world.phys.Vec3;
 import yesman.epicfight.api.collider.Collider;
 import yesman.epicfight.world.capabilities.EpicFightCapabilities;
 import yesman.epicfight.world.capabilities.item.CapabilityItem;
+import yesman.epicfight.world.capabilities.entitypatch.LivingEntityPatch;
 
 import java.util.function.DoubleSupplier;
 import java.util.function.BooleanSupplier;
@@ -102,10 +104,25 @@ public final class ExecutionRange {
         return attacker instanceof Player && target != null && !(target instanceof Player);
     }
 
+    /** CE 2.3.2 measures to the entity position, before custom positions were added. */
+    public static Vec3 mobExecutionPosition(LivingEntity attacker, LivingEntity target) {
+        var targetPatch = EpicFightCapabilities.getEntityPatch(target, LivingEntityPatch.class);
+        if (targetPatch instanceof CustomExecuteEntity custom) {
+            var attackerPatch = EpicFightCapabilities.getEntityPatch(attacker, LivingEntityPatch.class);
+            if (attackerPatch != null) {
+                try {
+                    Vec3 position = custom.getExecutionPosition(attackerPatch, targetPatch);
+                    if (position != null) return position;
+                } catch (NoSuchMethodError legacyCe) {
+                    return target.position();
+                }
+            }
+        }
+        return target.position();
+    }
+
     /**
-     * Called from a stable method-entry injection, not compiler-dependent
-     * local variables. CE supplies its own execution position, including
-     * CustomExecuteEntity offsets. Only the rear-angle geometry is changed.
+     * Called from the method-entry injection with the target position used by the installed CE version.
      */
     public static boolean mobRearGeometry(LivingEntity attacker, LivingEntity target,
                                           Vec3 executionPosition, double range) {

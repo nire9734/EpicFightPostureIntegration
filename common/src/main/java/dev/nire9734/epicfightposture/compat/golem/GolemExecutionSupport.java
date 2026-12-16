@@ -53,6 +53,18 @@ public final class GolemExecutionSupport {
         return null;
     }
 
+    /** Check the final CE type, including item, category and entity overrides. */
+    public static boolean allowsExecutionType(LivingEntityPatch<?> patch, ExecutionTypeManager.Type type) {
+        if (!isGolem(patch)) return true;
+        var animation = type == null ? null : type.executedAnimation();
+        if (!available(animation)) return false;
+        try {
+            return animation.get().getArmature().get() instanceof IronGolemArmature;
+        } catch (RuntimeException | LinkageError failure) {
+            return false;
+        }
+    }
+
     public static ExecutionTypeManager.Type replaceVictimAnimation(LivingEntityPatch<?> patch,
                                                                    ExecutionTypeManager.Type type) {
         if (!isCompatible(patch)) return type;

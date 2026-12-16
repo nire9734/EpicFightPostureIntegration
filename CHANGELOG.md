@@ -4,7 +4,7 @@ Each release lists **Added**, **Changed**, **Fixed** and **Removed** items. A **
 
 ## 3.3.1
 
-**Note:** Existing PvP settings are preserved. To adopt the new balance, set `hit_coefficient = 0.5`, `impact_attacker = 2`, `impact_defender = 4`, `parry_attacker = 3`, `armor_divisor = 30` and `regen_delay = 3` under `[pvp]`. The new `guard_armor_max_reduction` option is added automatically. No network protocol change.
+**Note:** Existing PvP settings are preserved. To adopt the new balance, set `hit_coefficient = 0.5`, `impact_attacker = 2`, `impact_defender = 4`, `parry_attacker = 3`, `armor_divisor = 30` and `regen_delay = 3` under `[pvp]`. The new `guard_armor_max_reduction` option is added automatically. Forge now requires Combat Evolution 2.3.6 or later within the 2.3 series. No network protocol change.
 
 ### Added
 - Native iron golem Posture, guard break, executions and rear assassination, with four original shared animation clips on Forge and NeoForge (runtime validation in progress).
@@ -12,7 +12,7 @@ Each release lists **Added**, **Changed**, **Fixed** and **Removed** items. A **
 
 ### Changed
 - PvE rear assassination is easier to aim and activate: horizontal body yaw, 45° entry, up to 60° for 15 ticks after the last strict pass, and a 2.5-block base distance. Weapon reach differences are reduced to 0.85–1.30x for assassination (2.125–3.25 blocks at default settings for standard-size targets); the existing server multiplier and large-target allowance still apply.
-- Forge and NeoForge share the assassination target fallback, distance calculation and target history. A slight aim miss allows 0.35 blocks of hitbox tolerance; the same target can be retained for up to 5 ticks within 0.60 blocks of tolerance, without renewing the deadline. The fallback checks blocks and intervening entities and does not replace CE's final eligibility checks. Native target selection retains priority; older CE versions use their legacy target and packet paths.
+- Forge and NeoForge share the assassination target fallback, distance calculation and target history. A slight aim miss allows 0.35 blocks of hitbox tolerance; CE versions with a dedicated assassination selector retain the same target for up to 5 ticks within 0.60 blocks of tolerance, without renewing the deadline. On legacy CE, the HUD and execution key use the server’s assassination search without target retention. The HUD checks guard-break execution separately. The fallback checks blocks and intervening entities and does not replace CE's final eligibility checks. Native target selection retains priority; older CE versions use their legacy target and packet paths.
 - Normal guard-break execution distance and native PvP rear geometry retain their existing rules. Disabling weapon-based range scaling removes weapon/config/size scaling, not the new PvE base range or rear geometry.
 - Assassination diagnostics are opt-in only (`-Defpi.assassinationDiagnostics=true`); no diagnostic actionbar or trace spam by default.
 - Reduced default PvP hit stamina damage (0.75 → 0.50) and parried-attacker cost (6 → 3 per Impact).
@@ -21,8 +21,9 @@ Each release lists **Added**, **Changed**, **Fixed** and **Removed** items. A **
 - PvE balance and native non-guard skill costs are unchanged.
 
 ### Fixed
+- Iron golem executions and assassinations check the final victim clip before starting. Weapon add-ons can supply their own golem-armature clips.
 - Automatic compatibility now prepares safe client patches even if initial server settings have not arrived, while keeping their combat, execution and special-rendering gates disabled until authorized. Addresses missing Posture bars on saved mobs after world reload (runtime validation pending). The login log includes one aggregate pre-policy preparation count; no individual identifiers or new network messages.
-- PvP guard-break loops: a confirmed break now restores a minimum of 30% maximum stamina once when the native break ends, followed by 20 ticks of immunity to additional EFPI posture drains (HP damage and native stun/skill behavior remain unchanged). Pending hits at the wakeup boundary cannot immediately re-break a zero-stamina player. A 100-tick failsafe releases EFPI's recovery lock if the native break never ends; it does not cancel the native animation or alter execution eligibility. No recovery grant during or after a detected CE execution, or on failed neutralization. Ordinary paid guard costs remain native-controlled. This is an unreleased balance change, requiring runtime validation.
+- PvP guard-break loops: a confirmed break now restores a minimum of 30% maximum stamina once when the native break ends, followed by 20 ticks of immunity to additional EFPI posture drains (HP damage and native stun/skill behavior remain unchanged). Pending hits at the wakeup boundary cannot immediately re-break a zero-stamina player. A 100-tick failsafe releases EFPI's recovery lock if the native break never ends; it does not cancel the native animation or alter execution eligibility. No recovery grant during or after a detected CE execution, or on failed neutralization. During wakeup protection, the defender pays Epic Fight’s native Guard and Impact Guard costs. This is an unreleased balance change, requiring runtime validation.
 
 ## 3.3.0
 

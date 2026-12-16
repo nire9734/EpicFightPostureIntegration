@@ -89,6 +89,31 @@ class PvpPostureEngineTest {
         assertTrue(e.accepts(a));e.onHit(a,20,20,5,3);
         assertTrue(a.stamina<4.5F);
     }
+    @Test void guardPaymentUsesNativeCostThroughWakeupProtection() {
+        var engine = new PvpPostureEngine<Fighter>(new Host());
+        var attacker = new Fighter();
+        var defender = new Fighter();
+        defender.stamina = .1F;
+        engine.onParried(defender, 1.8F, false);
+        engine.tick(defender);
+        defender.stunned = false;
+
+        assertFalse(engine.replacesGuardCost(attacker, defender, false));
+        engine.tick(defender);
+        assertEquals(4.5F, defender.stamina, .001F);
+        assertEquals(5.25F, engine.guardCost(defender, 7F, false, false), .001F);
+        assertFalse(engine.replacesGuardCost(attacker, defender, false));
+        assertFalse(engine.afterGuardPayment(defender, 4.5F, false, true));
+        assertEquals(4.5F, defender.stamina, .001F);
+
+        for (int tick = 1; tick < PvpPostureEngine.WAKEUP_PROTECTION_TICKS; tick++) {
+            engine.tick(defender);
+            assertFalse(engine.replacesGuardCost(attacker, defender, false));
+        }
+        engine.tick(defender);
+        assertTrue(engine.replacesGuardCost(attacker, defender, false));
+    }
+
     @Test void nativeGuardBreakAlsoRecoversWithoutRepeatedRefills(){
         var e=new PvpPostureEngine<Fighter>(new Host());var a=new Fighter();a.stamina=.2F;
         assertFalse(e.afterGuardPayment(a,.2F,false,true));a.stunned=true;e.tick(a);

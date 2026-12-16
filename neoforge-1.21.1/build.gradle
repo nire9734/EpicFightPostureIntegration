@@ -107,6 +107,7 @@ sourceSets {
             include 'dev/nire9734/epicfightposture/GuardPosturePolicyTest.java'
             include 'dev/nire9734/epicfightposture/PostureConfigEntriesTest.java'
             include 'dev/nire9734/epicfightposture/AutomaticPatchSafetyTest.java'
+            include 'dev/nire9734/epicfightposture/AutomaticPatchPreparationPolicyTest.java'
             include 'dev/nire9734/epicfightposture/PostureDeathSafetyTest.java'
             include 'dev/nire9734/epicfightposture/PostureRuntimeStateTest.java'
             include 'dev/nire9734/epicfightposture/PostureEngineTest.java'

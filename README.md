@@ -11,7 +11,7 @@ This README is for developers. Player documentation lives on the distribution pa
 | Minecraft | 1.20.1 | 1.21.1 |
 | Loader | Forge 47.4.10+ (47.x) | NeoForge 21.1.219+ (21.1.x) |
 | Epic Fight | 20.14.17–20.14.x, 20.15.1–20.15.x | 21.17.3.1–21.17.x |
-| Combat Evolution | 2.2.8–2.3.x | 2.3.2–2.3.x |
+| Combat Evolution | 2.3.6–2.3.x | 2.3.2–2.3.x |
 | Optional | GeckoLib 4.8.4, Lionfish API 3.0 | GeckoLib 4.9.3, Lionfish API 3.1 |
 | JDK | 17 | 21 |
 | Project | `forge-1.20.1/` | `neoforge-1.21.1/` |
@@ -78,7 +78,7 @@ Combat Evolution uses fixed ranges (4.0 blocks to execute, 2.0 to assassinate). 
 - **Large targets:** Combat Evolution measures to the target's center, so mobs wider than a player get up to 3 blocks extra (`width / 2 - 0.3`).
 - **Switch and multiplier:** `execution_range_scaling_enabled` disables weapon/config/size scaling, leaving the 2.5-block PvE assassination base and its rear geometry in effect. `execution_range_multiplier` (0.5–2.0) scales both ranges when enabled. The effective setting is synchronized to clients.
 - **Disabling executions:** use Combat Evolution's own `enabledExecution` / `enabledAssassination` and `executionItemBlacklist`; this mod only changes ranges.
-- **Shared PvE targeting:** `ExecutionRangePolicy`, `ExecutionRange` and `compat/AssassinationTargetTolerance` provide distance, 45° entry/60° hold (15 ticks), 0.35-block aim tolerance and five-tick target history (0.60-block hold tolerance). The fallback checks physical reach and obstruction; native CE selection and final eligibility retain priority. Both loader adapters support optional dedicated-selector hooks and legacy CE call sites; legacy packets do not guarantee aimed-ID parity.
+- **Shared PvE targeting:** `ExecutionRangePolicy`, `ExecutionRange` and `compat/AssassinationTargetTolerance` provide distance, 45° entry/60° hold (15 ticks), 0.35-block aim tolerance and, on CE builds with a dedicated assassination selector, five-tick target history (0.60-block hold tolerance). The fallback checks physical reach and obstruction; native CE selection and final eligibility retain priority. Both loader adapters support optional dedicated-selector hooks and legacy CE call sites. The legacy HUD and key use the same assassination search as the server and retain their ordinary execution path.
 - **Diagnostics:** add JVM argument `-Defpi.assassinationDiagnostics=true` when investigating an issue. It enables bounded `[EFPI ASSASSIN_DIAG]` traces and a client actionbar. Default is off. See [ASSASSINATION_DIAGNOSTICS.md](ASSASSINATION_DIAGNOSTICS.md).
 - Version-dependent injections are optional where the corresponding CE call sites may not exist.
 

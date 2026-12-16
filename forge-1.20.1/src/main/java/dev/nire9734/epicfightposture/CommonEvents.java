@@ -10,6 +10,7 @@ import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import net.shelmarow.combat_evolution.api.event.OnExecutionStartEvent;
+import dev.nire9734.epicfightposture.compat.golem.GolemExecutionSupport;
 import yesman.epicfight.skill.guard.GuardSkill;
 
 @Mod.EventBusSubscriber(modid = EpicFightPostureIntegration.MODID, bus = Mod.EventBusSubscriber.Bus.FORGE)
@@ -45,6 +46,10 @@ public final class CommonEvents {
             return;
         }
         HookGuard.run("execution start", () -> {
+            if (!GolemExecutionSupport.allowsExecutionType(event.getTarget(), event.getType())) {
+                event.setCanceled(true);
+                return;
+            }
             Object original = event.getTarget().getOriginal();
             if (original instanceof LivingEntity target) {
                 PostureManager.onExecutionStart(target);

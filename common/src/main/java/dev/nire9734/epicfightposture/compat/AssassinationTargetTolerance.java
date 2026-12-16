@@ -104,37 +104,26 @@ public final class AssassinationTargetTolerance {
         return selected;
     }
 
-    /**
-     * Older CE shares a generic selector with guard-break execution. Only
-     * supplement a native miss at explicit legacy call sites. A native target
-     * (including custom multipart/PvP selection) always wins; do not change
-     * ordinary execution's selection on dedicated-selector CE.
-     */
-    public static LivingEntity legacy(Player player, LivingEntity nativeTarget, HitResult clientHit) {
-        if (DEDICATED) return nativeTarget;
+    /** Shared HUD, key and server lookup on CE versions with a generic selector. */
+    public static LivingEntity legacy(Player player, double nativeRange) {
+        return legacyFallback(player, ExecutionHandler.getEntityLookedAt(
+                player, ExecutionRange.mobAssassinationRange(player, null, nativeRange)));
+    }
+
+    public static LivingEntity legacy(Player player) {
+        return legacy(player, NATIVE_RANGE);
+    }
+
+    private static LivingEntity legacyFallback(Player player, LivingEntity nativeTarget) {
         LivingEntity selected = nativeTarget;
         String source = nativeTarget == null ? "NONE" : "NATIVE";
-        try {
-            if (selected != null) remember(player, selected);
-            else {
+        if (selected == null && !DEDICATED) {
+            try {
                 selected = select(player, null, true);
-                if (selected != null) {
-                    if (!player.level().isClientSide() || crosshairAllows(player, clientHit, selected)) {
-                        remember(player, selected);
-                        source = "TOLERANCE";
-                    } else { selected = null; clear(player); }
-                } else {
-                    LivingEntity previous = memory(player).recent(player, player.tickCount);
-                    if (candidate(player, previous)) selected = select(player, previous, true);
-                    if (selected != null && (!player.level().isClientSide()
-                            || crosshairAllows(player, clientHit, selected))) source = "HELD";
-                    else { selected = null; clear(player); }
-                }
+                if (selected != null) source = "TOLERANCE";
+            } catch (RuntimeException | LinkageError ignored) {
+                // A failed fallback leaves the native miss in place.
             }
-        } catch (RuntimeException | LinkageError ignored) {
-            selected = nativeTarget;
-            source = nativeTarget == null ? "NONE" : "NATIVE";
-            clear(player);
         }
         trace(player, "LEGACY_TARGET", selected, source);
         return selected;

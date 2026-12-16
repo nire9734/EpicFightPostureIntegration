@@ -1,5 +1,12 @@
 package dev.nire9734.epicfightposture.mixin.client;
 
+import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import net.shelmarow.combat_evolution.config.CEClientConfig;
+import net.minecraftforge.common.ForgeConfigSpec.BooleanValue;
+import org.spongepowered.asm.mixin.Unique;
+import yesman.epicfight.client.world.capabilites.entitypatch.player.LocalPlayerPatch;
 import dev.nire9734.epicfightposture.ExecutionRange;
 import dev.nire9734.epicfightposture.compat.AssassinationTargetTolerance;
 import net.shelmarow.combat_evolution.execution.ExecutionHandler;
@@ -74,11 +81,71 @@ public abstract class ExecutionHudRangeMixin {
         } catch (RuntimeException | LinkageError ignored) {}
     }
 
+    // Legacy CE evaluates both icons in one method against a single target.
+    // Run its assassination check with the server's selector, then let its normal
+    // execution check use its own target if there is no assassination prompt.
+    @Unique private static final ThreadLocal<Boolean> efpi$assassinationPass = new ThreadLocal<>();
+
+    @WrapMethod(method = "onPlayerClientTick")
+    private static void efpi$separateLegacyTargets(net.minecraftforge.event.TickEvent.PlayerTickEvent event, Operation<Void> original) {
+        if (AssassinationTargetTolerance.usesDedicatedSelector()
+                || event.player != Minecraft.getInstance().player
+                || event.phase != net.minecraftforge.event.TickEvent.Phase.END
+                || !CEClientConfig.ASSASSINATION_ICON_DISPLAY.get()) {
+            original.call(event);
+            return;
+        }
+        try {
+            efpi$assassinationPass.set(true);
+            original.call(event);
+            if (showAssassinationIcon || !CEClientConfig.ICON_DISPLAY.get()) return;
+
+            int replyTarget = eligibilityTargetId;
+            boolean eligible = serverSaysAssassinationEligible;
+            int requestedTarget = lastEligibilityRequestTargetId;
+            int requestTick = lastEligibilityRequestTick;
+            try {
+                efpi$assassinationPass.set(false);
+                original.call(event);
+            } finally {
+                eligibilityTargetId = replyTarget;
+                serverSaysAssassinationEligible = eligible;
+                lastEligibilityRequestTargetId = requestedTarget;
+                lastEligibilityRequestTick = requestTick;
+            }
+        } finally {
+            efpi$assassinationPass.remove();
+        }
+    }
+
+    @WrapOperation(method = "onPlayerClientTick", at = @At(value = "INVOKE",
+            target = "Lnet/minecraftforge/common/ForgeConfigSpec$BooleanValue;get()Ljava/lang/Object;"))
+    private static Object efpi$iconForPass(BooleanValue option, Operation<Object> original) {
+        Boolean pass = efpi$assassinationPass.get();
+        if (pass != null && option == (pass ? CEClientConfig.ICON_DISPLAY
+                : CEClientConfig.ASSASSINATION_ICON_DISPLAY)) return Boolean.FALSE;
+        return original.call(option);
+    }
+
+    @WrapOperation(method = "onPlayerClientTick", at = @At(value = "INVOKE",
+            target = "Lyesman/epicfight/client/world/capabilites/entitypatch/player/LocalPlayerPatch;getTarget()Lnet/minecraft/world/entity/LivingEntity;"))
+    private static LivingEntity efpi$assassinationTarget(LocalPlayerPatch patch, Operation<LivingEntity> original) {
+        return Boolean.TRUE.equals(efpi$assassinationPass.get())
+                ? AssassinationTargetTolerance.legacy(patch.getOriginal()) : original.call(patch);
+    }
+
+    @WrapOperation(method = "onPlayerClientTick", at = @At(value = "INVOKE",
+            target = "Lnet/shelmarow/combat_evolution/client/hud/execution/ExecutionHUD;getMultipartTarget(Lnet/minecraft/world/phys/HitResult;)Lnet/minecraft/world/entity/LivingEntity;"),
+            require = 0)
+    private static LivingEntity efpi$multipartExecutionTarget(net.minecraft.world.phys.HitResult hit,
+                                                               Operation<LivingEntity> original) {
+        return Boolean.TRUE.equals(efpi$assassinationPass.get()) ? null : original.call(hit);
+    }
+
     @Redirect(method = "onPlayerClientTick", at = @At(value = "INVOKE", target = LOOKED_AT), require = 0)
     private static LivingEntity efpi$hudLookRange(Player player, double range) {
-        LivingEntity nativeTarget = ExecutionHandler.getEntityLookedAt(player, ExecutionRange.scaled(player, range));
-        if (AssassinationTargetTolerance.usesDedicatedSelector()) return nativeTarget;
-        return AssassinationTargetTolerance.legacy(player, nativeTarget, Minecraft.getInstance().hitResult);
+        return Boolean.TRUE.equals(efpi$assassinationPass.get()) ? null
+                : ExecutionHandler.getEntityLookedAt(player, ExecutionRange.scaled(player, range));
     }
 
     @ModifyArg(method = "onPlayerClientTick", at = @At(value = "INVOKE", target = IN_RANGE), index = 3, require = 0)

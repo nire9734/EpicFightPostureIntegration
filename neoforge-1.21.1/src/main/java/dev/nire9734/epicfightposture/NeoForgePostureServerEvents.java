@@ -28,6 +28,7 @@ import net.neoforged.neoforge.event.tick.EntityTickEvent;
 import net.shelmarow.combat_evolution.ai.CEHumanoidPatch;
 import net.shelmarow.combat_evolution.ai.iml.CustomExecuteEntity;
 import net.shelmarow.combat_evolution.api.event.OnExecutionStartEvent;
+import dev.nire9734.epicfightposture.compat.golem.GolemExecutionSupport;
 import net.shelmarow.combat_evolution.execution.ExecutionHandler;
 import org.slf4j.Logger;
 import yesman.epicfight.skill.guard.GuardSkill;
@@ -108,6 +109,10 @@ public final class NeoForgePostureServerEvents {
 
     private static void onExecutionStart(OnExecutionStartEvent event) {
         if (event.isCanceled()) return;
+        if (!GolemExecutionSupport.allowsExecutionType(event.getTarget(), event.getType())) {
+            event.setCanceled(true);
+            return;
+        }
         if (event.getTarget().getOriginal() instanceof LivingEntity mob) {
             ENGINE.onExecutionStart(mob);
         }

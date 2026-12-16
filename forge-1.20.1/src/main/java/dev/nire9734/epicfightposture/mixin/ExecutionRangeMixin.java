@@ -10,13 +10,10 @@ import dev.nire9734.epicfightposture.compat.spider.LightweightSpiderPatch;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.Redirect;
-import net.shelmarow.combat_evolution.execution.ExecutionHandler;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import yesman.epicfight.world.capabilities.entitypatch.LivingEntityPatch;
@@ -59,12 +56,6 @@ public abstract class ExecutionRangeMixin {
         if (!ExecutionRange.allowsExecution(executor, target)) cir.setReturnValue(false);
     }
 
-    // CE's own execution-position method preserves custom entity offsets.
-    @Shadow
-    private static Vec3 getExecutionPosition(LivingEntity executor, LivingEntity target) {
-        throw new AssertionError("Mixin shadow");
-    }
-
     // Forge and NeoForge CE builds use different float/double locals for
     // rear geometry. Replace the PvE predicate at method entry instead of
     // depending on those local slots; native PvP geometry remains untouched.
@@ -77,7 +68,7 @@ public abstract class ExecutionRangeMixin {
             cir.setReturnValue(false);
         } else if (ExecutionRange.usesMobRearGeometry(executor, target)) {
             boolean passed = ExecutionRange.mobRearGeometry(executor, target,
-                    getExecutionPosition(executor, target), range);
+                    ExecutionRange.mobExecutionPosition(executor, target), range);
             ExecutionRange.observeAssassinationGeometry(executor, target, passed);
             if (!passed && executor instanceof Player player) AssassinationTargetTolerance.clear(player);
             cir.setReturnValue(passed);
@@ -182,9 +173,7 @@ public abstract class ExecutionRangeMixin {
     @Redirect(method = "tryAssassinate",
             at = @At(value = "INVOKE", target = LOOKED_AT), require = 0)
     private static LivingEntity efpi$legacyAssassinationLook(Player player, double range) {
-        LivingEntity nativeTarget = ExecutionHandler.getEntityLookedAt(player,
-                ExecutionRange.mobAssassinationRange(player, null, range));
-        return AssassinationTargetTolerance.legacy(player, nativeTarget, null);
+        return AssassinationTargetTolerance.legacy(player, range);
     }
 
     @ModifyArg(method = "tryExecute", at = @At(value = "INVOKE", target = IN_RANGE), index = 3, require = 0)
