@@ -7,6 +7,7 @@ import java.util.Map;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.phys.Vec3;
 import org.slf4j.Logger;
 
 /** Opt-in diagnostics; observes actual calls and never invokes CE eligibility again. */
