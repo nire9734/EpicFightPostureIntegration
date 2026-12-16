@@ -23,6 +23,45 @@ class ExecutionRangePolicyTest {
     private static final double FIST = reach(0.4, 0.4, 0.4, 0, 0, 0);
 
     @Test
+    void surfaceRangeIsIndependentOfWidth() {
+        for (double width : new double[]{0.4, 0.6, 1.4, 4.0, 8.0, 20.0}) {
+            double half = width / 2.0;
+            double reach = ExecutionRangePolicy.surfaceRange(2.5);
+            double x = half + reach;
+            assertEquals(reach * reach, ExecutionRangePolicy.surfaceDistanceSquared(
+                    x, 0, 0, -half, 0, -half, half, 3, half), EPS);
+            assertEquals(x, ExecutionRangePolicy.equivalentCenterRange(x, reach, reach), EPS);
+            assertFalse(ExecutionRangePolicy.rearDistanceAllowed(
+                    ExecutionRangePolicy.surfaceDistanceSquared(x + 0.01, 0, 0,
+                            -half, 0, -half, half, 3, half), reach));
+        }
+    }
+
+    @Test
+    void surfaceDistanceHandlesCornersHeightAndInside() {
+        assertEquals(2.0, ExecutionRangePolicy.surfaceDistanceSquared(
+                2, 1, 2, -1, 0, -1, 1, 2, 1), EPS);
+        assertEquals(4.0, ExecutionRangePolicy.surfaceDistanceSquared(
+                0, 4, 0, -1, 0, -1, 1, 2, 1), EPS);
+        assertEquals(0.0, ExecutionRangePolicy.surfaceDistanceSquared(
+                0, 1, 0, -1, 0, -1, 1, 2, 1), EPS);
+        assertEquals(3.7, ExecutionRangePolicy.surfaceRange(4.0), EPS);
+        assertEquals(1.825, ExecutionRangePolicy.surfaceRange(2.125), EPS);
+        assertEquals(2.95, ExecutionRangePolicy.surfaceRange(3.25), EPS);
+    }
+
+    @Test
+    void placementPreservesLongitudinalSignAndStandardWidth() {
+        assertEquals(1.35, ExecutionRangePolicy.longitudinalOffset(1.35, 0.6), EPS);
+        assertEquals(1.25, ExecutionRangePolicy.longitudinalOffset(1.35, 0.4), EPS);
+        assertEquals(1.75, ExecutionRangePolicy.longitudinalOffset(1.35, 1.4), EPS);
+        assertEquals(-1.05, ExecutionRangePolicy.longitudinalOffset(-0.65, 1.4), EPS);
+        assertEquals(3.05, ExecutionRangePolicy.longitudinalOffset(1.35, 4.0), EPS);
+        assertEquals(0.0, ExecutionRangePolicy.longitudinalOffset(0.0, 4.0), EPS);
+        assertEquals(1.35, ExecutionRangePolicy.longitudinalOffset(1.35, Double.NaN), EPS);
+    }
+
+    @Test
     void vanillaPvpOffVetoesPlayerExecutionEvenWhenEfpiPvpIsOn() {
         for (boolean efpi : new boolean[] {false, true}) {
             for (boolean vanilla : new boolean[] {false, true}) {

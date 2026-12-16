@@ -9,6 +9,8 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.AABB;
+import net.shelmarow.combat_evolution.execution.ExecutionTypeManager;
 import yesman.epicfight.api.collider.Collider;
 import yesman.epicfight.world.capabilities.EpicFightCapabilities;
 import yesman.epicfight.world.capabilities.item.CapabilityItem;
@@ -104,8 +106,8 @@ public final class ExecutionRange {
         return attacker instanceof Player && target != null && !(target instanceof Player);
     }
 
-    /** CE 2.3.2 measures to the entity position, before custom positions were added. */
-    public static Vec3 mobExecutionPosition(LivingEntity attacker, LivingEntity target) {
+    /** A CE-owned custom anchor must not be replaced by the full entity box. */
+    private static Vec3 customExecutionPosition(LivingEntity attacker, LivingEntity target) {
         var targetPatch = EpicFightCapabilities.getEntityPatch(target, LivingEntityPatch.class);
         if (targetPatch instanceof CustomExecuteEntity custom) {
             var attackerPatch = EpicFightCapabilities.getEntityPatch(attacker, LivingEntityPatch.class);
@@ -114,11 +116,54 @@ public final class ExecutionRange {
                     Vec3 position = custom.getExecutionPosition(attackerPatch, targetPatch);
                     if (position != null) return position;
                 } catch (NoSuchMethodError legacyCe) {
-                    return target.position();
+                    return null;
                 }
             }
         }
-        return target.position();
+        return null;
+    }
+
+    public static Vec3 mobExecutionPosition(LivingEntity attacker, LivingEntity target) {
+        Vec3 custom = customExecutionPosition(attacker, target);
+        return custom != null ? custom : target.position();
+    }
+
+    private static boolean ordinaryMobBox(LivingEntity attacker, LivingEntity target) {
+        return usesMobRearGeometry(attacker, target) && !target.isMultipartEntity()
+                && customExecutionPosition(attacker, target) == null;
+    }
+
+    private static double surfaceDistanceSquared(LivingEntity attacker, LivingEntity target) {
+        Vec3 pos = attacker.position();
+        AABB box = target.getBoundingBox();
+        return ExecutionRangePolicy.surfaceDistanceSquared(pos.x, pos.y, pos.z,
+                box.minX, box.minY, box.minZ, box.maxX, box.maxY, box.maxZ);
+    }
+
+    public static boolean usesAssassinationSurface(LivingEntity attacker, LivingEntity target) {
+        try {
+            return ExecutionRangePolicy.isEnabled(multiplier(attacker)) && ordinaryMobBox(attacker, target);
+        } catch (RuntimeException | LinkageError failure) {
+            return false;
+        }
+    }
+
+    /** Generic placement for CE built-in types only. Preserve the original Type,
+     * including death animations, event payload and all dedicated offsets. */
+    public static Vec3 executionOffset(LivingEntity executor, LivingEntity target,
+                                       ExecutionTypeManager.Type type, Vec3 offset) {
+        try {
+            if (offset == null || type == null || !usesAssassinationSurface(executor, target)) return offset;
+            if (!(type == ExecutionTypeManager.SWORD_TYPE || type == ExecutionTypeManager.DAGGER_TYPE
+                    || type == ExecutionTypeManager.TACHI_TYPE || type == ExecutionTypeManager.SPEAR_TYPE
+                    || type == ExecutionTypeManager.GREATSWORD_TYPE || type == ExecutionTypeManager.COLOSSALSWORD_TYPE
+                    || type == ExecutionTypeManager.ASSASSINATION_DAGGER_TYPE
+                    || type == ExecutionTypeManager.ASSASSINATION_COLOSSALSWORD_TYPE)) return offset;
+            double longitudinal = ExecutionRangePolicy.longitudinalOffset(offset.x, target.getBbWidth());
+            return new Vec3(longitudinal, offset.y, offset.z);
+        } catch (RuntimeException | LinkageError failure) {
+            return offset;
+        }
     }
 
     /**
@@ -129,14 +174,18 @@ public final class ExecutionRange {
         if (!mobRearPair(attacker, target)) return false;
         // Apply PvE range scaling once at the common predicate, including newer
         // CE's dedicated HUD path which bypasses the legacy ModifyArg hook.
-        range = mobAssassinationRange(attacker, target, range);
-        boolean distanceOk = executionPosition != null && ExecutionRangePolicy.rearDistanceAllowed(
-                attacker.position().distanceToSqr(executionPosition), range);
+        boolean surface = usesAssassinationSurface(attacker, target);
+        range = surface ? mobAssassinationSearchRange(attacker, range)
+                : mobAssassinationRange(attacker, target, range);
+        double distanceSquared = surface ? surfaceDistanceSquared(attacker, target)
+                : executionPosition == null ? Double.NaN : attacker.position().distanceToSqr(executionPosition);
+        boolean distanceOk = ExecutionRangePolicy.rearDistanceAllowed(distanceSquared, range);
         float limit = distanceOk
                 ? assassinationAngleLimit(ExecutionRangePolicy.REAR_ENTRY_RADIANS, attacker, target) : Float.NaN;
         boolean passed = distanceOk && rearAngle(attacker, target, limit);
         try {
-            AssassinationDiagnostics.geometry(attacker, target, executionPosition, range, limit, distanceOk, passed);
+            AssassinationDiagnostics.geometry(attacker, target, Math.sqrt(distanceSquared),
+                    surface, range, limit, distanceOk, passed);
         } catch (RuntimeException | LinkageError ignored) {
             // Diagnostics cannot change eligibility.
         }
@@ -241,11 +290,15 @@ public final class ExecutionRange {
         return mobAssassinationRangeForWidth(attacker, target == null ? Double.NaN : target.getBbWidth(), nativeRange);
     }
 
-    /** A broad phase may use the maximum allowed width, then check each candidate's own range. */
+    /** Ray acquisition already intersects the box surface; no extra width allowance. */
     public static double mobAssassinationSearchRange(Entity attacker, double nativeRange) {
-        return mobAssassinationRangeForWidth(attacker,
-                2.0D * (ExecutionRangePolicy.STANDARD_HALF_WIDTH + ExecutionRangePolicy.MAX_SIZE_BONUS),
-                nativeRange);
+        double base = mobAssassinationRangeForWidth(attacker, Double.NaN, nativeRange);
+        try {
+            return ExecutionRangePolicy.isEnabled(multiplier(attacker))
+                    ? ExecutionRangePolicy.surfaceRange(base) : base;
+        } catch (RuntimeException | LinkageError failure) {
+            return base;
+        }
     }
 
     private static double mobAssassinationRangeForWidth(Entity attacker, double width, double nativeRange) {
@@ -269,8 +322,15 @@ public final class ExecutionRange {
             double multiplier = multiplier(attacker);
             if (!ExecutionRangePolicy.isEnabled(multiplier)) return combatEvolutionRange;
             double width = target == null ? Double.NaN : target.getBbWidth();
-            return ExecutionRangePolicy.range(combatEvolutionRange, multiplier, weaponReach(attacker))
-                    + ExecutionRangePolicy.sizeBonus(width, multiplier);
+            double scaled = ExecutionRangePolicy.range(combatEvolutionRange, multiplier, weaponReach(attacker));
+            if (attacker instanceof LivingEntity living && target instanceof LivingEntity victim
+                    && ordinaryMobBox(living, victim)) {
+                double centerDistance = living.position().distanceTo(victim.position());
+                return ExecutionRangePolicy.equivalentCenterRange(centerDistance,
+                        Math.sqrt(surfaceDistanceSquared(living, victim)), ExecutionRangePolicy.surfaceRange(scaled));
+            }
+            // Preserve native/custom-anchor and PvP behavior.
+            return scaled + ExecutionRangePolicy.sizeBonus(width, multiplier);
         } catch (RuntimeException | LinkageError failure) {
             return combatEvolutionRange;
         }

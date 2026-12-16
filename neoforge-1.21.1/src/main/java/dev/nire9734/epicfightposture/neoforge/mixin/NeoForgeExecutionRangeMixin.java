@@ -1,6 +1,13 @@
 package dev.nire9734.epicfightposture.neoforge.mixin;
 
 import dev.nire9734.epicfightposture.ExecutionRange;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.llamalad7.mixinextras.sugar.Local;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
+import net.shelmarow.combat_evolution.execution.ExecutionHandler;
+import net.shelmarow.combat_evolution.execution.ExecutionTypeManager;
 import dev.nire9734.epicfightposture.AssassinationDiagnostics;
 import dev.nire9734.epicfightposture.compat.AssassinationTargetTolerance;
 import net.minecraft.world.phys.HitResult;
@@ -180,6 +187,17 @@ public abstract class NeoForgeExecutionRangeMixin {
     private static double efpi$executionRange(LivingEntity player, LivingEntity target,
                                               double minRange, double maxRange, double angle) {
         return ExecutionRange.scaledToTarget(player, target, maxRange);
+    }
+
+    // Both observed CE versions pass the final Type's offset into this call.
+    // Do not reconstruct the Type: addon metadata and dedicated types stay intact.
+    @WrapOperation(method = {"tryExecute", "tryAssassinate"},
+            at = @At(value = "INVOKE", target = "Lnet/shelmarow/combat_evolution/execution/ExecutionHandler;calculateExecutionPosition(Lnet/minecraft/world/level/Level;Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/world/phys/Vec3;)Lnet/shelmarow/combat_evolution/execution/ExecutionHandler$ExecutionTransform;"),
+            require = 0)
+    private static ExecutionHandler.ExecutionTransform efpi$placement(Level level, LivingEntity executor,
+            LivingEntity target, Vec3 offset, Operation<ExecutionHandler.ExecutionTransform> original,
+            @Local ExecutionTypeManager.Type type) {
+        return original.call(level, executor, target, ExecutionRange.executionOffset(executor, target, type, offset));
     }
 
     @ModifyArg(method = {"tryAssassinate", "canPlayerAssassinate"},

@@ -7,7 +7,6 @@ import java.util.Map;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.phys.Vec3;
 import org.slf4j.Logger;
 
 /** Opt-in diagnostics; observes actual calls and never invokes CE eligibility again. */
@@ -48,8 +47,8 @@ public final class AssassinationDiagnostics {
         return sample.value() + " age=" + (tick - sample.tick());
     }
 
-    public static void geometry(LivingEntity executor, LivingEntity target, Vec3 executionPosition,
-                                double range, float angleLimit, boolean distanceOk, boolean result) {
+    public static void geometry(LivingEntity executor, LivingEntity target, double distance,
+                                boolean surface, double range, float angleLimit, boolean distanceOk, boolean result) {
         if (!ENABLED || !(executor instanceof Player)) return;
         Vec3 delta = executor.position().subtract(target.position());
         double yaw = Math.toRadians(target.yBodyRot);
@@ -57,9 +56,8 @@ public final class AssassinationDiagnostics {
         double dot = length == 0 ? Double.NaN
                 : (Math.sin(yaw) * delta.x - Math.cos(yaw) * delta.z) / length;
         double rearAngle = Math.toDegrees(Math.acos(Math.max(-1, Math.min(1, dot))));
-        double distance = executionPosition == null ? Double.NaN
-                : executor.position().distanceTo(executionPosition);
         record(executor, "GEOMETRY", target(target) + " result=" + result
+                + " metric=" + (surface ? "SURFACE" : "ANCHOR")
                 + " dist=" + number(distance) + "/" + number(range)
                 + " distanceOk=" + distanceOk + " angle=" + number(rearAngle)
                 + "/" + (Float.isFinite(angleLimit) ? number(Math.toDegrees(angleLimit)) : "N/A")

@@ -134,7 +134,40 @@ public final class ExecutionRangePolicy {
                 + sizeBonus(targetWidth, multiplier);
     }
 
-    /** Distance remains measured to CE's actual execution position in three dimensions. */
+    /** Preserve the standard 0.6-wide target's axial range, then measure to its box. */
+    static double surfaceRange(double scaledCenterRange) {
+        return Math.max(0.0D, scaledCenterRange - STANDARD_HALF_WIDTH);
+    }
+
+    /** Three-dimensional point-to-AABB squared distance (zero inside the box). */
+    static double surfaceDistanceSquared(double x, double y, double z,
+                                         double minX, double minY, double minZ,
+                                         double maxX, double maxY, double maxZ) {
+        double dx = Math.max(0.0D, Math.max(minX - x, x - maxX));
+        double dy = Math.max(0.0D, Math.max(minY - y, y - maxY));
+        double dz = Math.max(0.0D, Math.max(minZ - z, z - maxZ));
+        return dx * dx + dy * dy + dz * dz;
+    }
+
+    /** Translate a surface threshold into CE's native center-distance comparison.
+     * No change to CE's minimum distance or angular test. */
+    static double equivalentCenterRange(double centerDistance, double surfaceDistance,
+                                        double allowedSurfaceRange) {
+        if (!Double.isFinite(centerDistance) || !Double.isFinite(surfaceDistance)
+                || !Double.isFinite(allowedSurfaceRange)) return -1.0D;
+        return centerDistance + (allowedSurfaceRange - surfaceDistance);
+    }
+
+    /** Adjust only longitudinal separation, preserving its front/rear sign.
+     * Dedicated/custom execution types never call this function. */
+    static double longitudinalOffset(double offset, double targetWidth) {
+        if (!Double.isFinite(offset) || !Double.isFinite(targetWidth)
+                || targetWidth < 0.0D || offset == 0.0D) return offset;
+        return Math.copySign(Math.max(0.0D,
+                Math.abs(offset) + targetWidth / 2.0D - STANDARD_HALF_WIDTH), offset);
+    }
+
+    /** Distance is measured in three dimensions. */
     static boolean rearDistanceAllowed(double squaredDistance, double range) {
         return Double.isFinite(squaredDistance) && squaredDistance >= 0.0D
                 && Double.isFinite(range) && range >= 0.0D && squaredDistance <= range * range;
