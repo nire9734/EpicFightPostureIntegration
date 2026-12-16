@@ -2,7 +2,7 @@
 
 Each release lists **Added**, **Changed**, **Fixed** and **Removed** items. A **Note** marks anything that requires action when updating.
 
-## 3.3.1 (unreleased)
+## 3.3.1
 
 **Note:** Existing PvP settings are preserved. To adopt the new balance, set `hit_coefficient = 0.5`, `impact_attacker = 2`, `impact_defender = 4`, `parry_attacker = 3`, `armor_divisor = 30` and `regen_delay = 3` under `[pvp]`. The new `guard_armor_max_reduction` option is added automatically. No network protocol change.
 
@@ -11,7 +11,10 @@ Each release lists **Added**, **Changed**, **Fixed** and **Removed** items. A **
 - `pvp.guard_armor_max_reduction` (default `0.40`): limits Stun Armor's reduction of PvP normal Guard and Impact Guard stamina costs to 40%. Direct-hit mitigation is unaffected by the cap.
 
 ### Changed
-- PvE rear assassination uses horizontal body yaw with a 30° entry angle. The same target may remain eligible within 45° for at most 10 ticks after the last strict pass; CE's execution-position distance and other eligibility checks are retained. The PvE rear predicate no longer depends on CE's compiler-specific local-variable layout. PvP rear geometry is unchanged.
+- PvE rear assassination is easier to aim and activate: horizontal body yaw, 45° entry, up to 60° for 15 ticks after the last strict pass, and a 2.5-block base distance. Weapon reach differences are reduced to 0.90–1.20x for assassination (2.25–3.0 blocks at default settings for standard-size targets); the existing server multiplier and large-target allowance still apply.
+- Forge and NeoForge share the assassination target fallback, distance calculation and target history. A slight aim miss allows 0.35 blocks of hitbox tolerance; the same target can be retained for up to 5 ticks within 0.60 blocks of tolerance, without renewing the deadline. The fallback checks blocks and intervening entities and does not replace CE's final eligibility checks. Native target selection retains priority; older CE versions use their legacy target and packet paths.
+- Normal guard-break execution distance and native PvP rear geometry retain their existing rules. Disabling weapon-based range scaling removes weapon/config/size scaling, not the new PvE base range or rear geometry.
+- Assassination diagnostics are opt-in only (`-Defpi.assassinationDiagnostics=true`); no diagnostic actionbar or trace spam by default.
 - Reduced default PvP hit stamina damage (0.75 → 0.50) and parried-attacker cost (6 → 3 per Impact).
 - Impact Guard now defaults to the same attacker cost as normal Guard (2 per Impact); defender cost is 4 instead of 3, still lower than normal Guard's 5.
 - Increased the PvP Stun Armor divisor from 20 to 30 and reduced the recovery delay from 5 to 3 seconds.

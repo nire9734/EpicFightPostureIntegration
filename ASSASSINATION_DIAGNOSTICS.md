@@ -171,3 +171,15 @@ execution candidate on a native miss; native server execution remains
 unchanged. Full actual-assassination, wall/other-entity and NeoForge runtime
 verification remain outstanding. RC1 stays on the diagnostic branch pending
 its own CI and validation; release branch not yet moved.
+
+## 3.3.1 integration
+
+RC1 (16c5d21) CI #49671410911 completed successfully. NeoForge runtime
+log 20261216-082113 confirmed RC1 loading with CE 2.3.8, EF 21.17.3.1,
+successful world join/settings sync and normal save/exit. No fatal EFPI
+exception was present; diagnostics were off, so action-level results cannot
+be inferred from this log. The user reported improved usability and requested
+integration into 3.3.1. Preserve the tested RC1 combat code and opt-in
+diagnostics, restore release artifact versions and document the policy.
+No CE dependency or protocol changes. Full per-weapon, obstruction and
+action-level runtime coverage is not established by the supplied logs.

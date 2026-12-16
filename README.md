@@ -74,11 +74,13 @@ CI (`.github/workflows/build-neoforge-port.yml`) runs on pull requests, on pushe
 
 Combat Evolution uses fixed ranges (4.0 blocks to execute, 2.0 to assassinate). Mixins on `ExecutionHandler` (server) and `CEKeyHandler` / `ExecutionHUD` (client) pass them through `ExecutionRange`:
 
-- **Weapon factor:** the held weapon's Epic Fight collider reach (`|center| + longest half extent`, read from `Collider.serialize`) plus an arm reach of 0.75, relative to the one-handed sword. A sword keeps Combat Evolution's ranges exactly; the factor is clamped to 0.75–1.5. Weapons without a readable collider keep the default.
+- **Weapon factor:** the held weapon's Epic Fight collider reach (`|center| + longest half extent`, read from `Collider.serialize`) plus an arm reach of 0.75, relative to the one-handed sword. Ordinary execution uses 0.75–1.5x; PvE assassination uses a 2.5-block base and only 40% of the weapon factor's deviation from 1 (0.90–1.20x). Weapons without a readable collider use factor 1.
 - **Large targets:** Combat Evolution measures to the target's center, so mobs wider than a player get up to 3 blocks extra (`width / 2 - 0.3`).
-- **Switch and multiplier:** `execution_range_scaling_enabled` turns the feature on or off (off = Combat Evolution's fixed ranges). `execution_range_multiplier` (0.5–2.0) scales both ranges; below 0.5 bodies collide before an assassination range is reached, and above 2.0 Combat Evolution's teleport to the execution spot gets too long (it does not check line of sight). The effective value is synchronized to clients so prompts match the server; until it arrives, clients use Combat Evolution's ranges.
+- **Switch and multiplier:** `execution_range_scaling_enabled` disables weapon/config/size scaling, leaving the 2.5-block PvE assassination base and its rear geometry in effect. `execution_range_multiplier` (0.5–2.0) scales both ranges when enabled. The effective setting is synchronized to clients.
 - **Disabling executions:** use Combat Evolution's own `enabledExecution` / `enabledAssassination` and `executionItemBlacklist`; this mod only changes ranges.
-- All injections use `require = 0`: if Combat Evolution changes these calls, its own ranges remain.
+- **Shared PvE targeting:** `ExecutionRangePolicy`, `ExecutionRange` and `compat/AssassinationTargetTolerance` provide distance, 45° entry/60° hold (15 ticks), 0.35-block aim tolerance and five-tick target history (0.60-block hold tolerance). The fallback checks physical reach and obstruction; native CE selection and final eligibility retain priority. Both loader adapters support optional dedicated-selector hooks and legacy CE call sites; legacy packets do not guarantee aimed-ID parity.
+- **Diagnostics:** add JVM argument `-Defpi.assassinationDiagnostics=true` when investigating an issue. It enables bounded `[EFPI ASSASSIN_DIAG]` traces and a client actionbar. Default is off. See [ASSASSINATION_DIAGNOSTICS.md](ASSASSINATION_DIAGNOSTICS.md).
+- Version-dependent injections are optional where the corresponding CE call sites may not exist.
 
 ### Crash safety
 
