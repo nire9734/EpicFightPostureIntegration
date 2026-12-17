@@ -1,5 +1,6 @@
 package dev.nire9734.epicfightposture.neoforge.animation;
 
+import dev.nire9734.epicfightposture.animation.GolemAnimations;
 import dev.nire9734.epicfightposture.animation.ProceduralSpiderExecutionAnimation;
 import dev.nire9734.epicfightposture.neoforge.EpicFightPostureNeoForge;
 import net.neoforged.bus.api.EventPriority;
@@ -9,7 +10,7 @@ import net.shelmarow.combat_evolution.gameassets.animation.ExecutionHitAnimation
 import yesman.epicfight.api.animation.AnimationManager;
 import yesman.epicfight.gameasset.Armatures;
 
-/** Reuses Forge's exact authored spider victim animation, not a ported copy. */
+/** Registers shared spider and iron-golem target-side animations. */
 @EventBusSubscriber(modid = EpicFightPostureNeoForge.MODID,
         bus = EventBusSubscriber.Bus.MOD)
 public final class NeoForgePostureAnimations {
@@ -24,6 +25,7 @@ public final class NeoForgePostureAnimations {
         SPIDER_EXECUTED = builder.nextAccessor(
                 "spider/skill/execution/executed",
                 accessor -> new ProceduralSpiderExecutionAnimation(0.08F, accessor, Armatures.SPIDER));
+        GolemAnimations.build(builder);
     }
 
     private NeoForgePostureAnimations() {}

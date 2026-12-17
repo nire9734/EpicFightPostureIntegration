@@ -2,6 +2,7 @@ package dev.nire9734.epicfightposture.neoforge.compat.models;
 
 import dev.nire9734.epicfightposture.compat.humanoid.client.ModelPartAttachmentPlan;
 import dev.nire9734.epicfightposture.compat.humanoid.client.LayerPoseOverrideContext;
+import dev.nire9734.epicfightposture.compat.humanoid.client.IsolatedLayerPose;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import dev.nire9734.epicfightposture.compat.humanoid.skeleton.HumanoidSkeletonDescriptor;
@@ -83,7 +84,7 @@ public final class NeoForgeModelPartLayerBridge {
             for (RenderLayer layer : layers) {
                 if (layer == null) continue;
                 try {
-                    layer.render(stack, buffer, packedLight, entity, limb, limbAmount,
+                    layer.render(IsolatedLayerPose.copyOf(stack), buffer, packedLight, entity, limb, limbAmount,
                             partialTicks, entity.tickCount + partialTicks,
                             Mth.wrapDegrees(headYaw - bodyYaw), headPitch);
                 } catch (RuntimeException | LinkageError failure) {

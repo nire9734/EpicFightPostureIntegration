@@ -1,5 +1,9 @@
 package dev.nire9734.epicfightposture.neoforge.discovery;
 
+import com.mojang.brigadier.arguments.StringArgumentType;
+import net.minecraft.commands.Commands;
+import net.minecraft.network.chat.Component;
+import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import com.mojang.logging.LogUtils;
 import java.util.Set;
 import java.util.UUID;
@@ -54,6 +58,7 @@ public final class NeoForgeRendererDiscoveryServer {
         NeoForge.EVENT_BUS.addListener(NeoForgeRendererDiscoveryServer::onLogin);
         NeoForge.EVENT_BUS.addListener(NeoForgeRendererDiscoveryServer::onPermissionsChanged);
         NeoForge.EVENT_BUS.addListener(NeoForgeRendererDiscoveryServer::onLogout);
+        NeoForge.EVENT_BUS.addListener(NeoForgeRendererDiscoveryServer::onRegisterCommands);
     }
 
     /** Immutable approved ids from the previous dedicated-server process. */
@@ -158,6 +163,45 @@ public final class NeoForgeRendererDiscoveryServer {
         if (notice != null) {
             player.sendSystemMessage(OperatorNoticeText.of(notice));
         }
+    }
+
+    // Same loader monitor as acceptReport; no old nonce can pass authentication
+    // between durable removal and cancellation.
+    private static synchronized RendererDiscoveryReportProcessor.Revoked revokeReport(
+            String key, net.minecraft.server.MinecraftServer server) {
+        return RendererDiscoveryReportProcessor.revoke(key, SESSIONS, UPLOADS,
+                NeoForgeAutoCompatibility::registerTrustedDedicatedTarget, affected -> NeoForgeExistingPatchRefresh.refresh(server, affected));
+    }
+
+    private static void onRegisterCommands(RegisterCommandsEvent event) {
+        if (FMLEnvironment.dist != Dist.DEDICATED_SERVER) return;
+        event.getDispatcher().register(Commands.literal("efpi_reports")
+                .requires(source -> source.hasPermission(4))
+                .then(Commands.literal("list").executes(context -> {
+                    var keys = RendererDiscoveryStore.reportKeys().stream().sorted().toList();
+                    context.getSource().sendSuccess(() -> Component.literal("EFPI stored reports: " + keys.size()), false);
+                    for (String key : keys)
+                        context.getSource().sendSuccess(() -> Component.literal(key), false);
+                    return keys.size();
+                }))
+                .then(Commands.literal("revoke")
+                        .then(Commands.argument("report_key", StringArgumentType.greedyString())
+                                .executes(context -> {
+                                    String key = StringArgumentType.getString(context, "report_key");
+                                    var result = revokeReport(key, context.getSource().getServer());
+                                    if (result.status() != RendererDiscoveryStore.Revocation.REMOVED) {
+                                        context.getSource().sendFailure(Component.literal("EFPI report revocation: " + result.status()));
+                                        return 0;
+                                    }
+                                    NeoForgePostureCoverage.replaceTrustedRendererScan(
+                                            RendererDiscoveryReportProcessor.diagnosticSnapshot(RendererDiscoveryStore.inspectedTargets()));
+                                    context.getSource().sendSuccess(() -> Component.literal(
+                                            "EFPI revoked " + key + "; ready=" + result.activation().ready()
+                                            + ", skipped=" + result.activation().skipped()
+                                            + ", updated=" + result.refresh().updated()
+                                            + ", failed=" + result.refresh().failed()), true);
+                                    return 1;
+                                }))));
     }
 
     private NeoForgeRendererDiscoveryServer() {}

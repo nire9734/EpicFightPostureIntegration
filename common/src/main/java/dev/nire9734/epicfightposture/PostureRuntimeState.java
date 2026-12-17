@@ -5,14 +5,13 @@ package dev.nire9734.epicfightposture;
  * NeoForge server events adapter. Loader-specific entity access stays outside.
  */
 final class PostureRuntimeState {
-    // Combat Evolution may start its execution task a few ticks after the start event.
-    static final int EXECUTION_START_GRACE_TICKS = 5;
-
     float max;
     float current;
     int brokenTicks;
+    NeutralizeWatchdog neutralizeWatchdog;
     int regenDelay;
     int recoveryTicksRemaining;
+    int postExecutionAnimationWaitTicks;
     int completedBreaks;
     PostureState postureState = PostureState.NORMAL;
 
@@ -85,12 +84,15 @@ final class PostureRuntimeState {
     void confirmBreak() {
         if (completedBreaks < Integer.MAX_VALUE) completedBreaks++;
         brokenTicks = 0;
+        neutralizeWatchdog = new NeutralizeWatchdog();
         postureState = PostureState.BROKEN;
     }
 
     void enterExecution() {
+        neutralizeWatchdog = null;
         postureState = PostureState.EXECUTING;
         current = 0.0F;
+        postExecutionAnimationWaitTicks = 0;
     }
 
     void startExecution() {
@@ -99,14 +101,12 @@ final class PostureRuntimeState {
         recoveryTicksRemaining = 0;
     }
 
-    static boolean waitingForExecutionTask(int currentTick, Integer activationDeadline) {
-        return activationDeadline != null && currentTick <= activationDeadline;
-    }
-
     void beginRecovery(int totalTicks) {
+        neutralizeWatchdog = null;
         postureState = PostureState.RECOVERING;
         current = 0.0F;
         recoveryTicksRemaining = totalTicks;
+        postExecutionAnimationWaitTicks = 0;
         regenDelay = 0;
     }
 

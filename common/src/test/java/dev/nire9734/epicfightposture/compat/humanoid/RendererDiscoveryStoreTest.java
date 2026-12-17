@@ -62,6 +62,42 @@ class RendererDiscoveryStoreTest {
     }
 
     @Test
+    void individualRevocationPersistsAndPreservesRemainingConflict() {
+        RendererDiscoveryStore.bootstrap("server", configDirectory);
+        ResourceLocation id = ResourceLocation.tryParse("example:mob");
+        UUID old = UUID.randomUUID(), current = UUID.randomUUID(), other = UUID.randomUUID();
+        String fingerprint = "a".repeat(64);
+        RendererDiscoveryStore.acceptOperatorReport(old, fingerprint, Set.of(id), Set.of(), Set.of(), Set.of());
+        RendererDiscoveryStore.acceptOperatorReport(current, fingerprint, Set.of(id), Set.of(id), Set.of(), Set.of());
+        RendererDiscoveryStore.acceptOperatorReport(other, fingerprint, Set.of(id), Set.of(), Set.of(id), Set.of());
+        assertTrue(RendererDiscoveryStore.conflicts().contains(id));
+        assertEquals(RendererDiscoveryStore.Revocation.REMOVED, RendererDiscoveryStore.revokeReport(fingerprint + "@" + old));
+        assertTrue(RendererDiscoveryStore.conflicts().contains(id));
+        assertEquals(2, RendererDiscoveryStore.reportKeys().size());
+        assertEquals(RendererDiscoveryStore.Revocation.REMOVED, RendererDiscoveryStore.revokeReport(fingerprint + "@" + other));
+        assertTrue(RendererDiscoveryStore.isRuntimeApproved(id, RendererDiscoveryRuntime.Kind.VANILLA_HUMANOID));
+        assertEquals(Set.of(fingerprint + "@" + current), RendererDiscoveryStore.reportKeys());
+        assertEquals(RendererDiscoveryStore.Revocation.NOT_FOUND, RendererDiscoveryStore.revokeReport(fingerprint + "@" + old));
+        assertTrue(RendererDiscoveryStore.bootstrap("server", configDirectory).vanillaHumanoid().contains(id));
+        assertEquals(Set.of(fingerprint + "@" + current), RendererDiscoveryStore.reportKeys());
+    }
+
+    @Test
+    void revocationReclaimsOneFullCacheSlot() {
+        RendererDiscoveryStore.bootstrap("server", configDirectory);
+        String first = null;
+        for (int i = 0; i < 64; i++) {
+            String key = "report-" + i;
+            if (i == 0) first = key;
+            assertTrue(RendererDiscoveryStore.acceptReport(key, Set.of(), Set.of(), Set.of(), Set.of()).accepted());
+        }
+        assertFalse(RendererDiscoveryStore.acceptReport("new", Set.of(), Set.of(), Set.of(), Set.of()).accepted());
+        assertEquals(RendererDiscoveryStore.Revocation.REMOVED, RendererDiscoveryStore.revokeReport(first));
+        assertTrue(RendererDiscoveryStore.acceptReport("new", Set.of(), Set.of(), Set.of(), Set.of()).accepted());
+        assertEquals(64, RendererDiscoveryStore.reportKeys().size());
+    }
+
+    @Test
     void conflictingObservationsAreNotActivated() {
         RendererDiscoveryStore.bootstrap("server", configDirectory);
         ResourceLocation id = ResourceLocation.tryParse("example:armored_mob");

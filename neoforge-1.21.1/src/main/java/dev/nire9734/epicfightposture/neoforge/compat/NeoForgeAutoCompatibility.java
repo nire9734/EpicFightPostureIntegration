@@ -25,6 +25,7 @@ import java.util.Map;
 import java.util.IdentityHashMap;
 import java.util.Set;
 import java.util.HashSet;
+import java.util.HashMap;
 import java.util.Collections;
 import java.util.function.Function;
 import net.minecraft.world.entity.Entity;
@@ -86,6 +87,8 @@ public final class NeoForgeAutoCompatibility {
             if (isOurFactory(type, event.getTypeEntry().get(type))) {
                 OWNED.add(type);
                 if (previousSpiders.contains(type)) SPIDER_OWNED.add(type);
+                selectRig(type, SPIDER_OWNED.contains(type) ? Armatures.SPIDER
+                        : RUNTIME_ARMATURES.getOrDefault(type, Armatures.BIPED));
                 if (previousTrusted.containsKey(type)) {
                     TRUSTED_DEDICATED.put(type, previousTrusted.get(type));
                 }
@@ -127,6 +130,8 @@ public final class NeoForgeAutoCompatibility {
                         && !isOurFactory(type, providers.get(type)))) continue;
                 OWNED.add(type);
                 if (previousSpiders.contains(type)) SPIDER_OWNED.add(type);
+                selectRig(type, SPIDER_OWNED.contains(type) ? Armatures.SPIDER
+                        : RUNTIME_ARMATURES.getOrDefault(type, Armatures.BIPED));
                 if (previousTrusted.containsKey(type)) {
                     TRUSTED_DEDICATED.put(type, previousTrusted.get(type));
                 }
@@ -168,6 +173,7 @@ public final class NeoForgeAutoCompatibility {
                 }
                 rememberFactory(type, event.getTypeEntry().get(type));
                 OWNED.add(type);
+                selectRig(type, spider ? Armatures.SPIDER : Armatures.BIPED);
                 if (FMLEnvironment.dist == Dist.DEDICATED_SERVER) {
                     TRUSTED_DEDICATED.put(type, spider ? RendererDiscoveryRuntime.Kind.VANILLA_SPIDER
                             : NeoForgeRendererDiscoveryServer.activeExtended().contains(id)
@@ -204,6 +210,7 @@ public final class NeoForgeAutoCompatibility {
                     ? new NeoForgeLightweightHumanoidPatch<>(mob) : null);
             rememberFactory(type, event.getTypeEntry().get(type));
             OWNED.add(type);
+            selectRig(type, Armatures.BIPED);
             LOGGER.debug("EFPI registered non-invasive NeoForge compatibility for {}", id);
         } catch (RuntimeException | LinkageError exception) {
             event.getTypeEntry().remove(type);
@@ -215,7 +222,7 @@ public final class NeoForgeAutoCompatibility {
     /** Hot-disable the EFPI-owned patch when config/blacklist changes. */
     public static synchronized boolean isEnabled(EntityType<?> type) {
         ResourceLocation id = type == null ? null : BuiltInRegistries.ENTITY_TYPE.getKey(type);
-        return type != null && OWNED.contains(type) && !RUNTIME_REJECTED.contains(type)
+        return isOwnedByEfpi(type) && !RUNTIME_REJECTED.contains(type) && !CLIENT_PENDING.contains(type)
                 && !isLocallyExcluded(id)
                 && (FMLEnvironment.dist != Dist.DEDICATED_SERVER
                     || !TRUSTED_DEDICATED.containsKey(type)
@@ -242,17 +249,122 @@ public final class NeoForgeAutoCompatibility {
 
     /** Only EFPI-owned registrations are subject to the automatic-policy gate. */
     public static synchronized boolean isOwnedByEfpi(EntityType<?> type) {
-        return type != null && OWNED.contains(type) && !EXTERNALLY_PATCHED.contains(type);
+        if (type == null || !OWNED.contains(type)) return false;
+        try {
+            Map<EntityType<?>, Function<Entity, EntityPatch<?>>> providers = providerMap("capabilities");
+            Map<EntityType<?>, Function<Entity, EntityPatch<?>>> datapacks = providerMap("datapackCapabilities");
+            return providers != null && datapacks != null && !datapacks.containsKey(type)
+                    && isOurFactory(type, providers.get(type));
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
+            return false;
+        }
+    }
+
+    /** Instance ownership is separate from type/provider ownership. */
+    public static boolean ownsAttachedPatch(EntityPatch<?> patch) {
+        return patch instanceof NeoForgeLightweightHumanoidPatch<?>
+                || patch instanceof NeoForgeLightweightSpiderPatch<?>;
+    }
+
+    public static synchronized boolean ownsReadyAttachedPatch(EntityPatch<?> patch) {
+        if (!(patch instanceof NeoForgeOwnedPatch owned) || !ownsAttachedPatch(patch)
+                || !owned.initialization().ready() || patch.getOriginal() == null) return false;
+        return isOwnedByEfpi(patch.getOriginal().getType())
+                && yesman.epicfight.world.capabilities.EpicFightCapabilities.getEntityPatch(
+                        patch.getOriginal(), EntityPatch.class) == patch;
+    }
+
+    /** New stun/execution/render admission requires a compatible current rig. */
+    public static synchronized boolean canUsePatch(EntityPatch<?> patch) {
+        if (!ownsReadyAttachedPatch(patch)) return false;
+        EntityType<?> type = patch.getOriginal().getType();
+        if (!isEnabled(type)) return false;
+        RigSelection selected = RIG_SELECTIONS.get(type);
+        var proof = ((NeoForgeOwnedPatch) patch).rigProof();
+        return selected != null && selected.generation == rigGeneration(type) && proof != null
+                && proof.approve(((yesman.epicfight.world.capabilities.entitypatch.LivingEntityPatch<?>) patch).getArmature(),
+                        selected.resolve(), selected.generation);
+    }
+
+    private static final Map<EntityType<?>, Long> RIG_GENERATIONS = new IdentityHashMap<>();
+    private static final Map<EntityType<?>, RigSelection> RIG_SELECTIONS = new IdentityHashMap<>();
+    private static final Set<EntityType<?>> CLIENT_PENDING = new HashSet<>();
+
+    private static final class RigSelection {
+        final long generation;
+        final AssetAccessor<? extends Armature> accessor;
+        Armature prototype;
+        NeoForgeRigContract.Snapshot contract;
+        RigSelection(long generation, AssetAccessor<? extends Armature> accessor) {
+            this.generation = generation;
+            this.accessor = accessor;
+        }
+        NeoForgeRigContract.Snapshot resolve() {
+            try {
+                if (accessor == null || accessor.isEmpty()) return null;
+                Armature current = accessor.get();
+                if (current == null) return null;
+                // EF constructs patches from a deep copy. Freeze the verified
+                // prototype and its actual copied bind contract for this generation.
+                if (prototype == null) {
+                    var candidate = NeoForgeRigContract.capture(current.deepCopy());
+                    if (candidate == null) return null;
+                    prototype = current;
+                    contract = candidate;
+                }
+                // An unexpected asset replacement requires a new registration.
+                return prototype == current ? contract : null;
+            } catch (RuntimeException | LinkageError failure) { return null; }
+        }
+    }
+
+    private static void selectRig(EntityType<?> type, AssetAccessor<? extends Armature> accessor) {
+        long generation = ++rigSerial;
+        RIG_GENERATIONS.put(type, generation);
+        RIG_SELECTIONS.put(type, new RigSelection(generation, accessor));
+    }
+
+    /** Client preparation is not a completed registration. */
+    public static synchronized void beginClientRigRegistration(EntityType<?> type) {
+        if (type != null) CLIENT_PENDING.add(type);
+    }
+
+    public static synchronized boolean completeClientRigRegistration(EntityType<?> type) {
+        RigSelection selected = RIG_SELECTIONS.get(type);
+        if (!CLIENT_PENDING.contains(type) || !isOwnedByEfpi(type)
+                || selected == null || selected.generation != rigGeneration(type) || selected.resolve() == null) {
+            rejectRuntimeCompatibility(type);
+            return false;
+        }
+        CLIENT_PENDING.remove(type);
+        RUNTIME_REJECTED.remove(type);
+        return true;
+    }
+    private static long rigSerial;
+    public static synchronized long rigGeneration(EntityType<?> type) {
+        return RIG_GENERATIONS.getOrDefault(type, 0L);
     }
 
     /** Snapshot from the registry event before EFPI added any patches. */
     public static synchronized boolean isExternallyPatched(EntityType<?> type) {
-        return type == null || EXTERNALLY_PATCHED.contains(type);
+        if (type == null) return true;
+        try {
+            Map<EntityType<?>, Function<Entity, EntityPatch<?>>> providers = providerMap("capabilities");
+            Map<EntityType<?>, Function<Entity, EntityPatch<?>>> datapacks = providerMap("datapackCapabilities");
+            return providers == null || datapacks == null || datapacks.containsKey(type)
+                    || (providers.containsKey(type) && !isOurFactory(type, providers.get(type)))
+                    || EXTERNALLY_PATCHED.contains(type);
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
+            return true;
+        }
     }
 
     /** Invalidate previous renderer verifications on model/resource reload. */
     public static synchronized void beginClientRendererScan() {
         RUNTIME_REJECTED.addAll(OWNED);
+        CLIENT_PENDING.clear();
+        // A resource scan may replace the asset behind the same accessor.
+        for (EntityType<?> type : OWNED) RIG_GENERATIONS.put(type, ++rigSerial);
     }
 
     /**
@@ -275,6 +387,7 @@ public final class NeoForgeAutoCompatibility {
 
     public static synchronized boolean registerVerifiedRuntimeHumanoid(
             EntityType<?> type, AssetAccessor<? extends Armature> armatureOverride) {
+        if (type != null && OWNED.contains(type)) RUNTIME_REJECTED.add(type);
         if (!mayPrepareRenderer(type) || EXTERNALLY_PATCHED.contains(type)) return false;
         try {
             Map<EntityType<?>, Function<Entity, EntityPatch<?>>> providers =
@@ -300,10 +413,11 @@ public final class NeoForgeAutoCompatibility {
             OWNED.add(type);
             Armatures.registerEntityTypeArmature(type,
                     armatureOverride == null ? Armatures.BIPED : armatureOverride);
-            if (armatureOverride != null) {
-                RUNTIME_ARMATURES.put(type, armatureOverride);
-            }
-            RUNTIME_REJECTED.remove(type);
+            // Standard BIPED is a real selection, not an absent update.
+            if (armatureOverride == null) RUNTIME_ARMATURES.remove(type);
+            else RUNTIME_ARMATURES.put(type, armatureOverride);
+            selectRig(type, armatureOverride == null ? Armatures.BIPED : armatureOverride);
+            if (!CLIENT_PENDING.contains(type)) RUNTIME_REJECTED.remove(type);
             return true;
         } catch (ReflectiveOperationException | RuntimeException exception) {
             RUNTIME_REJECTED.add(type);
@@ -313,6 +427,7 @@ public final class NeoForgeAutoCompatibility {
     }
 
     public static synchronized boolean registerVerifiedRuntimeSpider(EntityType<?> type) {
+        if (type != null && OWNED.contains(type)) RUNTIME_REJECTED.add(type);
         if (!mayPrepareRenderer(type) || EXTERNALLY_PATCHED.contains(type)) return false;
         try {
             Map<EntityType<?>, Function<Entity, EntityPatch<?>>> providers = providerMap("capabilities");
@@ -334,7 +449,8 @@ public final class NeoForgeAutoCompatibility {
             Armatures.registerEntityTypeArmature(type, Armatures.SPIDER);
             OWNED.add(type);
             SPIDER_OWNED.add(type);
-            RUNTIME_REJECTED.remove(type);
+            selectRig(type, Armatures.SPIDER);
+            if (!CLIENT_PENDING.contains(type)) RUNTIME_REJECTED.remove(type);
             return true;
         } catch (ReflectiveOperationException | RuntimeException exception) {
             LOGGER.warn("EFPI spider patch registration skipped {}", type, exception);
@@ -345,6 +461,7 @@ public final class NeoForgeAutoCompatibility {
 
     public static synchronized void rejectRuntimeCompatibility(EntityType<?> type) {
         if (type != null && OWNED.contains(type)) RUNTIME_REJECTED.add(type);
+        CLIENT_PENDING.remove(type);
     }
 
     /** Restore only missing EFPI providers on a subsequent world join. */
@@ -352,7 +469,7 @@ public final class NeoForgeAutoCompatibility {
         if (!NeoForgeServerSettings.isLocalAutomaticCompatibilityEnabled()) return;
         int recovered = 0;
         for (EntityType<?> type : new HashSet<>(OWNED)) {
-            if (RUNTIME_REJECTED.contains(type)) continue;
+            if (RUNTIME_REJECTED.contains(type) || CLIENT_PENDING.contains(type)) continue;
             try {
                 Map<EntityType<?>, Function<Entity, EntityPatch<?>>> providers = providerMap("capabilities");
                 Map<EntityType<?>, Function<Entity, EntityPatch<?>>> datapacks = providerMap("datapackCapabilities");
@@ -392,7 +509,7 @@ public final class NeoForgeAutoCompatibility {
      */
     public static synchronized void recoverClientProviderBeforeEntityJoin(EntityType<?> type) {
         if (type == null || !NeoForgeServerSettings.isLocalAutomaticCompatibilityEnabled()
-                || !OWNED.contains(type) || RUNTIME_REJECTED.contains(type)) return;
+                || !OWNED.contains(type) || RUNTIME_REJECTED.contains(type) || CLIENT_PENDING.contains(type)) return;
         try {
             Map<EntityType<?>, Function<Entity, EntityPatch<?>>> providers = providerMap("capabilities");
             Map<EntityType<?>, Function<Entity, EntityPatch<?>>> datapacks = providerMap("datapackCapabilities");
@@ -435,16 +552,23 @@ public final class NeoForgeAutoCompatibility {
     }
 
     private static boolean isSafePatchTarget(LivingEntity entity) {
-        return NeoForgeServerSettings.allows(BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()))
-                && AutomaticPatchSafety.canAttach(true, STRUCTURAL_MULTIPART.get(entity.getClass()),
-                        entity::isMultipartEntity);
+        return AutomaticPatchSafety.canAttach(true, STRUCTURAL_MULTIPART.get(entity.getClass()),
+                        entity::isMultipartEntity)
+                && NeoForgeServerSettings.canPrepareAutomaticPatch(
+                        BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()));
     }
 
+    private static final Map<String, Field> PROVIDER_FIELDS = new HashMap<>();
+
     @SuppressWarnings("unchecked")
-    private static Map<EntityType<?>, Function<Entity, EntityPatch<?>>> providerMap(String name)
+    private static synchronized Map<EntityType<?>, Function<Entity, EntityPatch<?>>> providerMap(String name)
             throws ReflectiveOperationException {
-        Field field = CommonEntityPatchProvider.class.getDeclaredField(name);
-        field.setAccessible(true);
+        Field field = PROVIDER_FIELDS.get(name);
+        if (field == null) {
+            field = CommonEntityPatchProvider.class.getDeclaredField(name);
+            field.setAccessible(true);
+            PROVIDER_FIELDS.put(name, field);
+        }
         Object object = field.get(CommonEntityPatchProvider.INSTANCE);
         return object instanceof Map<?, ?>
                 ? (Map<EntityType<?>, Function<Entity, EntityPatch<?>>>) object : null;

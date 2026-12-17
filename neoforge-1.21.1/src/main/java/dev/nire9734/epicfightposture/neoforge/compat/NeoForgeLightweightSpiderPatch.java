@@ -1,5 +1,7 @@
 package dev.nire9734.epicfightposture.neoforge.compat;
 
+import dev.nire9734.epicfightposture.PatchInitialization;
+import net.minecraft.world.level.Level;
 import net.shelmarow.combat_evolution.ai.iml.CustomExecuteEntity;
 import net.shelmarow.combat_evolution.execution.ExecutionTypeManager;
 import net.minecraft.world.entity.LivingEntity;
@@ -14,8 +16,27 @@ import yesman.epicfight.world.capabilities.entitypatch.LivingEntityPatch;
 import yesman.epicfight.world.damagesource.StunType;
 /** Minimal spider bridge: leave ordinary Mob AI/renderer unmodified. */
 public final class NeoForgeLightweightSpiderPatch<T extends LivingEntity> extends LivingEntityPatch<T>
-        implements CustomExecuteEntity {
+        implements CustomExecuteEntity, NeoForgeOwnedPatch {
     public NeoForgeLightweightSpiderPatch(T mob) { super(mob); }
+    private final PatchInitialization efpiInitialization = new PatchInitialization();
+    private NeoForgeRigContract.Proof efpiRigProof;
+    @Override public PatchInitialization initialization() { return efpiInitialization; }
+    @Override public NeoForgeRigContract.Proof rigProof() { return efpiRigProof; }
+
+    @Override public void onConstructed(T entity) {
+        efpiInitialization.construct(() -> {
+            long before = NeoForgeAutoCompatibility.rigGeneration(entity.getType());
+            super.onConstructed(entity);
+            if (before != NeoForgeAutoCompatibility.rigGeneration(entity.getType()))
+                throw new IllegalStateException("EFPI rig changed during construction");
+            efpiRigProof = new NeoForgeRigContract.Proof(getArmature());
+        });
+    }
+
+    @Override public void onJoinWorld(T entity, Level level, boolean worldgenSpawn) {
+        efpiInitialization.join(() -> super.onJoinWorld(entity, level, worldgenSpawn));
+    }
+
     @Override protected void initAnimator(Animator animator) {
         super.initAnimator(animator);
         animator.addLivingAnimation(LivingMotions.IDLE, Animations.SPIDER_IDLE);
@@ -26,15 +47,16 @@ public final class NeoForgeLightweightSpiderPatch<T extends LivingEntity> extend
         currentCompositeMotion = currentLivingMotion;
     }
     @Override public boolean applyStun(StunType type, float time) {
-        return type == StunType.NEUTRALIZE && NeoForgeAutoCompatibility.isEnabled(original.getType())
+        return type == StunType.NEUTRALIZE && NeoForgeAutoCompatibility.canUsePatch(this)
                 && super.applyStun(type, time);
     }
     @Override public AssetAccessor<? extends StaticAnimation> getHitAnimation(StunType type) {
-        return type == StunType.NEUTRALIZE && NeoForgeAutoCompatibility.isEnabled(original.getType())
+        return type == StunType.NEUTRALIZE && NeoForgeAutoCompatibility.canUsePatch(this)
                 ? Animations.SPIDER_NEUTRALIZED : null;
     }
     @Override public boolean overrideRender() {
-        return NeoForgeHumanoidRenderGate.shouldOverride(original);
+        return NeoForgeAutoCompatibility.canUsePatch(this)
+                && NeoForgeHumanoidRenderGate.shouldOverride(original);
     }
     @Override public Faction getFaction() { return Factions.NEUTRAL; }
 
@@ -57,7 +79,7 @@ public final class NeoForgeLightweightSpiderPatch<T extends LivingEntity> extend
     }
 
     private boolean executionCompatible() {
-        return original != null && NeoForgeAutoCompatibility.isEnabled(original.getType())
+        return original != null && NeoForgeAutoCompatibility.canUsePatch(this)
                 && NeoForgeSpiderExecutionSupport.isCompatible(this);
     }
 }

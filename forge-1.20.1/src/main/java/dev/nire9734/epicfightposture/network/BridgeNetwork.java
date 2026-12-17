@@ -11,7 +11,7 @@ import net.minecraftforge.network.PacketDistributor;
 import net.minecraftforge.network.simple.SimpleChannel;
 
 public final class BridgeNetwork {
-    // Shared protocol identifier ("mod 3.3.0 or later"); Forge's mismatch
+    // Shared protocol identifier ("mod 3.4.0 or later"); Forge's mismatch
     // screen shows the installed mod versions on both sides instead.
     private static final String VERSION = NetworkProtocol.VERSION;
     private static SimpleChannel channel;

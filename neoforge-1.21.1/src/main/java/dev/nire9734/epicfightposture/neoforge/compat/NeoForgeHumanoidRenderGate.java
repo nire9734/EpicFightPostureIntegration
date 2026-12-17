@@ -7,6 +7,8 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiPredicate;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
+import yesman.epicfight.world.capabilities.EpicFightCapabilities;
+import yesman.epicfight.world.capabilities.entitypatch.LivingEntityPatch;
 
 /**
  * Client-installed renderer activation bridge. Contains no Minecraft client
@@ -30,7 +32,10 @@ public final class NeoForgeHumanoidRenderGate {
     }
 
     public static boolean shouldOverride(LivingEntity mob) {
-        return mob != null && !SpecialRenderFailures.isDisabled(mob.getType())
+        if (mob == null || !mob.level().isClientSide()) return false;
+        var patch = EpicFightCapabilities.getEntityPatch(mob, LivingEntityPatch.class);
+        if (!NeoForgeAutoCompatibility.canUsePatch(patch)) return false;
+        return !SpecialRenderFailures.isDisabled(mob.getType())
                 && NeoForgeSpecialRenderPolicy.shouldOverride(
                 mob.level().isClientSide(),
                 NeoForgeAutoCompatibility.isEnabled(mob.getType()),

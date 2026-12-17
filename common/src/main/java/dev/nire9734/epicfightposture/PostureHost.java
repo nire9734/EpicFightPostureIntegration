@@ -21,11 +21,17 @@ public interface PostureHost<E> {
 
     boolean isBlacklisted(E entity);
 
+    /** Loader-specific temporary rig revalidation may not end an already confirmed task. */
+    default boolean retainConfirmedExecutionWhileExcluded(E entity) { return false; }
+
     /** Full Posture eligibility: not a player, alive, not blacklisted, supported patch. */
     boolean isEligible(E entity);
 
     /** Whether Combat Evolution is currently executing this entity. */
     boolean isExecuting(E entity);
+
+    /** Whether a CE victim animation is still playing after a confirmed execution task. */
+    boolean isExecutionVictimAnimationActive(E entity);
 
     PostureInputs liveInputs(E entity);
 
@@ -39,6 +45,12 @@ public interface PostureHost<E> {
 
     /** Whether the NEUTRALIZE animation is still the entity's current animation. */
     boolean isNeutralizeActive(E entity);
+
+    /** Read-only playback sample for an EFPI-owned ordinary guard break. */
+    default NeutralizeWatchdog.Sample neutralizeSample(E entity) {
+        return isNeutralizeActive(entity) ? NeutralizeWatchdog.Sample.unknown()
+                : NeutralizeWatchdog.Sample.inactive();
+    }
 
     /** Sends the entity's current snapshot to tracking clients if it changed. */
     void syncNow(E entity);

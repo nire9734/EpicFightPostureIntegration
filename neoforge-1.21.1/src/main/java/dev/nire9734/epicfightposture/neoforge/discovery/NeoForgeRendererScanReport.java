@@ -34,6 +34,8 @@ public record NeoForgeRendererScanReport(UUID nonce, String fingerprint,
     }
 
     private static NeoForgeRendererScanReport decode(RegistryFriendlyByteBuf buffer) {
+        if (buffer.readableBytes() > RendererDiscoveryUpload.MAX_CHUNK_FRAME_BYTES) throw new IllegalArgumentException("Renderer report frame too large");
+        int[] remaining = {RendererDiscoveryUpload.CHUNK_ID_BYTE_BUDGET};
         UUID nonce = buffer.readUUID();
         String fingerprint = buffer.readUtf(64);
         int index = buffer.readVarInt();
@@ -42,7 +44,7 @@ public record NeoForgeRendererScanReport(UUID nonce, String fingerprint,
             throw new IllegalArgumentException("Invalid renderer report chunk " + index + "/" + count);
         }
         return new NeoForgeRendererScanReport(nonce, fingerprint, new RendererDiscoveryUpload.Chunk<>(
-                index, count, readIds(buffer), readIds(buffer), readIds(buffer), readIds(buffer)));
+                index, count, readIds(buffer, remaining), readIds(buffer, remaining), readIds(buffer, remaining), readIds(buffer, remaining)));
     }
 
     private static void writeIds(RegistryFriendlyByteBuf buffer, List<ResourceLocation> ids) {
@@ -53,13 +55,21 @@ public record NeoForgeRendererScanReport(UUID nonce, String fingerprint,
         ids.forEach(buffer::writeResourceLocation);
     }
 
-    private static List<ResourceLocation> readIds(RegistryFriendlyByteBuf buffer) {
+    private static List<ResourceLocation> readIds(RegistryFriendlyByteBuf buffer, int[] remaining) {
         int count = buffer.readVarInt();
-        if (count < 0 || count > RendererDiscoveryUpload.MAX_IDS_PER_CATEGORY) {
-            throw new IllegalArgumentException("Invalid renderer report count");
-        }
+        RendererDiscoveryUpload.requireCategoryBudget(count, buffer.readableBytes(), remaining[0]);
         List<ResourceLocation> ids = new ArrayList<>(count);
-        for (int i = 0; i < count; i++) ids.add(buffer.readResourceLocation());
+        for (int i = 0; i < count; i++) {
+            // Peek the actual string length before readUtf allocates/decodes it.
+            int start = buffer.readerIndex();
+            int length = buffer.readVarInt();
+            int prefix = buffer.readerIndex() - start;
+            if (length < 0 || length > buffer.readableBytes() || (long) prefix + length > remaining[0])
+                throw new IllegalArgumentException("Renderer report ID exceeds remaining budget");
+            remaining[0] = RendererDiscoveryUpload.consumeIdBudget(remaining[0], prefix + length);
+            buffer.readerIndex(start);
+            ids.add(buffer.readResourceLocation());
+        }
         return ids;
     }
 

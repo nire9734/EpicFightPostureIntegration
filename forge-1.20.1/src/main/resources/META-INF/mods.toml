@@ -37,7 +37,7 @@ side="BOTH"
 [[dependencies.${mod_id}]]
 modId="combat_evolution"
 mandatory=true
-versionRange="[2.2.8,2.4)"
+versionRange="[2.3.6,2.4)"
 ordering="AFTER"
 side="BOTH"
 

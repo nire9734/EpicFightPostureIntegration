@@ -21,6 +21,8 @@ import java.util.Set;
 public final class SourceRigSnapshot {
     private final SkeletonKey key;
     private final Map<String, SourceNodeSnapshot> nodes;
+    private final List<SourceNodeSnapshot> roots;
+    private final Map<String, List<SourceNodeSnapshot>> childrenByParent;
     private final BodyBounds bounds;
     private final boolean hadNonUniformBindScale;
 
@@ -57,18 +59,36 @@ public final class SourceRigSnapshot {
         }
         validateAcyclic(copy);
         this.nodes = Map.copyOf(copy);
+
+        // Use the published map's iteration order, just as the previous
+        // roots/children queries did. Preserve tie-breaking in semantic analysis.
+        List<SourceNodeSnapshot> roots = new ArrayList<>();
+        Map<String, List<SourceNodeSnapshot>> children = new LinkedHashMap<>();
+        for (SourceNodeSnapshot node : this.nodes.values()) {
+            String parent = node.parentId().orElse(null);
+            if (parent == null) roots.add(node);
+            else children.computeIfAbsent(parent, ignored -> new ArrayList<>()).add(node);
+        }
+        children.replaceAll((parent, list) -> List.copyOf(list));
+        this.childrenByParent = Map.copyOf(children);
+        this.roots = List.copyOf(roots);
     }
 
+    /** Iterative parent walks; each successfully validated node is visited once. */
     private static void validateAcyclic(Map<String, SourceNodeSnapshot> nodes) {
+        Set<String> validated = new HashSet<>();
         for (String start : nodes.keySet()) {
-            Set<String> visited = new HashSet<>();
+            if (validated.contains(start)) continue;
+            // A fresh set per walk avoids repeatedly scanning a retained large hash table.
+            Set<String> visiting = new HashSet<>();
             String cursor = start;
-            while (cursor != null) {
-                if (!visited.add(cursor)) {
+            while (cursor != null && !validated.contains(cursor)) {
+                if (!visiting.add(cursor)) {
                     throw new IllegalArgumentException("Cycle in source rig at node " + cursor);
                 }
                 cursor = nodes.get(cursor).parentId().orElse(null);
             }
+            validated.addAll(visiting);
         }
     }
 
@@ -97,19 +117,12 @@ public final class SourceRigSnapshot {
     }
 
     public List<SourceNodeSnapshot> roots() {
-        return nodes.values().stream()
-                .filter(node -> node.parentId().isEmpty())
-                .toList();
+        return roots;
     }
 
     public List<SourceNodeSnapshot> childrenOf(String parentId) {
-        List<SourceNodeSnapshot> result = new ArrayList<>();
-        for (SourceNodeSnapshot node : nodes.values()) {
-            if (node.parentId().filter(parentId::equals).isPresent()) {
-                result.add(node);
-            }
-        }
-        return List.copyOf(result);
+        Objects.requireNonNull(parentId, "parentId");
+        return childrenByParent.getOrDefault(parentId, List.of());
     }
 
     public int depth(String nodeId) {

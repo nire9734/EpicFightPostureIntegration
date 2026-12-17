@@ -26,6 +26,7 @@ public final class PostureAnimations {
                 "spider/skill/execution/executed",
                 accessor -> new ProceduralSpiderExecutionAnimation(0.08F, accessor, Armatures.SPIDER)
         );
+        GolemAnimations.build(builder);
     }
 
     private PostureAnimations() {

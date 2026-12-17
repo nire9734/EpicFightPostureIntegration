@@ -1,5 +1,7 @@
 package dev.nire9734.epicfightposture.neoforge.compat;
 
+import dev.nire9734.epicfightposture.PatchInitialization;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.entity.LivingEntity;
 import yesman.epicfight.api.animation.Animator;
 import yesman.epicfight.api.animation.LivingMotions;
@@ -17,9 +19,28 @@ import yesman.epicfight.world.damagesource.StunType;
  * Special animated rendering is deliberately deferred until the renderer
  * has passed an explicit geometry/armature compatibility test.
  */
-public final class NeoForgeLightweightHumanoidPatch<T extends LivingEntity> extends LivingEntityPatch<T> {
+public final class NeoForgeLightweightHumanoidPatch<T extends LivingEntity> extends LivingEntityPatch<T> implements NeoForgeOwnedPatch {
     public NeoForgeLightweightHumanoidPatch(T entity) {
         super(entity);
+    }
+
+    private final PatchInitialization efpiInitialization = new PatchInitialization();
+    private NeoForgeRigContract.Proof efpiRigProof;
+    @Override public PatchInitialization initialization() { return efpiInitialization; }
+    @Override public NeoForgeRigContract.Proof rigProof() { return efpiRigProof; }
+
+    @Override public void onConstructed(T entity) {
+        efpiInitialization.construct(() -> {
+            long before = NeoForgeAutoCompatibility.rigGeneration(entity.getType());
+            super.onConstructed(entity);
+            if (before != NeoForgeAutoCompatibility.rigGeneration(entity.getType()))
+                throw new IllegalStateException("EFPI rig changed during construction");
+            efpiRigProof = new NeoForgeRigContract.Proof(getArmature());
+        });
+    }
+
+    @Override public void onJoinWorld(T entity, Level level, boolean worldgenSpawn) {
+        efpiInitialization.join(() -> super.onJoinWorld(entity, level, worldgenSpawn));
     }
 
     @Override
@@ -38,13 +59,13 @@ public final class NeoForgeLightweightHumanoidPatch<T extends LivingEntity> exte
     @Override
     public boolean applyStun(StunType stunType, float time) {
         return stunType == StunType.NEUTRALIZE
-                && NeoForgeAutoCompatibility.isEnabled(original.getType())
+                && NeoForgeAutoCompatibility.canUsePatch(this)
                 && super.applyStun(stunType, time);
     }
 
     @Override
     public AssetAccessor<? extends StaticAnimation> getHitAnimation(StunType stunType) {
-        return stunType == StunType.NEUTRALIZE && NeoForgeAutoCompatibility.isEnabled(original.getType())
+        return stunType == StunType.NEUTRALIZE && NeoForgeAutoCompatibility.canUsePatch(this)
                 ? Animations.BIPED_COMMON_NEUTRALIZED
                 : null;
     }
@@ -53,7 +74,8 @@ public final class NeoForgeLightweightHumanoidPatch<T extends LivingEntity> exte
     public boolean overrideRender() {
         // No override without a verified client-side runtime mesh and a
         // server-synchronized guard-break/execution state.
-        return NeoForgeHumanoidRenderGate.shouldOverride(original);
+        return NeoForgeAutoCompatibility.canUsePatch(this)
+                && NeoForgeHumanoidRenderGate.shouldOverride(original);
     }
 
     @Override

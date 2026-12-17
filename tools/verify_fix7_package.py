@@ -1,0 +1,72 @@
+"""Verify packaged mixin classes and FIX.7 runtime metadata; print actual JAR hashes."""
+import hashlib
+import json
+import pathlib
+import sys
+import xml.etree.ElementTree as ET
+import zipfile
+
+loader, jar = sys.argv[1:3]
+jar = pathlib.Path(jar)
+print("JAR SHA256:", hashlib.sha256(jar.read_bytes()).hexdigest(), jar.name)
+with zipfile.ZipFile(jar) as z:
+    names = set(z.namelist())
+    config_name = ("epicfight_posture_integration.mixins.json" if loader == "forge"
+                   else "epicfight_posture_integration_neoforge.mixins.json")
+    config = json.loads(z.read(config_name))
+    prefix = config["package"].replace(".", "/") + "/"
+    mixins = [*config.get("mixins", []), *config.get("client", []), *config.get("server", [])]
+    for mixin in mixins:
+        assert prefix + mixin.replace(".", "/") + ".class" in names, mixin
+    print("Packaged mixins:", len(mixins), "/", len(mixins))
+    assert "ExecutionYawProtectionMixin" in mixins
+    assert "dev/nire9734/epicfightposture/ExecutionYawLease.class" in names
+    assert "dev/nire9734/epicfightposture/ExecutionYawProtection.class" in names
+    assert not any("GolemRotationDiagnostics" in name or "GolemLivingRotationDiagnosticsMixin" in name
+                   or "GolemMobRotationDiagnosticsMixin" in name or "GolemEntityRotationDiagnosticsMixin" in name
+                   for name in names), "temporary rotation diagnostics in candidate package"
+    assert not any("RotationDiagnosticsMixin" in mixin for mixin in mixins)
+    print("Execution yaw protection packaged; temporary rotation diagnostics absent")
+    if loader == "forge":
+        assert "HealthDataCommitMixin" in mixins
+        refmap = json.loads(z.read(config["refmap"]))
+        relevant = {}
+
+        def visit(value):
+            if isinstance(value, dict):
+                for key, child in value.items():
+                    if key.endswith(("LivingEntityDamageObservationMixin", "PlayerDamageObservationMixin",
+                                     "HealthDataCommitMixin")):
+                        relevant.setdefault(key, {}).update(child)
+                    else:
+                        visit(child)
+
+        visit(refmap)
+        print("Damage observation refmap:", json.dumps(relevant, sort_keys=True))
+        assert any(k.endswith("HealthDataCommitMixin") for k in relevant), "missing HEALTH commit refmap"
+        srg_path = pathlib.Path(sys.argv[3])
+        assert srg_path.is_file(), "missing Forge SRG boundary evidence"
+        contract = json.loads(srg_path.read_text())
+        entries = json.dumps(relevant)
+        for name in ("health", "forward", "store", "item"):
+            assert contract[name] in entries, ("missing native remap", name, contract[name])
+    else:
+        at = z.read("META-INF/accesstransformer.cfg").decode()
+        assert "PoseStack$Pose trustedNormals" in at
+        assert "NeoForgeExecutionRangeMixin" in mixins
+        assert ("dev/nire9734/epicfightposture/neoforge/compat/NeoForgeRigContract.class" in names)
+        print("NeoForge AT and rig contract packaged")
+
+tests = jar.resolve().parent.parent / "test-results" / "test"
+suites = [ET.parse(path).getroot() for path in sorted(tests.glob("TEST-*.xml"))]
+assert suites, "missing JUnit XML"
+totals = {k: sum(int(s.attrib.get(k, "0")) for s in suites)
+          for k in ("tests", "failures", "errors", "skipped")}
+assert totals["failures"] == 0 and totals["errors"] == 0
+print("JUnit totals:", totals)
+for suite in suites:
+    name = suite.attrib.get("name", "")
+    if any(name.endswith(x) for x in ("NeutralizeWatchdogTest", "ForgeDamageObservationTest",
+                                      "RendererDiscoveryReportProcessorTest", "NeoForgeRigContractTest",
+                                      "PostureEngineTest")):
+        print("FIX.7 regression suite:", name, {k: suite.attrib.get(k) for k in totals})

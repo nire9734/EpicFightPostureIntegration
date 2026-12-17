@@ -79,23 +79,15 @@ class PostureRuntimeStateTest {
         assertTrue(state.isLocked());
     }
 
-    @Test void executionStartWaitsForScheduledTaskOnBothLoaders() {
-        int startTick = 100;
-        int deadline = startTick + PostureRuntimeState.EXECUTION_START_GRACE_TICKS;
-        assertTrue(PostureRuntimeState.waitingForExecutionTask(startTick, deadline));
-        assertTrue(PostureRuntimeState.waitingForExecutionTask(deadline, deadline));
-        assertFalse(PostureRuntimeState.waitingForExecutionTask(deadline + 1, deadline));
-        assertFalse(PostureRuntimeState.waitingForExecutionTask(startTick, null));
-    }
-
-    @Test void recoveryFinishesAfterExactlySixtyTicks() {
+    @Test void recoveryFinishesAfterExactlyThirtyTicks() {
+        assertEquals(30, PostureTuning.BREAK_RECOVERY_TICKS);
         PostureRuntimeState state = new PostureRuntimeState(100.0F);
-        state.beginRecovery(60);
+        state.beginRecovery(PostureTuning.BREAK_RECOVERY_TICKS);
         assertFalse(state.acceptsPostureDamage());
         assertFalse(state.isBrokenForHud());
-        for (int i = 0; i < 59; i++) assertFalse(state.advanceRecovery(60));
-        assertEquals(100 * 59.0F / 60.0F, state.current, EPS);
-        assertTrue(state.advanceRecovery(60));
+        for (int i = 0; i < 29; i++) assertFalse(state.advanceRecovery(PostureTuning.BREAK_RECOVERY_TICKS));
+        assertEquals(100 * 29.0F / 30.0F, state.current, EPS);
+        assertTrue(state.advanceRecovery(PostureTuning.BREAK_RECOVERY_TICKS));
         assertEquals(100.0F, state.current, EPS);
         assertEquals(0, state.recoveryTicksRemaining);
         assertEquals(PostureState.NORMAL, state.postureState);

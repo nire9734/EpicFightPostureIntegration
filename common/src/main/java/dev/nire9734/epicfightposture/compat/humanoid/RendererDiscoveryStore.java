@@ -151,6 +151,33 @@ public final class RendererDiscoveryStore {
         return acceptReport(key, inspected, vanillaHumanoid, extendedHumanoid, vanillaSpider);
     }
 
+    public enum Revocation { REMOVED, NOT_FOUND, SAVE_FAILED }
+
+    /** Exact report keys, including the legacy environment-only entries. */
+    public static synchronized Set<String> reportKeys() {
+        return Set.copyOf(state.reports.keySet());
+    }
+
+    /** Preserve remaining reports, persist the candidate before publishing approval. */
+    public static synchronized Revocation revokeReport(String key) {
+        Report removed = state.reports.remove(key);
+        if (removed == null) return Revocation.NOT_FOUND;
+        rebuildPending();
+        if (!save()) {
+            state.reports.put(key, removed);
+            rebuildPending();
+            return Revocation.SAVE_FAILED;
+        }
+        publishRuntimeApproved();
+        return Revocation.REMOVED;
+    }
+
+    public static synchronized Set<ResourceLocation> inspectedTargets() {
+        Set<ResourceLocation> ids = new HashSet<>();
+        for (Report report : state.reports.values()) ids.addAll(report.inspected);
+        return Set.copyOf(ids);
+    }
+
     private static UpdateResult currentResult(boolean accepted) {
         return new UpdateResult(
                 accepted,
@@ -328,7 +355,7 @@ public final class RendererDiscoveryStore {
         }
     }
 
-    private static void save() {
+    private static boolean save() {
         Path path = path();
         Path temporary = null;
         try {
@@ -373,8 +400,10 @@ public final class RendererDiscoveryStore {
                 Files.move(temporary, path, StandardCopyOption.REPLACE_EXISTING);
             }
             temporary = null;
-        } catch (IOException exception) {
+            return true;
+        } catch (IOException | RuntimeException exception) {
             LOGGER.warn("Failed to write EFPI dedicated-server renderer discovery cache {}", path, exception);
+            return false;
         } finally {
             if (temporary != null) {
                 try {

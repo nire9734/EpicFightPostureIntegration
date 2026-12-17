@@ -27,7 +27,6 @@ import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
 import net.neoforged.neoforge.event.tick.EntityTickEvent;
 import net.shelmarow.combat_evolution.ai.CEHumanoidPatch;
 import net.shelmarow.combat_evolution.ai.iml.CustomExecuteEntity;
-import net.shelmarow.combat_evolution.api.event.OnExecutionStartEvent;
 import net.shelmarow.combat_evolution.execution.ExecutionHandler;
 import org.slf4j.Logger;
 import yesman.epicfight.skill.guard.GuardSkill;
@@ -60,8 +59,6 @@ public final class NeoForgePostureServerEvents {
                 event -> HookGuard.run("damage", () -> onDamage(event)));
         NeoForge.EVENT_BUS.addListener(EntityTickEvent.Post.class,
                 event -> HookGuard.run("tick", () -> onTick(event)));
-        NeoForge.EVENT_BUS.addListener(OnExecutionStartEvent.class,
-                event -> HookGuard.run("execution start", () -> onExecutionStart(event)));
         NeoForgePostureSync.register();
         NeoForgePostureCoverage.register();
     }
@@ -106,11 +103,17 @@ public final class NeoForgePostureServerEvents {
         DEFENSE.onParried(attacker, defender, source, damage);
     }
 
-    private static void onExecutionStart(OnExecutionStartEvent event) {
-        if (event.isCanceled()) return;
-        if (event.getTarget().getOriginal() instanceof LivingEntity mob) {
-            ENGINE.onExecutionStart(mob);
-        }
+    /** Diagnostic only; a failed CE start must not allocate or modify posture. */
+    public static void onExecutionStartFailed(LivingEntity target) {
+        if (target == null || target instanceof Player || target.isRemoved()
+                || !(target.level() instanceof ServerLevel)) return;
+        NeoForgePostureCoverage.observeExecution(target, "STARTED");
+        NeoForgePostureCoverage.observeExecution(target, "START_FAILED");
+    }
+
+    /** Called only after an adopted CE task's synchronous start completed. */
+    public static void onExecutionConfirmed(LivingEntity target) {
+        if (target != null && !target.isRemoved()) ENGINE.onExecutionConfirmed(target);
     }
 
     /** Current snapshot, or null for blacklisted mobs and mobs without a state. */
@@ -162,32 +165,35 @@ public final class NeoForgePostureServerEvents {
     }
 
     private static PostureSettings currentSettings() {
+        var current = NeoForgeServerSettings.acceptedSettings();
         return new PostureSettings(
-                NeoForgePostureConfig.PARRY_BASE_MAX_PERCENT.get().floatValue() / 100.0F,
-                NeoForgePostureConfig.PARRY_BASE_MIN_PERCENT.get().floatValue() / 100.0F,
-                NeoForgePostureConfig.POSTURE_BREAK_RESISTANCE_STEP.get().floatValue(),
-                NeoForgePostureConfig.POSTURE_BREAK_RESISTANCE_MAX.get().floatValue(),
-                PostureBalance.regenDelayTicks(NeoForgePostureConfig.REGEN_DELAY_SECONDS.get().floatValue()),
-                NeoForgePostureConfig.REGEN_PERCENT_PER_SECOND.get().floatValue() / 100.0F,
-                NeoForgePostureConfig.GUARD_POSTURE_DAMAGE_ENABLED.get(),
-                NeoForgePostureConfig.GUARD_POSTURE_DAMAGE_MULTIPLIER.get().floatValue(),
-                NeoForgePostureConfig.PROJECTILE_DEFENSE_POSTURE_MULTIPLIER.get().floatValue());
+                current.number("PARRY_BASE_MAX_PERCENT").floatValue() / 100.0F,
+                current.number("PARRY_BASE_MIN_PERCENT").floatValue() / 100.0F,
+                current.number("POSTURE_BREAK_RESISTANCE_STEP").floatValue(),
+                current.number("POSTURE_BREAK_RESISTANCE_MAX").floatValue(),
+                PostureBalance.regenDelayTicks(current.number("REGEN_DELAY_SECONDS").floatValue()),
+                current.number("REGEN_RATE_PERCENT").floatValue() / 100.0F,
+                current.flag("GUARD_POSTURE_DAMAGE_ENABLED"),
+                current.number("GUARD_POSTURE_DAMAGE_MULTIPLIER").floatValue(),
+                current.number("PROJECTILE_DEFENSE_POSTURE_MULTIPLIER").floatValue());
     }
 
     private NeoForgePostureServerEvents() {}
 
     private static PvpPostureEngine.Settings pvpSettings() {
+        var current = NeoForgeServerSettings.acceptedSettings();
         return new PvpPostureEngine.Settings(
-            NeoForgePostureConfig.PVP_MAX.get().floatValue(),
-            (int) (NeoForgePostureConfig.PVP_REGEN_DELAY.get() * 20),
-            NeoForgePostureConfig.PVP_HIT_COEFFICIENT.get().floatValue(),
-            NeoForgePostureConfig.PVP_GUARD_ATTACKER.get().floatValue(),
-            NeoForgePostureConfig.PVP_GUARD_DEFENDER.get().floatValue(),
-            NeoForgePostureConfig.PVP_IMPACT_ATTACKER.get().floatValue(),
-            NeoForgePostureConfig.PVP_IMPACT_DEFENDER.get().floatValue(),
-            NeoForgePostureConfig.PVP_PARRY_ATTACKER.get().floatValue(),
-            NeoForgePostureConfig.PVP_ARMOR_DIVISOR.get().floatValue(),
-            NeoForgePostureConfig.PVP_PROJECTILE_MULTIPLIER.get().floatValue());
+            current.number("PVP_MAX").floatValue(),
+            (int) (current.number("PVP_REGEN_DELAY") * 20),
+            current.number("PVP_HIT_COEFFICIENT").floatValue(),
+            current.number("PVP_GUARD_ATTACKER").floatValue(),
+            current.number("PVP_GUARD_DEFENDER").floatValue(),
+            current.number("PVP_IMPACT_ATTACKER").floatValue(),
+            current.number("PVP_IMPACT_DEFENDER").floatValue(),
+            current.number("PVP_PARRY_ATTACKER").floatValue(),
+            current.number("PVP_ARMOR_DIVISOR").floatValue(),
+            current.number("PVP_GUARD_ARMOR_MAX_REDUCTION").floatValue(),
+            current.number("PVP_PROJECTILE_MULTIPLIER").floatValue());
     }
 
     private static double pvpStunArmor(Player player) {
@@ -224,8 +230,17 @@ public final class NeoForgePostureServerEvents {
 
         @Override
         public boolean isBlacklisted(LivingEntity mob) {
-            return NeoForgeServerSettings.localSnapshot().blocksPosture(
-                    entityTypeId(mob), NeoForgeAutoCompatibility.isOwnedByEfpi(mob.getType()));
+            var patch = getPatch(mob);
+            boolean owned = NeoForgeAutoCompatibility.ownsAttachedPatch(patch);
+            return NeoForgeServerSettings.localSnapshot().blocksPosture(entityTypeId(mob), owned)
+                    || (owned && !NeoForgeAutoCompatibility.canUsePatch(patch));
+        }
+
+        @Override
+        public boolean retainConfirmedExecutionWhileExcluded(LivingEntity mob) {
+            var patch = getPatch(mob);
+            return NeoForgeAutoCompatibility.ownsReadyAttachedPatch(patch)
+                    && !NeoForgeServerSettings.localSnapshot().blocksPosture(entityTypeId(mob), true);
         }
 
         /** Delegate animation, armature and Animator checks to the shared policy. */
@@ -315,6 +330,18 @@ public final class NeoForgePostureServerEvents {
                         entityTypeId(mob), mob.getUUID(), patch.getClass().getName(), failure);
                 return NeutralizeResult.failure("STUN_EXCEPTION:" + failure.getClass().getSimpleName());
             }
+        }
+
+        @Override
+        public boolean isExecutionVictimAnimationActive(LivingEntity mob) {
+            return PostureExecutionEligibility.isExecutionVictimAnimationActive(getPatch(mob));
+        }
+
+        @Override
+        public NeutralizeWatchdog.Sample neutralizeSample(LivingEntity mob) {
+            LivingEntityPatch<?> patch = getPatch(mob);
+            return hasDistinctNeutralize(patch) ? PostureExecutionEligibility.neutralizeSample(patch)
+                    : NeutralizeWatchdog.Sample.inactive();
         }
 
         @Override

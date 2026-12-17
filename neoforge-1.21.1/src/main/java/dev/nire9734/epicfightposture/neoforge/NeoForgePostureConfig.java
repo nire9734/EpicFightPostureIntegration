@@ -33,6 +33,7 @@ public final class NeoForgePostureConfig {
     public static final ModConfigSpec.DoubleValue PVP_IMPACT_DEFENDER;
     public static final ModConfigSpec.DoubleValue PVP_PARRY_ATTACKER;
     public static final ModConfigSpec.DoubleValue PVP_ARMOR_DIVISOR;
+    public static final ModConfigSpec.DoubleValue PVP_GUARD_ARMOR_MAX_REDUCTION;
     public static final ModConfigSpec.DoubleValue PVP_PROJECTILE_MULTIPLIER;
     public static final ModConfigSpec.DoubleValue EXECUTION_RANGE_MULTIPLIER;
     public static final ModConfigSpec.DoubleValue PARRY_BASE_MAX_PERCENT;
@@ -103,6 +104,7 @@ public final class NeoForgePostureConfig {
         PVP_IMPACT_DEFENDER = builder.comment(PostureConfigDescriptions.PVP_IMPACT_DEFENDER).defineInRange("impact_defender", PvpPostureEngine.DEFAULT_SETTINGS.impactDefender(), 0D, 100D);
         PVP_PARRY_ATTACKER = builder.comment(PostureConfigDescriptions.PVP_PARRY_ATTACKER).defineInRange("parry_attacker", PvpPostureEngine.DEFAULT_SETTINGS.parryAttacker(), 0D, 100D);
         PVP_ARMOR_DIVISOR = builder.comment(PostureConfigDescriptions.PVP_ARMOR_DIVISOR).defineInRange("armor_divisor", PvpPostureEngine.DEFAULT_SETTINGS.armorDivisor(), 0.01D, 10000D);
+        PVP_GUARD_ARMOR_MAX_REDUCTION = builder.comment(PostureConfigDescriptions.PVP_GUARD_ARMOR_MAX_REDUCTION).defineInRange("guard_armor_max_reduction", PvpPostureEngine.DEFAULT_SETTINGS.guardArmorMaxReduction(), 0D, 1D);
         PVP_PROJECTILE_MULTIPLIER = builder.comment(PostureConfigDescriptions.PVP_PROJECTILE_MULTIPLIER).defineInRange("projectile_multiplier", PvpPostureEngine.DEFAULT_SETTINGS.projectileMultiplier(), 0D, 100D);
         builder.pop();
 

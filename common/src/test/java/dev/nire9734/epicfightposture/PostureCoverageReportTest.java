@@ -110,6 +110,22 @@ class PostureCoverageReportTest {
     }
 
     @Test
+    void timeoutKindsRemainSeparateAndAppendToLegacyColumns() {
+        PostureCoverageReport report = new PostureCoverageReport("forge");
+        report.observeExecution("test:mob", "START_FAILED");
+        report.observeExecution("test:mob", "VICTIM_ANIMATION_TIMEOUT");
+        report.observeExecution("test:mob", "BROKEN_STALLED");
+        report.observeExecution("test:mob", "BROKEN_REPEATING");
+        String[] row = report.format().lines().filter(line -> line.startsWith("test:mob\t"))
+                .findFirst().orElseThrow().split("\t");
+        assertEquals(19, row.length);
+        assertEquals("1", row[15]);
+        assertEquals("1", row[16]);
+        assertEquals("2", row[17]);
+        assertEquals("BROKEN_REPEATING", row[18]);
+    }
+
+    @Test
     void resetPreservesIntegratedClientScanButDropsPriorServerOutcomes() {
         PostureCoverageReport report = new PostureCoverageReport("neoforge");
         report.replaceRendererScan("client", Map.of("test:mob", "verified:extended"));

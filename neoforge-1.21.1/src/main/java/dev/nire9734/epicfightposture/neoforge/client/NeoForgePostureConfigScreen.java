@@ -66,7 +66,7 @@ public final class NeoForgePostureConfigScreen extends Screen {
 
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        this.renderBackground(graphics, mouseX, mouseY, partialTick);
+        super.render(graphics, mouseX, mouseY, partialTick);
         graphics.drawCenteredString(this.font, this.title, this.width / 2, 24, 0xFFFFFF);
         graphics.drawCenteredString(
                 this.font,
@@ -78,7 +78,6 @@ public final class NeoForgePostureConfigScreen extends Screen {
                 Component.translatable("config.epicfight_posture_integration.execution_sound_volume.description"),
                 this.width / 2, this.height / 2 + 1, 0xA0A0A0
         );
-        super.render(graphics, mouseX, mouseY, partialTick);
     }
 
     @Override

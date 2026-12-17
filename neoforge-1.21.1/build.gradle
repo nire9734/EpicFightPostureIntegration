@@ -39,6 +39,7 @@ neoForge {
 // Include filters prevent loading the Forge-specific or NeoForge adapter code.
 sourceSets {
     main {
+        resources.srcDir('../common/src/main/resources')
         java {
             srcDir('../common/src/main/java')
             include 'dev/nire9734/epicfightposture/PostureBalance.java'
@@ -49,15 +50,23 @@ sourceSets {
             include 'dev/nire9734/epicfightposture/HookGuard.java'
             include 'dev/nire9734/epicfightposture/ExecutionRangePolicy.java'
             include 'dev/nire9734/epicfightposture/ExecutionRange.java'
+            include 'dev/nire9734/epicfightposture/AssassinationDiagnostics.java'
+            include 'dev/nire9734/epicfightposture/compat/AssassinationTargetTolerance.java'
             include 'dev/nire9734/epicfightposture/GuardPosturePolicy.java'
             include 'dev/nire9734/epicfightposture/CompatibilityImpactPolicy.java'
             include 'dev/nire9734/epicfightposture/AutomaticPatchSafety.java'
+            include 'dev/nire9734/epicfightposture/PatchInitialization.java'
             include 'dev/nire9734/epicfightposture/PostureConfigEntries.java'
+            include 'dev/nire9734/epicfightposture/ServerSettingsBudget.java'
             include 'dev/nire9734/epicfightposture/PostureConfigDescriptions.java'
             include 'dev/nire9734/epicfightposture/PostureConfigPolicy.java'
             include 'dev/nire9734/epicfightposture/PostureDeathSafety.java'
             include 'dev/nire9734/epicfightposture/PostureRuntimeState.java'
             include 'dev/nire9734/epicfightposture/PostureEngine.java'
+            include 'dev/nire9734/epicfightposture/ExecutionStartObservation.java'
+            include 'dev/nire9734/epicfightposture/ExecutionYawLease.java'
+            include 'dev/nire9734/epicfightposture/ExecutionYawProtection.java'
+            include 'dev/nire9734/epicfightposture/NeutralizeWatchdog.java'
             include 'dev/nire9734/epicfightposture/PvpPostureEngine.java'
             include 'dev/nire9734/epicfightposture/EpicFightPvpHost.java'
             include 'dev/nire9734/epicfightposture/EpicFightDefenseHooks.java'
@@ -91,6 +100,8 @@ sourceSets {
             include 'dev/nire9734/epicfightposture/compat/humanoid/runtime/epicfight/HumanoidArmatureFactory.java'
             // Procedural spider victim clip is loader-neutral and shared with Forge.
             include 'dev/nire9734/epicfightposture/animation/ProceduralSpiderExecutionAnimation.java'
+            include 'dev/nire9734/epicfightposture/animation/GolemAnimations.java'
+            include 'dev/nire9734/epicfightposture/compat/golem/**'
         }
     }
     test {
@@ -101,10 +112,16 @@ sourceSets {
             include 'dev/nire9734/epicfightposture/PostureInputsTest.java'
             include 'dev/nire9734/epicfightposture/GuardPosturePolicyTest.java'
             include 'dev/nire9734/epicfightposture/PostureConfigEntriesTest.java'
+            include 'dev/nire9734/epicfightposture/ServerSettingsBudgetTest.java'
             include 'dev/nire9734/epicfightposture/AutomaticPatchSafetyTest.java'
+            include 'dev/nire9734/epicfightposture/PatchInitializationTest.java'
+            include 'dev/nire9734/epicfightposture/AutomaticPatchPreparationPolicyTest.java'
             include 'dev/nire9734/epicfightposture/PostureDeathSafetyTest.java'
             include 'dev/nire9734/epicfightposture/PostureRuntimeStateTest.java'
             include 'dev/nire9734/epicfightposture/PostureEngineTest.java'
+            include 'dev/nire9734/epicfightposture/ExecutionStartObservationTest.java'
+            include 'dev/nire9734/epicfightposture/ExecutionYawLeaseTest.java'
+            include 'dev/nire9734/epicfightposture/NeutralizeWatchdogTest.java'
             include 'dev/nire9734/epicfightposture/PvpPostureEngineTest.java'
             include 'dev/nire9734/epicfightposture/PostureCoverageReportTest.java'
             include 'dev/nire9734/epicfightposture/client/PostureHudPolicyTest.java'
@@ -112,6 +129,7 @@ sourceSets {
             include 'dev/nire9734/epicfightposture/client/ServerVersionNoticeTest.java'
             include 'dev/nire9734/epicfightposture/SpecialRenderFailuresTest.java'
             include 'dev/nire9734/epicfightposture/ExecutionRangePolicyTest.java'
+            include 'dev/nire9734/epicfightposture/compat/AssassinationTargetToleranceTest.java'
             include 'dev/nire9734/epicfightposture/HookGuardTest.java'
             include 'dev/nire9734/epicfightposture/PostureExecutionEligibilityTest.java'
             include 'dev/nire9734/epicfightposture/client/SpecialRenderGuardTest.java'
@@ -119,6 +137,7 @@ sourceSets {
             include 'dev/nire9734/epicfightposture/compat/humanoid/RendererDiscoverySharedTest.java'
             include 'dev/nire9734/epicfightposture/compat/humanoid/RendererDiscoverySessionsTest.java'
             include 'dev/nire9734/epicfightposture/compat/humanoid/RendererDiscoveryUploadTest.java'
+            include 'dev/nire9734/epicfightposture/compat/humanoid/RendererDiscoveryBudgetTest.java'
             include 'dev/nire9734/epicfightposture/compat/humanoid/RendererDiscoveryReportRulesTest.java'
             include 'dev/nire9734/epicfightposture/compat/humanoid/RendererDiscoveryStoreTest.java'
             include 'dev/nire9734/epicfightposture/compat/humanoid/RendererDiscoveryRuntimeTest.java'
@@ -128,15 +147,18 @@ sourceSets {
             include 'dev/nire9734/epicfightposture/compat/humanoid/retarget/**'
             include 'dev/nire9734/epicfightposture/compat/humanoid/skeleton/**'
             include 'dev/nire9734/epicfightposture/compat/humanoid/client/RendererCoverageFormatterTest.java'
+            include 'dev/nire9734/epicfightposture/compat/humanoid/client/IsolatedLayerPoseTest.java'
             include 'dev/nire9734/epicfightposture/compat/humanoid/client/RigFixtureCaptureTest.java'
             include 'dev/nire9734/epicfightposture/NeoForgeAssassinationStateTest.java'
             include 'dev/nire9734/epicfightposture/NeoForgeCompatibilityDamageTest.java'
             include 'dev/nire9734/epicfightposture/neoforge/compat/AutoCompatibilityRulesTest.java'
+            include 'dev/nire9734/epicfightposture/neoforge/compat/NeoForgeRigContractTest.java'
             include 'dev/nire9734/epicfightposture/neoforge/NeoForgeServerSettingsTest.java'
             include 'dev/nire9734/epicfightposture/neoforge/compat/NeoForgeSpecialRenderPolicyTest.java'
             include 'dev/nire9734/epicfightposture/neoforge/compat/models/NeoForgeLionfishAdmissionTest.java'
             include 'dev/nire9734/epicfightposture/neoforge/client/NeoForgeBackendSelectionTest.java'
             include 'dev/nire9734/epicfightposture/neoforge/compat/models/NeoForgeLayerUtilityTest.java'
+            include 'dev/nire9734/epicfightposture/neoforge/compat/models/NeoForgePoseNormalTest.java'
             include 'dev/nire9734/epicfightposture/neoforge/compat/models/NeoForgeGeckoArmorCacheKeyTest.java'
         }
         resources.srcDir('../common/src/test/resources')

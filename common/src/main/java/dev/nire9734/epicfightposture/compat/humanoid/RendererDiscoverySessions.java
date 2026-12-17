@@ -39,6 +39,11 @@ public final class RendererDiscoverySessions {
         return expected != null && expected.equals(nonce);
     }
 
+    /** Cancel authorization without changing the resource-reload cooldown. */
+    public synchronized void cancel(UUID operator) {
+        pending.remove(operator);
+    }
+
     public synchronized void clear(UUID operator) {
         pending.remove(operator);
         lastReloadTick.remove(operator);

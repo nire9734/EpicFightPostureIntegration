@@ -29,6 +29,20 @@ public final class RendererDiscoveryUpload {
     public static final int CHUNK_ID_BYTE_BUDGET = 24_000;
     /** Same per-category limit as a complete report. */
     public static final int MAX_IDS_PER_CATEGORY = 8192;
+    // UUID + max fingerprint UTF-8/VarInt + two chunk VarInts + four category counts.
+    public static final int MAX_CHUNK_FRAME_BYTES = CHUNK_ID_BYTE_BUDGET + 16 + 194 + 2 * 5 + 4 * 5;
+
+    /** Reject before list allocation; each valid resource id needs at least two wire bytes. */
+    public static void requireCategoryBudget(int count, int remainingBytes, int remainingBudget) {
+        if (count < 0 || count > MAX_IDS_PER_CATEGORY || count * 2L > remainingBytes
+                || count * 2L > remainingBudget) throw new IllegalArgumentException("Invalid renderer report category budget");
+    }
+
+    /** Check aggregate wire cost, including noncanonical input lengths measured by codec. */
+    public static int consumeIdBudget(int remaining, int bytes) {
+        if (bytes < 0 || bytes > remaining) throw new IllegalArgumentException("Renderer report exceeds ID byte budget");
+        return remaining - bytes;
+    }
 
     /** One wire chunk. Index is zero-based; every chunk of a report repeats the count. */
     public record Chunk<T>(int index, int count, List<T> inspected, List<T> vanillaHumanoid,
@@ -95,6 +109,7 @@ public final class RendererDiscoveryUpload {
         for (int category = 0; category < categories.size(); category++) {
             for (T id : categories.get(category)) {
                 int size = encodedUtfSize(toWire.apply(id));
+                if (size > byteBudget) throw new IllegalArgumentException("Single renderer ID exceeds chunk byte budget");
                 if (used > 0 && used + size > byteBudget) {
                     chunks.add(current);
                     current = emptyChunk();

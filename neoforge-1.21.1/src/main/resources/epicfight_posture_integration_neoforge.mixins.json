@@ -7,8 +7,12 @@
     "ParryDetectionMixin",
     "NormalGuardDetectionMixin",
     "NeoForgeSpiderExecutionMixin",
+    "NeoForgeGolemExecutionMixin",
     "NeoForgeExecutionRangeMixin",
-    "PvpStaminaRegenerationMixin"
+    "PvpStaminaRegenerationMixin",
+    "ExecutionTaskRegistrationMixin",
+    "ExecutionTaskStartMixin",
+    "ExecutionYawProtectionMixin"
   ],
   "injectors": {
     "defaultRequire": 1

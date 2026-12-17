@@ -14,6 +14,72 @@ import static org.junit.jupiter.api.Assertions.*;
 class RendererDiscoveryReportProcessorTest {
     @TempDir Path configDirectory;
 
+    private static final String FINGERPRINT = "a".repeat(64);
+
+    private static RendererDiscoveryReportProcessor.Revoked revoke(String key,
+            RendererDiscoverySessions sessions, RendererDiscoveryUpload.Assembler<ResourceLocation> uploads) {
+        return RendererDiscoveryReportProcessor.revoke(key, sessions, uploads,
+                (id, kind) -> true, ids -> new RendererDiscoveryRuntime.LiveRefresh(0, 0));
+    }
+
+    @Test
+    void durableRevocationCancelsOnlyOldAuthorizationAndPartialUpload() {
+        RendererDiscoveryStore.bootstrap("server", configDirectory);
+        UUID first = UUID.randomUUID(), other = UUID.randomUUID();
+        var sessions = new RendererDiscoverySessions();
+        var uploads = new RendererDiscoveryUpload.Assembler<ResourceLocation>();
+        var id = ResourceLocation.tryParse("example:mob");
+        RendererDiscoveryStore.acceptOperatorReport(first, FINGERPRINT, Set.of(id), Set.of(id), Set.of(), Set.of());
+        UUID old = sessions.issueAfterReload(first, 100), otherNonce = sessions.issue(other);
+        assertEquals(RendererDiscoveryUpload.Status.INCOMPLETE, uploads.accept(first, old, FINGERPRINT,
+                0, 2, Set.of(id), Set.of(id), Set.of(), Set.of()).status());
+        uploads.accept(other, otherNonce, FINGERPRINT, 0, 2, Set.of(id), Set.of(id), Set.of(), Set.of());
+        String key = FINGERPRINT + "@" + first;
+        assertEquals(RendererDiscoveryStore.Revocation.REMOVED, revoke(key, sessions, uploads).status());
+        assertFalse(sessions.isPending(first, old)); // loader rejects delayed chunk before assembler
+        assertFalse(uploads.hasPending(first));
+        assertNull(sessions.issueAfterReload(first, 101)); // cooldown survives
+        assertTrue(sessions.isPending(other, otherNonce));
+        assertEquals(RendererDiscoveryUpload.Status.COMPLETE, uploads.accept(other, otherNonce, FINGERPRINT,
+                1, 2, Set.of(), Set.of(), Set.of(), Set.of()).status());
+        assertFalse(RendererDiscoveryStore.bootstrap("server", configDirectory).vanillaHumanoid().contains(id));
+        UUID fresh = sessions.issue(first);
+        assertNotEquals(old, fresh);
+        assertTrue(sessions.isPending(first, fresh));
+        assertEquals(RendererDiscoveryUpload.Status.COMPLETE, uploads.accept(first, fresh, FINGERPRINT,
+                0, 1, Set.of(id), Set.of(id), Set.of(), Set.of()).status());
+        assertTrue(sessions.consume(first, fresh));
+        assertTrue(RendererDiscoveryReportProcessor.process(first, FINGERPRINT, Set.of(id), Set.of(id),
+                Set.of(), Set.of(), x -> true, (x, kind) -> true,
+                ids -> new RendererDiscoveryRuntime.LiveRefresh(0, 0)).accepted());
+    }
+
+    @Test
+    void missingLegacyAndFailedSaveDoNotCancelAnyOperator() throws Exception {
+        RendererDiscoveryStore.bootstrap("server", configDirectory);
+        UUID op = UUID.randomUUID();
+        var sessions = new RendererDiscoverySessions();
+        var uploads = new RendererDiscoveryUpload.Assembler<ResourceLocation>();
+        var id = ResourceLocation.tryParse("example:mob");
+        RendererDiscoveryStore.acceptOperatorReport(op, FINGERPRINT, Set.of(id), Set.of(id), Set.of(), Set.of());
+        RendererDiscoveryStore.acceptReport("b".repeat(64), Set.of(id), Set.of(id), Set.of(), Set.of());
+        UUID nonce = sessions.issueAfterReload(op, 100);
+        uploads.accept(op, nonce, FINGERPRINT, 0, 2, Set.of(id), Set.of(id), Set.of(), Set.of());
+        assertEquals(RendererDiscoveryStore.Revocation.NOT_FOUND, revoke("missing", sessions, uploads).status());
+        assertEquals(RendererDiscoveryStore.Revocation.REMOVED, revoke("b".repeat(64), sessions, uploads).status());
+        Path cache = configDirectory.resolve("epicfight_posture_integration/cache/renderer-discovery.json");
+        java.nio.file.Files.delete(cache);
+        java.nio.file.Files.createDirectory(cache);
+        java.nio.file.Files.writeString(cache.resolve("block"), "not replaceable");
+        assertEquals(RendererDiscoveryStore.Revocation.SAVE_FAILED,
+                revoke(FINGERPRINT + "@" + op, sessions, uploads).status());
+        assertTrue(sessions.isPending(op, nonce));
+        assertTrue(uploads.hasPending(op));
+        assertNull(sessions.issueAfterReload(op, 101));
+        assertTrue(RendererDiscoveryStore.reportKeys().contains(FINGERPRINT + "@" + op));
+        assertTrue(RendererDiscoveryStore.isRuntimeApproved(id));
+    }
+
     @Test
     void processingAndNoticesAreIdenticalForBothLoaderAdapters() {
         RendererDiscoveryStore.bootstrap("server", configDirectory);

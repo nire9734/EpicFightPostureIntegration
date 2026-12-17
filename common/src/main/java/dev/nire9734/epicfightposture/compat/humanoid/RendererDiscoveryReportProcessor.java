@@ -139,6 +139,41 @@ public final class RendererDiscoveryReportProcessor {
         return new Outcome(RendererDiscoveryShared.ValidationError.NONE, report, activation, refresh, notice);
     }
 
+    public record Revoked(RendererDiscoveryStore.Revocation status,
+                          RendererDiscoveryRuntime.ActivationUpdate activation,
+                          RendererDiscoveryRuntime.LiveRefresh refresh) {}
+
+    /** Admin-only caller. Re-evaluate the current providers and loaded mobs after durable removal. */
+    public static synchronized Revoked revoke(String reportKey,
+            RendererDiscoverySessions sessions, RendererDiscoveryUpload.Assembler<?> uploads,
+            BiPredicate<ResourceLocation, RendererDiscoveryRuntime.Kind> register,
+            Function<Set<ResourceLocation>, RendererDiscoveryRuntime.LiveRefresh> refreshLoadedMobs) {
+        var previous = RendererDiscoveryStore.pendingTargets();
+        var status = RendererDiscoveryStore.revokeReport(reportKey);
+        if (status != RendererDiscoveryStore.Revocation.REMOVED) return new Revoked(status, null, null);
+        // Only the canonical operator-key format carries an authenticated UUID.
+        // Legacy environment-only keys have no author identity.
+        if (reportKey.matches("[0-9a-f]{64}@[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")) {
+            UUID operator = UUID.fromString(reportKey.substring(65));
+            sessions.cancel(operator);
+            uploads.clear(operator);
+        }
+        forgetLastSuccess();
+        var current = RendererDiscoveryStore.pendingTargets();
+        var activation = RendererDiscoveryRuntime.activateTrackingChanges(previous, current,
+                (id, kind) -> safelyRegister(register, id, kind));
+        var refreshTypes = RendererDiscoveryRuntime.newlyApprovedTypes(
+                RendererDiscoveryStore.ActiveTargets.empty(), current);
+        var refresh = refreshTypes.isEmpty() ? new RendererDiscoveryRuntime.LiveRefresh(0, 0)
+                : safelyRefresh(refreshLoadedMobs, refreshTypes);
+        retryRequired = activation.skipped() > 0 || refresh.failed() > 0;
+        lastVerified = current;
+        lastReady = activation.ready();
+        lastBootstrapGeneration = RendererDiscoveryStore.bootstrapGeneration();
+        lastRegistryGeneration = registryGeneration.get();
+        return new Revoked(status, activation, refresh);
+    }
+
     private static boolean safelyRegister(
             BiPredicate<ResourceLocation, RendererDiscoveryRuntime.Kind> register,
             ResourceLocation id, RendererDiscoveryRuntime.Kind kind) {

@@ -29,8 +29,10 @@ public final class PostureTuning {
     /** Base linear HP-loss coefficient for direct hits, before config multipliers. */
     public static final float BASE_ATTACK_POSTURE_COEFFICIENT = 0.75F;
 
-    /** Duration of the post-break or post-execution refill animation. */
-    public static final int BREAK_RECOVERY_TICKS = 60;
+    /** Duration of the post-break or post-execution refill: 1.5 seconds at 20 TPS. */
+    public static final int BREAK_RECOVERY_TICKS = 30;
+    /** Safety limit on extra victim-animation waiting after CE releases its task. */
+    public static final int MAX_POST_EXECUTION_ANIMATION_WAIT_TICKS = 100;
     /** Maximum Posture inputs are re-read at most once per this many ticks. */
     public static final int MAX_POSTURE_REFRESH_INTERVAL_TICKS = 10;
     /** Periodic posture synchronization interval for changed states. */

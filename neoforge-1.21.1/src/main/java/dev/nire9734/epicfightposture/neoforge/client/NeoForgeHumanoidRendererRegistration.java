@@ -14,6 +14,8 @@ import dev.nire9734.epicfightposture.neoforge.mixin.NeoForgeEntityRenderDispatch
 import dev.nire9734.epicfightposture.neoforge.NeoForgeServerSettings;
 import dev.nire9734.epicfightposture.neoforge.compat.NeoForgeAutoCompatibility;
 import dev.nire9734.epicfightposture.neoforge.compat.NeoForgeHumanoidRenderGate;
+import dev.nire9734.epicfightposture.neoforge.compat.NeoForgeRigContract;
+import yesman.epicfight.api.client.model.Meshes;
 import dev.nire9734.epicfightposture.compat.humanoid.client.RuntimeMeshOwnership;
 import dev.nire9734.epicfightposture.neoforge.client.NeoForgeRendererDiscoveryClient;
 import net.minecraft.client.model.HumanoidModel;
@@ -155,7 +157,10 @@ public final class NeoForgeHumanoidRendererRegistration {
 
             if (sourceRenderer instanceof LivingEntityRenderer<?, ?> livingRenderer) {
                 if (livingRenderer.getModel() instanceof SpiderModel<?>) {
+                    if (!meshFits(Armatures.SPIDER.get(), Meshes.SPIDER.get()))
+                        return RegistrationAttempt.rejected("mesh_joint_contract");
                     stage = "patch_registration";
+                    NeoForgeAutoCompatibility.beginClientRigRegistration(type);
                     if (!NeoForgeAutoCompatibility.registerVerifiedRuntimeSpider(type)) {
                         return RegistrationAttempt.rejected("patch_registration");
                     }
@@ -163,6 +168,8 @@ public final class NeoForgeHumanoidRendererRegistration {
                     try {
                         event.addPatchedEntityRenderer(type,
                                 unused -> new NeoForgeSpecialSpiderRenderer(event.getContext(), type));
+                        if (!NeoForgeAutoCompatibility.completeClientRigRegistration(type))
+                            return RegistrationAttempt.rejected("rig_contract");
                         NeoForgeHumanoidRenderGate.verified(type);
                         LOGGER.info("EFPI NeoForge verified SpiderModel renderer for {}", id);
                         return RegistrationAttempt.verified("spider");
@@ -180,7 +187,10 @@ public final class NeoForgeHumanoidRendererRegistration {
                     AssetAccessor<SkinnedMesh> asset = SelfAccessor.create(
                             ResourceLocation.fromNamespaceAndPath("epicfight_posture_integration",
                                     "runtime_biped/" + id.getNamespace() + "/" + id.getPath()), mesh);
+                    if (!meshFits(Armatures.BIPED.get(), mesh))
+                        return RegistrationAttempt.rejected("mesh_joint_contract");
                     stage = "patch_registration";
+                    NeoForgeAutoCompatibility.beginClientRigRegistration(type);
                     if (!NeoForgeAutoCompatibility.registerVerifiedRuntimeHumanoid(type)) {
                         return RegistrationAttempt.rejected("patch_registration");
                     }
@@ -188,6 +198,8 @@ public final class NeoForgeHumanoidRendererRegistration {
                     try {
                         event.addPatchedEntityRenderer(type,
                                 unused -> new NeoForgeSpecialHumanoidRenderer(event.getContext(), type, asset));
+                        if (!NeoForgeAutoCompatibility.completeClientRigRegistration(type))
+                            return RegistrationAttempt.rejected("rig_contract");
                         NeoForgeHumanoidRenderGate.verified(type);
                         LOGGER.info("EFPI NeoForge verified HumanoidModel renderer for {}", id);
                         return RegistrationAttempt.verified("vanilla");
@@ -215,7 +227,10 @@ public final class NeoForgeHumanoidRendererRegistration {
                     HumanoidArmatureFactory.create(
                             "efpi_runtime_" + id.getNamespace() + "_" + id.getPath(),
                             skeleton, Armatures.BIPED.get()));
+            if (!meshFits(armature.get(), prepared.mesh().get()))
+                return RegistrationAttempt.rejected("mesh_joint_contract");
             stage = "patch_registration";
+            NeoForgeAutoCompatibility.beginClientRigRegistration(type);
             if (!NeoForgeAutoCompatibility.registerVerifiedRuntimeHumanoid(type, armature)) {
                 return RegistrationAttempt.rejected("patch_registration");
             }
@@ -223,7 +238,9 @@ public final class NeoForgeHumanoidRendererRegistration {
             try {
                 event.addPatchedEntityRenderer(type,
                         unused -> new NeoForgeRiggedSpecialRenderer(prepared));
-                NeoForgeHumanoidRenderGate.verified(type);
+                if (!NeoForgeAutoCompatibility.completeClientRigRegistration(type))
+                            return RegistrationAttempt.rejected("rig_contract");
+                        NeoForgeHumanoidRenderGate.verified(type);
                 LOGGER.info("EFPI NeoForge verified {} rigged renderer for {}", prepared.backend(), id);
                 return RegistrationAttempt.verified(prepared.backend());
             } catch (RuntimeException exception) {
@@ -235,6 +252,11 @@ public final class NeoForgeHumanoidRendererRegistration {
             LOGGER.warn("EFPI NeoForge rejected renderer registration for {}", id, exception);
             return RegistrationAttempt.rejected(stage);
         }
+    }
+
+    private static boolean meshFits(yesman.epicfight.api.model.Armature armature, SkinnedMesh mesh) {
+        var contract = NeoForgeRigContract.capture(armature == null ? null : armature.deepCopy());
+        return contract != null && mesh != null && contract.supportsMesh(mesh.affectingJointIndices());
     }
 
     /**

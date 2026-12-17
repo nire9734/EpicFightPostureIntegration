@@ -108,7 +108,7 @@ final class GeckoAttachmentBridge {
 
                 for (GeoRenderLayer layer : layers) {
                     layer.preRender(
-                            poseStack,
+                            IsolatedLayerPose.copyOf(poseStack),
                             animatable,
                             bakedModel,
                             renderType,
@@ -127,7 +127,7 @@ final class GeckoAttachmentBridge {
                                 poseMatrices, poseStack, bindStack, ADAPTER,
                                 (bone, stack) -> {
                                     for (GeoRenderLayer layer : layers) {
-                                        layer.renderForBone(stack, animatable, bone, renderType,
+                                        layer.renderForBone(IsolatedLayerPose.copyOf(stack), animatable, bone, renderType,
                                                 bufferSource, baseBuffer, partialTicks,
                                                 packedLight, packedOverlay);
                                     }
@@ -141,6 +141,8 @@ final class GeckoAttachmentBridge {
                 GeckoAttachmentCore.syncPostRenderAnchors(top, -1, semanticRig,
                         armature, efPose, ADAPTER);
             }
+        } catch (VirtualMachineError fatal) {
+            throw fatal;
         } catch (Throwable throwable) {
             if (WARNED_RENDERERS.add(sourceRenderer.getClass())) {
                 LOGGER.warn(

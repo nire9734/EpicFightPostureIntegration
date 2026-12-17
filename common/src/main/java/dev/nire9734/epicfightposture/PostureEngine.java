@@ -8,8 +8,8 @@ import java.util.WeakHashMap;
  * is reduced, when a guard break is attempted, and how states move through
  * NORMAL, BROKEN, EXECUTING and RECOVERING. Each loader supplies a
  * {@link PostureHost} for its own APIs and keeps only the way it detects
- * damage (Forge measures the health change on the next tick; NeoForge uses its
- * post-damage event) before calling {@link #applyAttack}.
+ * damage (Forge observes the native health write and defers application;
+ * NeoForge uses its post-damage event) before calling {@link #applyAttack}.
  *
  * Runs on the logical server thread only, like the entity tick it serves.
  *
@@ -18,8 +18,6 @@ import java.util.WeakHashMap;
 public final class PostureEngine<E> {
     private final PostureHost<E> host;
     private final Map<E, PostureRuntimeState> states = new WeakHashMap<>();
-    /** Server tick by which Combat Evolution must have started its execution task. */
-    private final Map<E, Integer> pendingExecutionStart = new WeakHashMap<>();
 
     public PostureEngine(PostureHost<E> host) {
         this.host = host;
@@ -127,8 +125,8 @@ public final class PostureEngine<E> {
 
     // ---- executions ------------------------------------------------------
 
-    /** Combat Evolution started an execution or assassination on this entity. */
-    public void onExecutionStart(E target) {
+    /** An adopted CE task returned normally after both synchronous playback calls. */
+    public void onExecutionConfirmed(E target) {
         if (target == null || !host.isServerEntity(target) || !canReceive(target)
                 || !host.isEligible(target)) {
             return;
@@ -138,8 +136,7 @@ public final class PostureEngine<E> {
         host.stopUsingItem(target);
         state.startExecution();
         host.observeExecution(target, "STARTED");
-        pendingExecutionStart.put(target,
-                host.tickCount(target) + PostureRuntimeState.EXECUTION_START_GRACE_TICKS);
+        host.observeExecution(target, "CONFIRMED");
         host.syncNow(target);
     }
 
@@ -151,19 +148,24 @@ public final class PostureEngine<E> {
      */
     public boolean tick(E entity) {
         if (entity == null || !host.isServerEntity(entity)) return false;
+        PostureRuntimeState state = states.get(entity);
         if (!canReceive(entity)) {
-            // A Combat Evolution execution may outlive the killing blow; keep
-            // its state for rendering until the execution ends.
-            if (PostureDeathSafety.shouldForgetDeadState(
-                    host.isAlive(entity), host.health(entity), host.isExecuting(entity))) {
+            // Retain only an EFPI-confirmed execution for death rendering.
+            // A CE UUID by itself cannot establish ownership, even at death.
+            if (state != null && (state.postureState != PostureState.EXECUTING
+                    || !host.isExecuting(entity) || (host.isBlacklisted(entity)
+                            && !keepExcludedExecution(entity, state)))) {
                 forget(entity, true);
             }
             return false;
         }
 
-        PostureRuntimeState state = states.get(entity);
         if (state == null) return false;
         if (host.isBlacklisted(entity)) {
+            if (keepExcludedExecution(entity, state)) {
+                tickLocked(entity, state);
+                return true;
+            }
             forget(entity, true);
             return false;
         }
@@ -193,42 +195,45 @@ public final class PostureEngine<E> {
         return true;
     }
 
-    private void tickLocked(E entity, PostureRuntimeState state) {
-        if (host.isExecuting(entity)) {
-            boolean pending = pendingExecutionStart.remove(entity) != null;
-            if (pending || state.postureState != PostureState.EXECUTING) {
-                host.observeExecution(entity, "CONFIRMED");
-            }
-            if (state.postureState != PostureState.EXECUTING) {
-                state.enterExecution();
-                host.syncNow(entity);
-            } else {
-                state.current = 0.0F;
-            }
-            return;
-        }
+    private boolean keepExcludedExecution(E entity, PostureRuntimeState state) {
+        return state != null && state.postureState == PostureState.EXECUTING
+                && host.retainConfirmedExecutionWhileExcluded(entity);
+    }
 
+    private void tickLocked(E entity, PostureRuntimeState state) {
         if (state.postureState == PostureState.EXECUTING) {
-            // OnExecutionStartEvent precedes Combat Evolution's execution task;
-            // keep the special renderer through that short gap.
-            if (PostureRuntimeState.waitingForExecutionTask(
-                    host.tickCount(entity), pendingExecutionStart.get(entity))) {
+            // UUID is a continuation signal only, never a start confirmation.
+            if (host.isExecuting(entity)) {
+                state.postExecutionAnimationWaitTicks = 0;
+                state.current = 0.0F;
                 return;
             }
-            if (pendingExecutionStart.remove(entity) != null) {
-                host.observeExecution(entity, "TIMEOUT");
+            if (host.isExecutionVictimAnimationActive(entity)) {
+                // CE can release its task before the nonlethal victim clip ends.
+                // A stalled or looping add-on animation must not lock Posture forever.
+                // Count only consecutive server ticks after the task has ended.
+                if (++state.postExecutionAnimationWaitTicks
+                        < PostureTuning.MAX_POST_EXECUTION_ANIMATION_WAIT_TICKS) return;
+                host.observeExecution(entity, "VICTIM_ANIMATION_TIMEOUT");
             }
             state.beginRecovery(PostureTuning.BREAK_RECOVERY_TICKS);
             host.syncNow(entity);
             return;
         }
 
-        if (host.isNeutralizeActive(entity)) {
-            state.brokenTicks++;
-        } else {
-            state.beginRecovery(PostureTuning.BREAK_RECOVERY_TICKS);
-            host.syncNow(entity);
+        // A confirmed execution changes state synchronously, before this
+        // ordinary-break watchdog can act. Never infer adoption from UUID alone.
+        if (state.neutralizeWatchdog == null) state.neutralizeWatchdog = new NeutralizeWatchdog();
+        NeutralizeWatchdog.Outcome outcome = state.neutralizeWatchdog.tick(host.neutralizeSample(entity));
+        if (outcome == NeutralizeWatchdog.Outcome.WAIT) {
+            if (state.brokenTicks < Integer.MAX_VALUE) state.brokenTicks++;
+            return;
         }
+        if (outcome != NeutralizeWatchdog.Outcome.ENDED) {
+            host.observeExecution(entity, "BROKEN_" + outcome.name());
+        }
+        state.beginRecovery(PostureTuning.BREAK_RECOVERY_TICKS);
+        host.syncNow(entity);
     }
 
     // ---- synchronization -------------------------------------------------
@@ -240,9 +245,13 @@ public final class PostureEngine<E> {
      * tracking mid-execution still sees it.
      */
     public SyncState snapshot(E entity, boolean includePristine) {
-        if (entity == null || !host.isServerEntity(entity) || host.isBlacklisted(entity)) return null;
+        if (entity == null || !host.isServerEntity(entity)) return null;
         PostureRuntimeState state = states.get(entity);
-        if (state != null) return new SyncState(state.current, state.max, state.isBrokenForHud());
+        if (host.isBlacklisted(entity) && !keepExcludedExecution(entity, state)) return null;
+        if (state != null) {
+            if (!canReceive(entity) && state.postureState != PostureState.EXECUTING) return null;
+            return new SyncState(state.current, state.max, state.isBrokenForHud());
+        }
         if (!includePristine || !canReceive(entity) || !host.isEligible(entity)) return null;
         float max = host.liveInputs(entity).maximumPosture();
         return new SyncState(max, max, false);
@@ -251,7 +260,6 @@ public final class PostureEngine<E> {
     /** Drops the entity's state, optionally telling tracking clients. */
     public void forget(E entity, boolean notifyClients) {
         if (entity == null) return;
-        pendingExecutionStart.remove(entity);
         PostureRuntimeState removed = states.remove(entity);
         if (removed != null && notifyClients && host.isServerEntity(entity)) {
             host.syncRemove(entity);

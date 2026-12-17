@@ -9,10 +9,17 @@
   },
   "mixins": [
     "SpiderExecutionMixin",
+    "GolemExecutionMixin",
     "ParryDetectionMixin",
     "NormalGuardDetectionMixin",
     "ExecutionRangeMixin",
-    "PvpStaminaRegenerationMixin"
+    "PvpStaminaRegenerationMixin",
+    "ExecutionTaskRegistrationMixin",
+    "ExecutionTaskStartMixin",
+    "ExecutionYawProtectionMixin",
+    "LivingEntityDamageObservationMixin",
+    "PlayerDamageObservationMixin",
+    "HealthDataCommitMixin"
   ],
   "client": [
     "client.BridgeHealthBarMixin",

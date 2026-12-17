@@ -12,6 +12,17 @@ public final class PostureConfigPolicy {
         return allowlist.isEmpty() || allowlist.contains(namespace);
     }
 
+    /**
+     * Attachment is a construction-time decision, activation is a runtime decision.
+     * Only a logical client waiting for its first authoritative settings may
+     * prepare an otherwise safe patch before activation is permitted.
+     * A known denial (including on an integrated server) is never bypassed.
+     */
+    public static boolean canPreparePatch(boolean localSafetyAllows,
+            boolean waitingForRemotePolicy, boolean activationAllowed) {
+        return localSafetyAllows && (waitingForRemotePolicy || activationAllowed);
+    }
+
     public static <T> boolean blocksPosture(T id, Set<T> blacklist,
             boolean efpiOwned, boolean automaticAllowed) {
         return id != null && (blacklist.contains(id) || (efpiOwned && !automaticAllowed));

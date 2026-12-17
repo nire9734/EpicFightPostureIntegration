@@ -3,6 +3,7 @@ package dev.nire9734.epicfightposture.neoforge.compat.models;
 import dev.nire9734.epicfightposture.compat.humanoid.client.GeckoResolvedHumanoidRig;
 import dev.nire9734.epicfightposture.compat.humanoid.client.GeckoAttachmentMath;
 import dev.nire9734.epicfightposture.compat.humanoid.client.GeckoAttachmentCore;
+import dev.nire9734.epicfightposture.compat.humanoid.client.IsolatedLayerPose;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
@@ -112,7 +113,7 @@ final class NeoForgeGeckoAttachmentBridge {
 
                 for (GeoRenderLayer layer : layers) {
                     layer.preRender(
-                            poseStack,
+                            IsolatedLayerPose.copyOf(poseStack),
                             animatable,
                             bakedModel,
                             renderType,
@@ -131,7 +132,7 @@ final class NeoForgeGeckoAttachmentBridge {
                                 poseMatrices, poseStack, bindStack, ADAPTER,
                                 (bone, stack) -> {
                                     for (GeoRenderLayer layer : layers) {
-                                        layer.renderForBone(stack, animatable, bone, renderType,
+                                        layer.renderForBone(IsolatedLayerPose.copyOf(stack), animatable, bone, renderType,
                                                 bufferSource, baseBuffer, partialTicks,
                                                 packedLight, packedOverlay);
                                     }
@@ -145,6 +146,8 @@ final class NeoForgeGeckoAttachmentBridge {
                 GeckoAttachmentCore.syncPostRenderAnchors(top, -1, semanticRig,
                         armature, efPose, ADAPTER);
             }
+        } catch (VirtualMachineError fatal) {
+            throw fatal;
         } catch (Throwable throwable) {
             if (WARNED_RENDERERS.add(sourceRenderer.getClass())) {
                 LOGGER.warn(

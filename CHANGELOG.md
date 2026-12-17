@@ -2,7 +2,38 @@
 
 Each release lists **Added**, **Changed**, **Fixed** and **Removed** items. A **Note** marks anything that requires action when updating.
 
-## 3.3.0 (unreleased)
+## 3.4.0
+
+**Note:** Existing PvP settings are preserved. To adopt the new balance, set `hit_coefficient = 0.5`, `impact_attacker = 2`, `impact_defender = 4`, `parry_attacker = 3`, `armor_divisor = 30` and `regen_delay = 3` under `[pvp]`. The new `guard_armor_max_reduction` option defaults to 0.40 and is added automatically. Forge requires Combat Evolution 2.3.6 or later within the 2.3 series; NeoForge's dependency range is unchanged. Update the server and every client to 3.4.0 together. EFPI's packet layout is unchanged, but Epic Fight's animation registry is not compatible with 3.3.0; the network compatibility identifier has been advanced to reject mixed-version connections.
+
+### Added
+- Iron golems now support Posture breaks, normal executions and rear assassination on Forge and NeoForge, with four shared native golem animations. The animations include improved bracing, ground contact and weight shifts, with less excessive forward lean during the first normal execution.
+- `pvp.guard_armor_max_reduction` (default `0.40`): limits Stun Armor's reduction of normal Guard and Impact Guard stamina costs to 40%. Direct hits are not subject to this cap.
+
+### Changed
+- PvE rear assassinations use the mob's body direction on the horizontal plane instead of head direction. Entry is within 45°, with up to 60° for 15 ticks after a strict pass. The base distance increases from 2.0 to 2.5 blocks; weapon reach differences use 0.85–1.30x instead of 0.75–1.50x for PvE assassination.
+- With range scaling enabled, normal executions and PvE assassinations against ordinary mobs measure distance to the hitbox rather than adding a width allowance to the center distance. At default settings a sword permits 3.70 blocks for a normal execution and 2.20 for an assassination, measured from the player's entity position to the hitbox. The same weapon and settings give the same threshold regardless of ordinary mob size. Custom execution anchors and multipart mobs retain their existing distance rules; native selection and eligibility still apply.
+- Standard CE execution and assassination starting positions are adjusted automatically for mob width to reduce model overlap. Dedicated execution types, including the golem's, and add-on custom offsets are preserved. CE still chooses a valid standing position. Generic placements are rejected if the actual movement would exceed 8 blocks; dedicated placement rules are preserved. Turning off range scaling also disables this generic positioning adjustment; PvE assassination retains its increased base distance and rear-angle rules.
+- Shared target selection on Forge and NeoForge is more forgiving: 0.35 blocks of aim tolerance, and on CE versions with a dedicated assassination selector up to five ticks of target retention within 0.60 blocks of tolerance. Legacy CE uses the near-miss fallback without target retention. Ordinary targets are filtered by their surface distance; targets with custom CE anchors or multipart geometry remain native-selection only. Fallback still checks obstructions and does not bypass CE's final eligibility checks.
+- Reduced default PvP hit stamina damage (0.75 → 0.50) and parried-attacker cost (6 → 3 per Impact).
+- Impact Guard now charges the attacker 2 instead of 3 per Impact, matching normal Guard; its defender cost is 4 instead of 3, still below normal Guard's 5.
+- Increased the PvP Stun Armor divisor from 20 to 30 and reduced the recovery delay from 5 to 3 seconds.
+- Mob Posture refills after a guard break, execution or assassination in 1.5 seconds instead of 3 seconds if the mob survives. The refill waits for the CE task and any remaining CE ExecutionHitAnimation victim clip to finish, with a five-second safety limit on additional waiting after the task. Other animation types retain the task-based rule. Posture damage can resume once the refill finishes.
+- Mob Posture damage balance, native PvP rear geometry and native non-guard skill costs are unchanged.
+
+### Fixed
+- Keep mob facing stable during rotation-locked standard CE and EFPI golem/spider victim animations, including assassination. Preserve the confirmed server yaw and align client body/head rotation with native synchronized yaw; release protection when playback ends or changes. Player victims and unrelated custom execution clips are unaffected.
+- Fixed a Forge-specific failure that prevented iron golem rear assassination even when distance and angle were valid. The golem's own eligibility conditions still apply.
+- Iron golem executions validate the actual victim animation before movement and task creation. Compatible add-on golem clips retain their original execution type and metadata; incompatible humanoid-only custom types are refused rather than silently rewritten.
+- Reduced flickering assassination prompts caused by client/server target and rear-angle state interfering with each other.
+- Forge CE 2.3.8.1: corrected missing PvP rear-assassination prompts by reconciling server eligibility and using the same rear-distance scaling in the dedicated client HUD check as in actual attempts. PvP and friendly-fire restrictions remain in effect.
+- Addressed missing Posture bars on saved automatic-compatibility mobs after world reload: safe client patches can be prepared before server settings arrive, but are not activated until allowed.
+- PvP guard-break loops: a confirmed break now restores stamina to at least 30% once at wakeup, followed by 20 ticks of protection from additional EFPI PvP posture drains. HP damage, native stun and skill behavior remain unchanged; the defender pays Epic Fight's native guard costs during this protection. A 100-tick failsafe releases EFPI's owned-break lock without canceling the native animation. Failed neutralization and detected CE executions do not grant the recovery.
+
+### Diagnostics
+- Optional assassination diagnostics remain available with `-Defpi.assassinationDiagnostics=true`; they are off by default. See the developer README for usage.
+
+## 3.3.0
 
 **Note:** the network protocol changed. Update the server and every client together; new config keys are added to existing files automatically. Existing `server.toml` files keep their current `guard_posture_damage_enabled` value; set it to `true` to use the new default. PvP Posture is on by default on servers that allow PvP (`pvp=true` in `server.properties`); set `[pvp] posture_enabled = false` to keep the previous PvP behavior.
 

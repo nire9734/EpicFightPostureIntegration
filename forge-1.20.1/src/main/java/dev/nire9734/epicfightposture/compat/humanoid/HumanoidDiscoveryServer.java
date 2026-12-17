@@ -1,5 +1,9 @@
 package dev.nire9734.epicfightposture.compat.humanoid;
 
+import com.mojang.brigadier.arguments.StringArgumentType;
+import net.minecraft.commands.Commands;
+import net.minecraft.network.chat.Component;
+import net.minecraftforge.event.RegisterCommandsEvent;
 import com.mojang.logging.LogUtils;
 import dev.nire9734.epicfightposture.EpicFightPostureIntegration;
 import dev.nire9734.epicfightposture.network.BridgeNetwork;
@@ -161,6 +165,46 @@ public final class HumanoidDiscoveryServer {
         if (notice != null) {
             sender.sendSystemMessage(OperatorNoticeText.of(notice));
         }
+    }
+
+    // Same loader monitor as acceptReport; no old nonce can pass authentication
+    // between durable removal and cancellation.
+    private static synchronized RendererDiscoveryReportProcessor.Revoked revokeReport(
+            String key, net.minecraft.server.MinecraftServer server) {
+        return RendererDiscoveryReportProcessor.revoke(key, SESSIONS, UPLOADS,
+                VanillaHumanoidCompat::registerTrustedDedicatedTarget, affected -> ForgeExistingPatchRefresh.refresh(server, affected));
+    }
+
+    @SubscribeEvent
+    public static void onRegisterCommands(RegisterCommandsEvent event) {
+        if (FMLEnvironment.dist != Dist.DEDICATED_SERVER) return;
+        event.getDispatcher().register(Commands.literal("efpi_reports")
+                .requires(source -> source.hasPermission(4))
+                .then(Commands.literal("list").executes(context -> {
+                    var keys = RendererDiscoveryStore.reportKeys().stream().sorted().toList();
+                    context.getSource().sendSuccess(() -> Component.literal("EFPI stored reports: " + keys.size()), false);
+                    for (String key : keys)
+                        context.getSource().sendSuccess(() -> Component.literal(key), false);
+                    return keys.size();
+                }))
+                .then(Commands.literal("revoke")
+                        .then(Commands.argument("report_key", StringArgumentType.greedyString())
+                                .executes(context -> {
+                                    String key = StringArgumentType.getString(context, "report_key");
+                                    var result = revokeReport(key, context.getSource().getServer());
+                                    if (result.status() != RendererDiscoveryStore.Revocation.REMOVED) {
+                                        context.getSource().sendFailure(Component.literal("EFPI report revocation: " + result.status()));
+                                        return 0;
+                                    }
+                                    ForgePostureCoverage.replaceTrustedRendererScan(
+                                            RendererDiscoveryReportProcessor.diagnosticSnapshot(RendererDiscoveryStore.inspectedTargets()));
+                                    context.getSource().sendSuccess(() -> Component.literal(
+                                            "EFPI revoked " + key + "; ready=" + result.activation().ready()
+                                            + ", skipped=" + result.activation().skipped()
+                                            + ", updated=" + result.refresh().updated()
+                                            + ", failed=" + result.refresh().failed()), true);
+                                    return 1;
+                                }))));
     }
 
     private HumanoidDiscoveryServer() {

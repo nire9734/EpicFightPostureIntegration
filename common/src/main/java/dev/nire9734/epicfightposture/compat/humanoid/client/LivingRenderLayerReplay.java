@@ -51,7 +51,7 @@ public final class LivingRenderLayerReplay {
                          LayerPoseOverrideContext.open(entity, model, layers, armature, primaryDescriptor)) {
                 for (RenderLayer layer : layers) {
                     if (layer == null) continue;
-                    layer.render(poseStack, buffer, packedLight, entity,
+                    layer.render(IsolatedLayerPose.copyOf(poseStack), buffer, packedLight, entity,
                             limbSwing, limbSwingAmount, partialTicks, ageInTicks,
                             netHeadYaw, headPitch);
                 }

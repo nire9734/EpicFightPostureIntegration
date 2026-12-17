@@ -22,6 +22,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /** Server-authoritative posture tuning and cached compatibility policy. */
 @Mod.EventBusSubscriber(modid = EpicFightPostureIntegration.MODID, bus = Mod.EventBusSubscriber.Bus.MOD)
@@ -52,6 +53,7 @@ public final class PostureServerConfig {
     public static final ForgeConfigSpec.DoubleValue PVP_IMPACT_DEFENDER;
     public static final ForgeConfigSpec.DoubleValue PVP_PARRY_ATTACKER;
     public static final ForgeConfigSpec.DoubleValue PVP_ARMOR_DIVISOR;
+    public static final ForgeConfigSpec.DoubleValue PVP_GUARD_ARMOR_MAX_REDUCTION;
     public static final ForgeConfigSpec.DoubleValue PVP_PROJECTILE_MULTIPLIER;
     public static final ForgeConfigSpec.DoubleValue EXECUTION_RANGE_MULTIPLIER;
     public static final ForgeConfigSpec.DoubleValue PARRY_BASE_MAX_PERCENT;
@@ -78,13 +80,50 @@ public final class PostureServerConfig {
             0.0D, false, false
     );
 
-    private static volatile Set<ResourceLocation> blacklist = Set.of();
+    public record LocalSettings(Set<ResourceLocation> blacklist,
+            Map<ResourceLocation, Float> attack, Map<ResourceLocation, Float> parry,
+            Set<String> allow, Set<String> deny, Map<String, Double> numbers,
+            Map<String, Boolean> switches) {
+        public Double number(String key) { return numbers.get(key); }
+        public boolean flag(String key) { return switches.get(key); }
+        double range() { return flag("EXECUTION_RANGE_SCALING_ENABLED") ? number("EXECUTION_RANGE_MULTIPLIER") : 0D; }
+    }
+    private static volatile LocalSettings local = new LocalSettings(Set.of(), Map.of(), Map.of(),
+            Set.of(), Set.of(), Map.ofEntries(
+                Map.entry("ATTACK_POSTURE_DAMAGE_MULTIPLIER", 1D),
+                Map.entry("PARRY_POSTURE_DAMAGE_MULTIPLIER", 1D),
+                Map.entry("GUARD_POSTURE_DAMAGE_MULTIPLIER", .25D),
+                Map.entry("PROJECTILE_DEFENSE_POSTURE_MULTIPLIER", 0D),
+                Map.entry("EXECUTION_RANGE_MULTIPLIER", 1D),
+                Map.entry("PARRY_BASE_MAX_PERCENT", 22D),
+                Map.entry("PARRY_BASE_MIN_PERCENT", 10D),
+                Map.entry("POSTURE_BREAK_RESISTANCE_STEP", .5D),
+                Map.entry("POSTURE_BREAK_RESISTANCE_MAX", 2D),
+                Map.entry("REGEN_DELAY_SECONDS", 15D),
+                Map.entry("REGEN_RATE_PERCENT", 2D),
+                Map.entry("PVP_MAX", 100D),
+                Map.entry("PVP_REGEN_DELAY", 3D),
+                Map.entry("PVP_HIT_COEFFICIENT", .5D),
+                Map.entry("PVP_GUARD_ATTACKER", 2D),
+                Map.entry("PVP_GUARD_DEFENDER", 5D),
+                Map.entry("PVP_IMPACT_ATTACKER", 2D),
+                Map.entry("PVP_IMPACT_DEFENDER", 4D),
+                Map.entry("PVP_PARRY_ATTACKER", 3D),
+                Map.entry("PVP_ARMOR_DIVISOR", 30D),
+                Map.entry("PVP_GUARD_ARMOR_MAX_REDUCTION", .4D),
+                Map.entry("PVP_PROJECTILE_MULTIPLIER", 0D)),
+            Map.ofEntries(
+                Map.entry("AUTOMATIC_COMPATIBILITY", false),
+                Map.entry("EXECUTION_RANGE_SCALING_ENABLED", false),
+                Map.entry("PVP_POSTURE_ENABLED", false),
+                Map.entry("PVP_ASSASSINATION_ENABLED", false),
+                Map.entry("GUARD_POSTURE_DAMAGE_ENABLED", true)));
+    public static LocalSettings acceptedSettings() { return local; }
+    public static Double acceptedNumber(String key) { return local.number(key); }
+    public static boolean acceptedFlag(String key) { return local.flag(key); }
     private static volatile boolean localConfigReady;
-    private static volatile Map<ResourceLocation, Float> attackDamageMultipliers = Map.of();
-    private static volatile Map<ResourceLocation, Float> parryDamageMultipliers = Map.of();
-    private static volatile Set<String> modAllowlist = Set.of();
-    private static volatile Set<String> modDenylist = Set.of();
     private static volatile Snapshot remoteSnapshot;
+    private static final AtomicInteger EARLY_PATCH_APPROVALS = new AtomicInteger();
 
     static {
         BUILDER.push("posture");
@@ -139,6 +178,7 @@ public final class PostureServerConfig {
         PVP_IMPACT_DEFENDER = BUILDER.comment(PostureConfigDescriptions.PVP_IMPACT_DEFENDER).defineInRange("impact_defender", PvpPostureEngine.DEFAULT_SETTINGS.impactDefender(), 0D, 100D);
         PVP_PARRY_ATTACKER = BUILDER.comment(PostureConfigDescriptions.PVP_PARRY_ATTACKER).defineInRange("parry_attacker", PvpPostureEngine.DEFAULT_SETTINGS.parryAttacker(), 0D, 100D);
         PVP_ARMOR_DIVISOR = BUILDER.comment(PostureConfigDescriptions.PVP_ARMOR_DIVISOR).defineInRange("armor_divisor", PvpPostureEngine.DEFAULT_SETTINGS.armorDivisor(), 0.01D, 10000D);
+        PVP_GUARD_ARMOR_MAX_REDUCTION = BUILDER.comment(PostureConfigDescriptions.PVP_GUARD_ARMOR_MAX_REDUCTION).defineInRange("guard_armor_max_reduction", PvpPostureEngine.DEFAULT_SETTINGS.guardArmorMaxReduction(), 0D, 1D);
         PVP_PROJECTILE_MULTIPLIER = BUILDER.comment(PostureConfigDescriptions.PVP_PROJECTILE_MULTIPLIER).defineInRange("projectile_multiplier", PvpPostureEngine.DEFAULT_SETTINGS.projectileMultiplier(), 0D, 100D);
         BUILDER.pop();
 
@@ -183,45 +223,47 @@ public final class PostureServerConfig {
 
     /** Linear observed-HP-loss coefficient with configurable attack scaling. */
     public static float attackPostureCoefficient(ResourceLocation entityId) {
-        float multiplier = PostureConfigEntries.multiplierFor(entityId, attackDamageMultipliers,
-                ATTACK_POSTURE_DAMAGE_MULTIPLIER.get().floatValue());
+        LocalSettings current = local;
+        float multiplier = PostureConfigEntries.multiplierFor(entityId, current.attack(),
+                current.number("ATTACK_POSTURE_DAMAGE_MULTIPLIER").floatValue());
         return BASE_ATTACK_POSTURE_COEFFICIENT * multiplier;
     }
 
     /** Entity override replaces the global parry multiplier. */
     public static float parryPostureDamageMultiplier(ResourceLocation entityId) {
-        return PostureConfigEntries.multiplierFor(entityId, parryDamageMultipliers,
-                PARRY_POSTURE_DAMAGE_MULTIPLIER.get().floatValue());
+        LocalSettings current = local;
+        return PostureConfigEntries.multiplierFor(entityId, current.parry(),
+                current.number("PARRY_POSTURE_DAMAGE_MULTIPLIER").floatValue());
     }
 
     /** Maximum base parry fraction, for innate EHP <= 20 (independent of current HP). */
     public static float parryBaseMaxFraction() {
-        return PARRY_BASE_MAX_PERCENT.get().floatValue() / 100.0F;
+        return acceptedNumber("PARRY_BASE_MAX_PERCENT").floatValue() / 100.0F;
     }
 
     /** Minimum base parry fraction, as innate EHP approaches infinity (independent of current HP). */
     public static float parryBaseMinFraction() {
-        return PARRY_BASE_MIN_PERCENT.get().floatValue() / 100.0F;
+        return acceptedNumber("PARRY_BASE_MIN_PERCENT").floatValue() / 100.0F;
     }
 
     /** Added resistance per completed posture break, e.g. 1.0 means +100% each time. */
     public static float postureBreakResistanceStep() {
-        return POSTURE_BREAK_RESISTANCE_STEP.get().floatValue();
+        return acceptedNumber("POSTURE_BREAK_RESISTANCE_STEP").floatValue();
     }
 
     /** Upper cap for the required posture-damage multiplier. */
     public static float postureBreakResistanceMax() {
-        return POSTURE_BREAK_RESISTANCE_MAX.get().floatValue();
+        return acceptedNumber("POSTURE_BREAK_RESISTANCE_MAX").floatValue();
     }
 
     /** Server-side delay before ordinary posture regeneration begins. */
     public static float postureRegenDelaySeconds() {
-        return REGEN_DELAY_SECONDS.get().floatValue();
+        return acceptedNumber("REGEN_DELAY_SECONDS").floatValue();
     }
 
     /** Constant fraction of maximum posture regenerated per second after the delay. */
     public static float postureRegenFractionPerSecond() {
-        return REGEN_RATE_PERCENT.get().floatValue() / 100.0F;
+        return acceptedNumber("REGEN_RATE_PERCENT").floatValue() / 100.0F;
     }
 
     /**
@@ -230,7 +272,7 @@ public final class PostureServerConfig {
      */
     public static double serverExecutionRangeMultiplier() {
         try {
-            return EXECUTION_RANGE_SCALING_ENABLED.get() ? EXECUTION_RANGE_MULTIPLIER.get() : 0.0D;
+            return local.range();
         } catch (RuntimeException notLoaded) {
             return 0.0D;
         }
@@ -238,14 +280,18 @@ public final class PostureServerConfig {
 
     public static boolean serverPvpEnabled() {
         try {
-            return ExecutionRange.effectiveServerPvp(PVP_POSTURE_ENABLED.get(), ServerLifecycleHooks.getCurrentServer());
+            return ExecutionRange.effectiveServerPvp(acceptedFlag("PVP_POSTURE_ENABLED"), ServerLifecycleHooks.getCurrentServer());
         } catch (RuntimeException notLoaded) {
             return false;
         }
     }
 
     public static boolean serverPvpAssassinationEnabled() {
-        try { return serverPvpEnabled() && PVP_ASSASSINATION_ENABLED.get(); }
+        try {
+            LocalSettings current = local;
+            return current.flag("PVP_ASSASSINATION_ENABLED")
+                    && ExecutionRange.effectiveServerPvp(current.flag("PVP_POSTURE_ENABLED"), ServerLifecycleHooks.getCurrentServer());
+        }
         catch (RuntimeException notLoaded) { return false; }
     }
 
@@ -275,14 +321,14 @@ public final class PostureServerConfig {
                     && snapshot.enableExtendedHumanoidCompatibility()
                     && snapshot.enableVanillaSpiderCompatibility();
         }
-        return AUTOMATIC_COMPATIBILITY.get();
+        return acceptedFlag("AUTOMATIC_COMPATIBILITY");
     }
 
     /** Can be used before the remote server policy arrives or any renderer is inspected. */
     public static boolean isLocalAutomaticCompatibilityEnabled() {
         if (!localConfigReady) return false;
         try {
-            return AUTOMATIC_COMPATIBILITY.get();
+            return acceptedFlag("AUTOMATIC_COMPATIBILITY");
         } catch (IllegalStateException notLoaded) {
             return false;
         }
@@ -306,9 +352,26 @@ public final class PostureServerConfig {
             return false;
         }
         Snapshot snapshot = effectiveClientSnapshot();
-        Set<String> allow = snapshot != null ? snapshot.modAllowlist() : modAllowlist;
-        Set<String> deny = snapshot != null ? snapshot.modDenylist() : modDenylist;
+        LocalSettings current = local;
+        Set<String> allow = snapshot != null ? snapshot.modAllowlist() : current.allow();
+        Set<String> deny = snapshot != null ? snapshot.modDenylist() : current.deny();
         return PostureConfigPolicy.allowsAutomatic(true, entityId.getNamespace(), allow, deny);
+    }
+
+    /**
+     * The Epic Fight capability factory runs once during entity construction.
+     * Do not mistake absent client policy for a permanent construction veto.
+     * This does not authorize stuns, execution, rendering or server posture.
+     */
+    public static boolean canPrepareAutomaticPatch(ResourceLocation id) {
+        boolean localSafetyAllows = id != null && isLocalAutomaticCompatibilityEnabled()
+                && !isExplicitlyBlacklisted(id);
+        if (!localSafetyAllows) return false;
+        boolean waiting = effectiveClientSnapshot() == CLIENT_FAIL_CLOSED_DEFAULTS;
+        boolean permitted = PostureConfigPolicy.canPreparePatch(true, waiting,
+                isAutomaticCompatibilityAllowed(id));
+        if (permitted && waiting) EARLY_PATCH_APPROVALS.incrementAndGet();
+        return permitted;
     }
 
     /** Before login, safely stage renderers; after login, do not stage server-disabled targets. */
@@ -332,13 +395,13 @@ public final class PostureServerConfig {
         Snapshot snapshot = effectiveClientSnapshot();
         // server.toml is COMMON and is available on the physical client before
         // the remote policy arrives. A remote server cannot lift local safety exclusions.
-        return PostureConfigPolicy.isExcluded(entityId, blacklist,
+        return PostureConfigPolicy.isExcluded(entityId, local.blacklist(),
                 snapshot == null ? Set.of() : snapshot.entityBlacklist());
     }
 
     /** The local copy of the one blacklist, for pre-sync client renderer discovery. */
     public static boolean isLocalSafetyExcluded(ResourceLocation entityId) {
-        return FMLEnvironment.dist == Dist.CLIENT && entityId != null && blacklist.contains(entityId);
+        return FMLEnvironment.dist == Dist.CLIENT && entityId != null && local.blacklist().contains(entityId);
     }
 
     /** Treat an EFPI-owned automatic compatibility target as disabled when its current policy is off. */
@@ -355,22 +418,22 @@ public final class PostureServerConfig {
 
     /** Snapshot of the local authoritative compatibility policy, used for login synchronization. */
     public static Snapshot localSnapshot() {
-        boolean automatic = AUTOMATIC_COMPATIBILITY.get();
-        return new Snapshot(
-                blacklist,
-                automatic,
-                automatic,
-                automatic,
-                modAllowlist,
-                modDenylist,
-                serverExecutionRangeMultiplier(), serverPvpEnabled(), serverPvpAssassinationEnabled()
-        );
+        LocalSettings current = local;
+        boolean automatic = current.flag("AUTOMATIC_COMPATIBILITY");
+        boolean pvp = ExecutionRange.effectiveServerPvp(current.flag("PVP_POSTURE_ENABLED"), ServerLifecycleHooks.getCurrentServer());
+        return new Snapshot(current.blacklist(), automatic, automatic, automatic,
+                current.allow(), current.deny(), current.range(), pvp, pvp && current.flag("PVP_ASSASSINATION_ENABLED"));
     }
 
     /** Installs server-authoritative settings received by a logical client. */
     public static void applyRemoteSnapshot(Snapshot snapshot) {
         if (FMLEnvironment.dist == Dist.CLIENT) {
+            boolean firstPolicy = remoteSnapshot == null && snapshot != null;
             remoteSnapshot = snapshot;
+            if (firstPolicy) {
+                LOGGER.info("EFPI received server settings; {} automatic patch preparation(s) approved before policy sync",
+                        EARLY_PATCH_APPROVALS.getAndSet(0));
+            }
         }
     }
 
@@ -378,6 +441,7 @@ public final class PostureServerConfig {
     public static void clearRemoteSnapshot() {
         if (FMLEnvironment.dist == Dist.CLIENT) {
             remoteSnapshot = null;
+            EARLY_PATCH_APPROVALS.set(0);
         }
     }
 
@@ -391,63 +455,95 @@ public final class PostureServerConfig {
     @SubscribeEvent
     public static void onConfigReloading(ModConfigEvent.Reloading event) {
         if (event.getConfig().getSpec() == SPEC) {
-            refreshCachedSettings();
-            synchronizeReloadedSettings();
+            if (refreshCachedSettings()) synchronizeReloadedSettings();
         }
     }
 
-    private static void refreshCachedSettings() {
-        blacklist = parseEntityBlacklist();
-        attackDamageMultipliers = parseEntityMultipliers(ATTACK_POSTURE_DAMAGE_MULTIPLIERS,
-                "entities.attack_posture_damage_multipliers");
-        parryDamageMultipliers = parseEntityMultipliers(PARRY_POSTURE_DAMAGE_MULTIPLIERS,
-                "entities.parry_posture_damage_multipliers");
-        modAllowlist = parseModIds(MOD_ALLOWLIST.get(), "compatibility.mod_allowlist");
-        modDenylist = parseModIds(MOD_DENYLIST.get(), "compatibility.mod_denylist");
-        warnIfParryRangeInverted();
-        localConfigReady = true;
-    }
-
-    /** Diagnostics only: a failed read must never interrupt config loading. */
-    private static void warnIfParryRangeInverted() {
+    private static synchronized boolean refreshCachedSettings() {
         try {
-            double max = PARRY_BASE_MAX_PERCENT.get();
-            double min = PARRY_BASE_MIN_PERCENT.get();
-            if (PostureConfigPolicy.isParryRangeInverted(max, min)) {
-                LOGGER.warn(PostureConfigPolicy.INVERTED_PARRY_RANGE_WARNING, min, max);
+            var rawBlacklist = ENTITY_BLACKLIST.get();
+            var rawAttack = ATTACK_POSTURE_DAMAGE_MULTIPLIERS.get();
+            var rawParry = PARRY_POSTURE_DAMAGE_MULTIPLIERS.get();
+            ServerSettingsBudget.count("entity_blacklist", rawBlacklist, ServerSettingsBudget.MAX_BLACKLIST_IDS);
+            var blacklist = PostureConfigEntries.entityBlacklist(rawBlacklist, ResourceLocation::tryParse,
+                    raw -> { throw ServerSettingsBudget.invalid("entity_blacklist", raw); });
+            ServerSettingsBudget.count("attack_posture_damage_multipliers", rawAttack, ServerSettingsBudget.MAX_BLACKLIST_IDS);
+            ServerSettingsBudget.count("parry_posture_damage_multipliers", rawParry, ServerSettingsBudget.MAX_BLACKLIST_IDS);
+            var attack = PostureConfigEntries.entityMultipliers(rawAttack, ResourceLocation::tryParse,
+                    raw -> { throw ServerSettingsBudget.invalid("attack_posture_damage_multipliers", raw); });
+            var parry = PostureConfigEntries.entityMultipliers(rawParry, ResourceLocation::tryParse,
+                    raw -> { throw ServerSettingsBudget.invalid("parry_posture_damage_multipliers", raw); });
+            attack.keySet().forEach(id -> ServerSettingsBudget.entityId(id, "attack_posture_damage_multipliers"));
+            parry.keySet().forEach(id -> ServerSettingsBudget.entityId(id, "parry_posture_damage_multipliers"));
+            var allow = ServerSettingsBudget.namespaces(MOD_ALLOWLIST.get(), "mod_allowlist");
+            var deny = ServerSettingsBudget.namespaces(MOD_DENYLIST.get(), "mod_denylist");
+            var numbers = Map.ofEntries(
+                Map.entry("ATTACK_POSTURE_DAMAGE_MULTIPLIER", ATTACK_POSTURE_DAMAGE_MULTIPLIER.get()),
+                Map.entry("PARRY_POSTURE_DAMAGE_MULTIPLIER", PARRY_POSTURE_DAMAGE_MULTIPLIER.get()),
+                Map.entry("GUARD_POSTURE_DAMAGE_MULTIPLIER", GUARD_POSTURE_DAMAGE_MULTIPLIER.get()),
+                Map.entry("PROJECTILE_DEFENSE_POSTURE_MULTIPLIER", PROJECTILE_DEFENSE_POSTURE_MULTIPLIER.get()),
+                Map.entry("EXECUTION_RANGE_MULTIPLIER", EXECUTION_RANGE_MULTIPLIER.get()),
+                Map.entry("PARRY_BASE_MAX_PERCENT", PARRY_BASE_MAX_PERCENT.get()),
+                Map.entry("PARRY_BASE_MIN_PERCENT", PARRY_BASE_MIN_PERCENT.get()),
+                Map.entry("POSTURE_BREAK_RESISTANCE_STEP", POSTURE_BREAK_RESISTANCE_STEP.get()),
+                Map.entry("POSTURE_BREAK_RESISTANCE_MAX", POSTURE_BREAK_RESISTANCE_MAX.get()),
+                Map.entry("REGEN_DELAY_SECONDS", REGEN_DELAY_SECONDS.get()),
+                Map.entry("REGEN_RATE_PERCENT", REGEN_RATE_PERCENT.get()),
+                Map.entry("PVP_MAX", PVP_MAX.get()),
+                Map.entry("PVP_REGEN_DELAY", PVP_REGEN_DELAY.get()),
+                Map.entry("PVP_HIT_COEFFICIENT", PVP_HIT_COEFFICIENT.get()),
+                Map.entry("PVP_GUARD_ATTACKER", PVP_GUARD_ATTACKER.get()),
+                Map.entry("PVP_GUARD_DEFENDER", PVP_GUARD_DEFENDER.get()),
+                Map.entry("PVP_IMPACT_ATTACKER", PVP_IMPACT_ATTACKER.get()),
+                Map.entry("PVP_IMPACT_DEFENDER", PVP_IMPACT_DEFENDER.get()),
+                Map.entry("PVP_PARRY_ATTACKER", PVP_PARRY_ATTACKER.get()),
+                Map.entry("PVP_ARMOR_DIVISOR", PVP_ARMOR_DIVISOR.get()),
+                Map.entry("PVP_GUARD_ARMOR_MAX_REDUCTION", PVP_GUARD_ARMOR_MAX_REDUCTION.get()),
+                Map.entry("PVP_PROJECTILE_MULTIPLIER", PVP_PROJECTILE_MULTIPLIER.get()));
+            ServerSettingsBudget.finite("ATTACK_POSTURE_DAMAGE_MULTIPLIER", numbers.get("ATTACK_POSTURE_DAMAGE_MULTIPLIER"), 0D, 100D);
+            ServerSettingsBudget.finite("PARRY_POSTURE_DAMAGE_MULTIPLIER", numbers.get("PARRY_POSTURE_DAMAGE_MULTIPLIER"), 0D, 100D);
+            ServerSettingsBudget.finite("GUARD_POSTURE_DAMAGE_MULTIPLIER", numbers.get("GUARD_POSTURE_DAMAGE_MULTIPLIER"), 0D, 100D);
+            ServerSettingsBudget.finite("PROJECTILE_DEFENSE_POSTURE_MULTIPLIER", numbers.get("PROJECTILE_DEFENSE_POSTURE_MULTIPLIER"), 0D, 100D);
+            ServerSettingsBudget.finite("EXECUTION_RANGE_MULTIPLIER", numbers.get("EXECUTION_RANGE_MULTIPLIER"), .5D, 2D);
+            ServerSettingsBudget.finite("PARRY_BASE_MAX_PERCENT", numbers.get("PARRY_BASE_MAX_PERCENT"), 0D, 100D);
+            ServerSettingsBudget.finite("PARRY_BASE_MIN_PERCENT", numbers.get("PARRY_BASE_MIN_PERCENT"), 0D, 100D);
+            ServerSettingsBudget.finite("POSTURE_BREAK_RESISTANCE_STEP", numbers.get("POSTURE_BREAK_RESISTANCE_STEP"), 0D, 100D);
+            ServerSettingsBudget.finite("POSTURE_BREAK_RESISTANCE_MAX", numbers.get("POSTURE_BREAK_RESISTANCE_MAX"), 1D, 100D);
+            ServerSettingsBudget.finite("REGEN_DELAY_SECONDS", numbers.get("REGEN_DELAY_SECONDS"), 0D, 60D);
+            ServerSettingsBudget.finite("REGEN_RATE_PERCENT", numbers.get("REGEN_RATE_PERCENT"), 0D, 100D);
+            ServerSettingsBudget.finite("PVP_MAX", numbers.get("PVP_MAX"), 1D, 10000D);
+            ServerSettingsBudget.finite("PVP_REGEN_DELAY", numbers.get("PVP_REGEN_DELAY"), 0D, 120D);
+            ServerSettingsBudget.finite("PVP_HIT_COEFFICIENT", numbers.get("PVP_HIT_COEFFICIENT"), 0D, 100D);
+            ServerSettingsBudget.finite("PVP_GUARD_ATTACKER", numbers.get("PVP_GUARD_ATTACKER"), 0D, 100D);
+            ServerSettingsBudget.finite("PVP_GUARD_DEFENDER", numbers.get("PVP_GUARD_DEFENDER"), 0D, 100D);
+            ServerSettingsBudget.finite("PVP_IMPACT_ATTACKER", numbers.get("PVP_IMPACT_ATTACKER"), 0D, 100D);
+            ServerSettingsBudget.finite("PVP_IMPACT_DEFENDER", numbers.get("PVP_IMPACT_DEFENDER"), 0D, 100D);
+            ServerSettingsBudget.finite("PVP_PARRY_ATTACKER", numbers.get("PVP_PARRY_ATTACKER"), 0D, 100D);
+            ServerSettingsBudget.finite("PVP_ARMOR_DIVISOR", numbers.get("PVP_ARMOR_DIVISOR"), .01D, 10000D);
+            ServerSettingsBudget.finite("PVP_GUARD_ARMOR_MAX_REDUCTION", numbers.get("PVP_GUARD_ARMOR_MAX_REDUCTION"), 0D, 1D);
+            ServerSettingsBudget.finite("PVP_PROJECTILE_MULTIPLIER", numbers.get("PVP_PROJECTILE_MULTIPLIER"), 0D, 100D);
+            var switches = Map.ofEntries(
+                Map.entry("AUTOMATIC_COMPATIBILITY", AUTOMATIC_COMPATIBILITY.get()),
+                Map.entry("EXECUTION_RANGE_SCALING_ENABLED", EXECUTION_RANGE_SCALING_ENABLED.get()),
+                Map.entry("PVP_POSTURE_ENABLED", PVP_POSTURE_ENABLED.get()),
+                Map.entry("PVP_ASSASSINATION_ENABLED", PVP_ASSASSINATION_ENABLED.get()),
+                Map.entry("GUARD_POSTURE_DAMAGE_ENABLED", GUARD_POSTURE_DAMAGE_ENABLED.get()));
+            var candidate = new LocalSettings(blacklist, attack, parry, allow, deny, numbers, switches);
+            ServerSettingsBudget.validate(blacklist, allow, deny, candidate.range(), ServerSettingsBudget.FORGE_LIMIT);
+            if (PostureConfigPolicy.isParryRangeInverted(candidate.number("PARRY_BASE_MAX_PERCENT"), candidate.number("PARRY_BASE_MIN_PERCENT"))) {
+                LOGGER.warn(PostureConfigPolicy.INVERTED_PARRY_RANGE_WARNING, candidate.number("PARRY_BASE_MIN_PERCENT"), candidate.number("PARRY_BASE_MAX_PERCENT"));
             }
-        } catch (RuntimeException ignored) {
-            // The balance math already orders the range; the warning is optional.
+            local = candidate;
+            localConfigReady = true;
+            return true;
+        } catch (RuntimeException invalid) {
+            LOGGER.error("EFPI rejected entire server config; {}: {}",
+                    localConfigReady ? "retaining previous valid settings" : "using fail-closed compatibility and default combat balance; correct the config",
+                    invalid.getMessage());
+            return false;
         }
     }
 
-    private static Set<ResourceLocation> parseEntityBlacklist() {
-        return PostureConfigEntries.entityBlacklist(ENTITY_BLACKLIST.get(), ResourceLocation::tryParse,
-                raw -> LOGGER.warn("Ignoring invalid entity ID '{}' in entities.entity_blacklist", raw));
-    }
-
-    private static Map<ResourceLocation, Float> parseEntityMultipliers(
-            ForgeConfigSpec.ConfigValue<List<? extends String>> entries, String configPath) {
-        return PostureConfigEntries.entityMultipliers(entries.get(), ResourceLocation::tryParse,
-                raw -> LOGGER.warn("Ignoring invalid entity multiplier '{}' in {}", raw, configPath));
-    }
-
-    private static Set<String> parseModIds(List<? extends String> rawIds, String configPath) {
-        Set<String> parsed = new HashSet<>();
-        for (String rawId : rawIds) {
-            String modId = rawId == null ? "" : rawId.trim();
-            ResourceLocation probe = ResourceLocation.tryParse(modId + ":efpi_probe");
-            if (modId.isEmpty()
-                    || probe == null
-                    || !modId.equals(probe.getNamespace())
-                    || !"efpi_probe".equals(probe.getPath())) {
-                LOGGER.warn("Ignoring invalid mod ID '{}' in {}", rawId, configPath);
-                continue;
-            }
-            parsed.add(modId);
-        }
-        return Set.copyOf(parsed);
-    }
 
     private static void synchronizeReloadedSettings() {
         MinecraftServer server = ServerLifecycleHooks.getCurrentServer();

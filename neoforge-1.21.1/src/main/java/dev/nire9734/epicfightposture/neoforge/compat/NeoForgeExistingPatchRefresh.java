@@ -74,7 +74,10 @@ public final class NeoForgeExistingPatchRefresh {
         EntityPatch<?> current = previous.getCapability();
         if (current != null && current.getClass() != GlobalMobPatch.class) {
             // Only finish an EFPI-owned patch that already exists but was never initialized.
-            if (!isOurPatch(current) || !current.uninitialized()) return false;
+            if (!isOurPatch(current)) return false;
+            NeoForgeOwnedPatch owned = (NeoForgeOwnedPatch) current;
+            if (owned.initialization().failed()) throw new IllegalStateException("Existing EFPI patch previously failed initialization; unsafe to retry");
+            if (owned.initialization().ready() && !current.uninitialized()) return false;
             initialize(current, mob, level);
             return true;
         }
@@ -84,12 +87,14 @@ public final class NeoForgeExistingPatchRefresh {
         if (!isOurPatch(patch)) {
             throw new IllegalStateException("EFPI registry no longer produces its lightweight patch");
         }
+        if (!NeoForgeAutoCompatibility.isOwnedByEfpi(mob.getType()) || mob.getData(attachment) != previous)
+            throw new IllegalStateException("Provider/attachment changed before EFPI install");
         mob.setData(attachment, fresh);
         try {
             initialize(patch, mob, level);
             return true;
         } catch (RuntimeException | Error exception) {
-            mob.setData(attachment, previous);
+            if (mob.getData(attachment) == fresh) mob.setData(attachment, previous);
             throw exception;
         }
     }
@@ -104,7 +109,7 @@ public final class NeoForgeExistingPatchRefresh {
         EntityPatch<Mob> typed = (EntityPatch<Mob>) patch;
         typed.onConstructed(mob);
         typed.onJoinWorld(mob, level, true);
-        if (typed.uninitialized()) {
+        if (typed.uninitialized() || !((NeoForgeOwnedPatch) patch).initialization().ready()) {
             throw new IllegalStateException("New Epic Fight patch did not initialize");
         }
     }

@@ -1,5 +1,6 @@
 package dev.nire9734.epicfightposture.network;
 
+import dev.nire9734.epicfightposture.ServerSettingsBudget;
 import dev.nire9734.epicfightposture.PostureServerConfig;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
@@ -11,9 +12,9 @@ import java.util.function.Supplier;
 
 /** Server-authoritative EFPI policy synchronized to a client after login. */
 public final class ServerSettingsSyncPacket {
-    private static final int MAX_BLACKLIST_IDS = 8192;
-    private static final int MAX_MOD_IDS = 2048;
-    private static final int MAX_MOD_ID_LENGTH = 128;
+    private static final int MAX_BLACKLIST_IDS = ServerSettingsBudget.MAX_BLACKLIST_IDS;
+    private static final int MAX_MOD_IDS = ServerSettingsBudget.MAX_MOD_IDS;
+    private static final int MAX_MOD_ID_LENGTH = ServerSettingsBudget.MAX_MOD_ID_LENGTH;
 
     private final PostureServerConfig.Snapshot snapshot;
 
@@ -27,6 +28,8 @@ public final class ServerSettingsSyncPacket {
 
     public static void encode(ServerSettingsSyncPacket packet, FriendlyByteBuf buf) {
         PostureServerConfig.Snapshot snapshot = packet.snapshot;
+        ServerSettingsBudget.validate(snapshot.entityBlacklist(), snapshot.modAllowlist(), snapshot.modDenylist(),
+                snapshot.executionRangeMultiplier(), ServerSettingsBudget.FORGE_LIMIT);
         buf.writeBoolean(snapshot.enableVanillaHumanoidCompatibility());
         buf.writeBoolean(snapshot.enableExtendedHumanoidCompatibility());
         buf.writeBoolean(snapshot.enableVanillaSpiderCompatibility());
@@ -48,6 +51,7 @@ public final class ServerSettingsSyncPacket {
     }
 
     public static ServerSettingsSyncPacket decode(FriendlyByteBuf buf) {
+        if (buf.readableBytes() > ServerSettingsBudget.FORGE_LIMIT) throw new IllegalArgumentException("EFPI settings payload too large");
         boolean vanillaHumanoid = buf.readBoolean();
         boolean extendedHumanoid = buf.readBoolean();
         boolean vanillaSpider = buf.readBoolean();
@@ -67,6 +71,7 @@ public final class ServerSettingsSyncPacket {
         boolean pvpEnabled = buf.readBoolean();
         boolean pvpAssassinationEnabled = buf.readBoolean();
 
+        ServerSettingsBudget.validate(blacklist, allowlist, denylist, executionRangeMultiplier, ServerSettingsBudget.FORGE_LIMIT);
         return new ServerSettingsSyncPacket(new PostureServerConfig.Snapshot(
                 Set.copyOf(blacklist),
                 vanillaHumanoid,

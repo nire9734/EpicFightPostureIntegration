@@ -1,0 +1,52 @@
+package dev.nire9734.epicfightposture.neoforge.mixin;
+
+import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import dev.nire9734.epicfightposture.ExecutionStartObservation;
+import dev.nire9734.epicfightposture.ExecutionYawProtection;
+import dev.nire9734.epicfightposture.HookGuard;
+import dev.nire9734.epicfightposture.NeoForgePostureServerEvents;
+import net.minecraft.world.entity.LivingEntity;
+import net.shelmarow.combat_evolution.execution.ExecutionTask;
+import org.spongepowered.asm.mixin.Final;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+
+@Mixin(value = ExecutionTask.class, remap = false)
+public abstract class ExecutionTaskStartMixin {
+    @Shadow @Final private LivingEntity target;
+    @Unique private boolean efpi$committed;
+
+    @WrapMethod(method = "onStart")
+    private void efpi$observeStart(Operation<Void> original) {
+        ExecutionStartObservation.start(this, () -> original.call(),
+                () -> HookGuard.run("confirmed execution start", () -> {
+                    if (efpi$committed) return;
+                    efpi$committed = true;
+                    ExecutionYawProtection.confirmed(target);
+                    NeoForgePostureServerEvents.onExecutionConfirmed(target);
+                }),
+                () -> HookGuard.run("failed execution start",
+                        () -> NeoForgePostureServerEvents.onExecutionStartFailed(target)));
+    }
+
+    // The audited CE variants invoke these in executor/victim order. Use the
+    // owner and method name, not the accessor descriptor of a single EF build.
+    @Inject(method = "onStart", at = @At(value = "INVOKE",
+            target = "Lyesman/epicfight/world/capabilities/entitypatch/LivingEntityPatch;playAnimationSynchronized",
+            ordinal = 0, shift = At.Shift.AFTER))
+    private void efpi$executorPlaybackReturned(CallbackInfo ci) {
+        ExecutionStartObservation.playbackReturned(this, 0);
+    }
+
+    @Inject(method = "onStart", at = @At(value = "INVOKE",
+            target = "Lyesman/epicfight/world/capabilities/entitypatch/LivingEntityPatch;playAnimationSynchronized",
+            ordinal = 1, shift = At.Shift.AFTER))
+    private void efpi$victimPlaybackReturned(CallbackInfo ci) {
+        ExecutionStartObservation.playbackReturned(this, 1);
+    }
+}

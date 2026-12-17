@@ -111,7 +111,12 @@ public final class PostureCoverageReport {
         switch (event) {
             case "STARTED" -> value.executionStarted++;
             case "CONFIRMED" -> value.executionConfirmed++;
-            case "TIMEOUT" -> value.executionTimeout++;
+            case "TIMEOUT", "START_FAILED" -> value.executionTimeout++;
+            case "VICTIM_ANIMATION_TIMEOUT" -> value.victimAnimationTimeout++;
+            case "BROKEN_STALLED", "BROKEN_REPEATING", "BROKEN_PHASE_CHURN", "BROKEN_UNOBSERVABLE" -> {
+                value.brokenTimeout++;
+                value.brokenLastTimeout = event;
+            }
             default -> { return; }
         }
         dirty = true;
@@ -177,7 +182,7 @@ public final class PostureCoverageReport {
         tsv.append("# current: admission checks used by the server; does not guarantee CE execution\n");
         tsv.append("# missing_patch_*: clue from the available renderer scan, not proof of the cause on the server\n");
         tsv.append("# rejected renderer stages distinguish unsupported models, preparation and registration failures\n");
-        tsv.append("# execution: CE refusal before its start event cannot be observed; timeout means start was unconfirmed\n");
+        tsv.append("# execution: execution_timeout counts unconfirmed starts; victim and ordinary break timeouts are separate\n");
         tsv.append("# client_hud_visibility_at_scan: ").append(clientHudVisibility).append('\n');
         tsv.append("# mods: ");
         boolean first = true;
@@ -187,7 +192,7 @@ public final class PostureCoverageReport {
             first = false;
         }
         tsv.append('\n');
-        tsv.append("entity_id\tcurrent_status\tcurrent_reason\tmissing_patch_stage\tmissing_patch_clue\tpatch_class\tvariants_seen\tregistered\trenderer_result\trenderer_source\tguard_break_confirmed\tguard_break_failed\tguard_break_last_failure\texecution_started\texecution_confirmed\texecution_timeout\n");
+        tsv.append("entity_id\tcurrent_status\tcurrent_reason\tmissing_patch_stage\tmissing_patch_clue\tpatch_class\tvariants_seen\tregistered\trenderer_result\trenderer_source\tguard_break_confirmed\tguard_break_failed\tguard_break_last_failure\texecution_started\texecution_confirmed\texecution_timeout\tvictim_animation_timeout\tbroken_timeout\tbroken_last_timeout\n");
         for (var entry : seen.entrySet()) {
             Seen value = entry.getValue();
             Sample sample = value.latest;
@@ -206,7 +211,10 @@ public final class PostureCoverageReport {
                     .append(value.guardBreakLastFailure).append('\t')
                     .append(value.executionStarted).append('\t')
                     .append(value.executionConfirmed).append('\t')
-                    .append(value.executionTimeout).append('\n');
+                    .append(value.executionTimeout).append('\t')
+                    .append(value.victimAnimationTimeout).append('\t')
+                    .append(value.brokenTimeout).append('\t')
+                    .append(value.brokenLastTimeout).append('\n');
         }
         return tsv.toString();
     }
@@ -263,5 +271,8 @@ public final class PostureCoverageReport {
         private long executionStarted;
         private long executionConfirmed;
         private long executionTimeout;
+        private long victimAnimationTimeout;
+        private long brokenTimeout;
+        private String brokenLastTimeout = "none";
     }
 }

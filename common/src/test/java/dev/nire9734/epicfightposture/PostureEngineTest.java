@@ -23,10 +23,13 @@ class PostureEngineTest {
         float maxHealth = 20.0F;
         int tick;
         boolean blacklisted;
+        boolean retainConfirmed;
         boolean eligible = true;
         boolean executing;
+        boolean executionVictimAnimationActive;
         boolean neutralizeSucceeds = true;
         boolean neutralizeActive;
+        boolean neutralizeStalled;
         boolean usingItem = true;
     }
 
@@ -42,8 +45,10 @@ class PostureEngineTest {
         @Override public int tickCount(Mob m) { return m.tick; }
         @Override public int entityId(Mob m) { return 1; }
         @Override public boolean isBlacklisted(Mob m) { return m.blacklisted; }
+        @Override public boolean retainConfirmedExecutionWhileExcluded(Mob m) { return m.retainConfirmed; }
         @Override public boolean isEligible(Mob m) { return m.eligible && !m.blacklisted && m.alive; }
         @Override public boolean isExecuting(Mob m) { return m.executing; }
+        @Override public boolean isExecutionVictimAnimationActive(Mob m) { return m.executionVictimAnimationActive; }
         @Override public PostureInputs liveInputs(Mob m) {
             return PostureInputs.of(m.maxHealth, 0.0F, 0.0F, PostureTuning.MINIMUM_POSTURE, true);
         }
@@ -56,6 +61,10 @@ class PostureEngineTest {
             return m.neutralizeSucceeds ? NeutralizeResult.success() : NeutralizeResult.failure("STUN_NOT_APPLIED");
         }
         @Override public boolean isNeutralizeActive(Mob m) { return m.neutralizeActive; }
+        @Override public NeutralizeWatchdog.Sample neutralizeSample(Mob m) {
+            return m.neutralizeActive ? new NeutralizeWatchdog.Sample(true, false, "clip",
+                    m.neutralizeStalled ? 0F : m.tick * .01F, 1000F, false) : NeutralizeWatchdog.Sample.inactive();
+        }
         @Override public void syncNow(Mob m) { syncs++; }
         @Override public void syncRemove(Mob m) { removals++; }
         @Override public void observeExecution(Mob m, String stage) { events.add("execution:" + stage); }
@@ -96,6 +105,28 @@ class PostureEngineTest {
         }
     }
 
+    private void assertThirtyTickRecovery() {
+        assertEquals(30, PostureTuning.BREAK_RECOVERY_TICKS);
+        assertEquals(PostureState.RECOVERING, state().postureState);
+        assertEquals(0.0F, state().current);
+        assertEquals(30, state().recoveryTicksRemaining);
+        tick(15);
+        float half = state().max / 2.0F;
+        assertEquals(half, state().current, 1.0E-5F);
+        assertFalse(engine.acceptsAttack(mob));
+        engine.applyAttack(mob, 20.0F, 20.0F, 20.0F, 3.0F);
+        engine.onParried(mob, false);
+        assertEquals(half, state().current, 1.0E-5F);
+        tick(14);
+        assertEquals(PostureState.RECOVERING, state().postureState);
+        assertFalse(engine.acceptsAttack(mob));
+        assertEquals(state().max * 29.0F / 30.0F, state().current, 1.0E-5F);
+        tick(1);
+        assertEquals(PostureState.NORMAL, state().postureState);
+        assertEquals(state().max, state().current, 1.0E-5F);
+        assertTrue(engine.acceptsAttack(mob));
+    }
+
     @Test
     void attackReducesPostureAndSynchronizes() {
         engine.applyAttack(mob, 20.0F, 20.0F, 4.0F, 3.0F);
@@ -119,10 +150,35 @@ class PostureEngineTest {
         mob.neutralizeActive = false;
         tick(1);
         assertEquals(PostureState.RECOVERING, state().postureState);
-        tick(PostureTuning.BREAK_RECOVERY_TICKS);
-        assertEquals(PostureState.NORMAL, state().postureState);
-        assertEquals(state().max, state().current, 1.0E-5F);
+        assertThirtyTickRecovery();
         assertTrue(engine.hasState(mob), "break resistance is kept after recovery");
+    }
+
+    @Test
+    void stalledOrdinaryBreakRecoversWithoutNativeAnimationMutation() {
+        breakWithHits();
+        mob.neutralizeStalled = true;
+        tick(NeutralizeWatchdog.MAX_NO_PROGRESS_TICKS);
+        assertEquals(PostureState.BROKEN, state().postureState);
+        tick(1);
+        assertTrue(host.events.contains("execution:BROKEN_STALLED"));
+        assertTrue(mob.neutralizeActive);
+        assertThirtyTickRecovery();
+    }
+
+    @Test
+    void confirmedExecutionAtWatchdogBoundaryTakesPriority() {
+        breakWithHits();
+        mob.neutralizeStalled = true;
+        tick(NeutralizeWatchdog.MAX_NO_PROGRESS_TICKS);
+        mob.executing = true;
+        engine.onExecutionConfirmed(mob);
+        tick(1);
+        assertEquals(PostureState.EXECUTING, state().postureState);
+        assertFalse(host.events.contains("execution:BROKEN_STALLED"));
+        mob.executing = false;
+        tick(1);
+        assertThirtyTickRecovery();
     }
 
     @Test
@@ -132,6 +188,7 @@ class PostureEngineTest {
         assertEquals(PostureState.RECOVERING, state().postureState);
         assertEquals(0, state().completedBreaks);
         assertTrue(host.events.contains("break:false:STUN_NOT_APPLIED"));
+        assertThirtyTickRecovery();
     }
 
     @Test
@@ -146,7 +203,7 @@ class PostureEngineTest {
     @Test
     void executionIsConfirmedAndRecoversAfterItEnds() {
         breakWithHits();
-        engine.onExecutionStart(mob);
+        engine.onExecutionConfirmed(mob);
         assertEquals(PostureState.EXECUTING, state().postureState);
         assertTrue(host.events.contains("execution:STARTED"));
 
@@ -157,30 +214,133 @@ class PostureEngineTest {
 
         mob.executing = false;
         tick(1);
+        assertThirtyTickRecovery();
+    }
+
+    @Test
+    void victimAnimationOutlastingTaskDelaysRecoveryUntilItEnds() {
+        breakWithHits();
+        engine.onExecutionConfirmed(mob);
+        mob.executing = true;
+        mob.executionVictimAnimationActive = true;
+        tick(10);
+        mob.executing = false;
+        tick(27);
+        assertEquals(PostureState.EXECUTING, state().postureState);
+        assertEquals(0.0F, state().current);
+        assertFalse(engine.acceptsAttack(mob));
+        assertTrue(engine.snapshot(mob, false).broken());
+        mob.executionVictimAnimationActive = false;
+        tick(1);
+        assertThirtyTickRecovery();
+    }
+
+    @Test
+    void stalledVictimAnimationCannotLockPostureIndefinitely() {
+        breakWithHits();
+        engine.onExecutionConfirmed(mob);
+        mob.executing = true;
+        mob.executionVictimAnimationActive = true;
+        tick(200);
+        assertEquals(PostureState.EXECUTING, state().postureState);
+        assertEquals(0, state().postExecutionAnimationWaitTicks);
+        mob.executing = false;
+        assertEquals(100, PostureTuning.MAX_POST_EXECUTION_ANIMATION_WAIT_TICKS);
+        tick(99);
+        assertEquals(PostureState.EXECUTING, state().postureState);
+        assertEquals(0.0F, state().current);
+        assertFalse(engine.acceptsAttack(mob));
+        tick(1);
+        assertTrue(host.events.contains("execution:VICTIM_ANIMATION_TIMEOUT"));
+        assertThirtyTickRecovery();
+        tick(200);
+        assertEquals(PostureState.NORMAL, state().postureState);
+        assertTrue(engine.acceptsAttack(mob));
+        assertEquals(1, state().completedBreaks);
+    }
+
+    @Test
+    void renewedExecutionTaskResetsPostTaskAnimationWait() {
+        breakWithHits();
+        engine.onExecutionConfirmed(mob);
+        mob.executing = true;
+        mob.executionVictimAnimationActive = true;
+        tick(1);
+        mob.executing = false;
+        tick(99);
+        assertEquals(99, state().postExecutionAnimationWaitTicks);
+        mob.executing = true;
+        tick(1);
+        assertEquals(0, state().postExecutionAnimationWaitTicks);
+        mob.executing = false;
+        tick(99);
+        assertEquals(PostureState.EXECUTING, state().postureState);
+        tick(1);
+        assertThirtyTickRecovery();
+    }
+
+    @Test
+    void victimAnimationEndingBeforeTaskStillWaitsForTask() {
+        engine.onExecutionConfirmed(mob);
+        mob.executing = true;
+        mob.executionVictimAnimationActive = true;
+        tick(1);
+        mob.executionVictimAnimationActive = false;
+        tick(35);
+        assertEquals(PostureState.EXECUTING, state().postureState);
+        assertEquals(0.0F, state().current);
+        mob.executing = false;
+        tick(1);
+        assertThirtyTickRecovery();
+    }
+
+    @Test
+    void uuidAloneDoesNotConfirmBrokenMob() {
+        breakWithHits();
+        mob.executing = true;
+        tick(1);
+        assertEquals(PostureState.BROKEN, state().postureState);
+        assertFalse(host.events.contains("execution:CONFIRMED"));
+        mob.neutralizeActive = false;
+        tick(1);
         assertEquals(PostureState.RECOVERING, state().postureState);
     }
 
     @Test
-    void executionThatNeverStartsTimesOutAfterTheGracePeriod() {
-        engine.onExecutionStart(mob);
-        tick(PostureRuntimeState.EXECUTION_START_GRACE_TICKS);
-        assertEquals(PostureState.EXECUTING, state().postureState, "waits for the execution task");
-        tick(1);
-        assertEquals(PostureState.RECOVERING, state().postureState);
-        assertTrue(host.events.contains("execution:TIMEOUT"));
+    void unconfirmedExecutionLeavesExistingPostureAndItemUseIntact() {
+        engine.applyAttack(mob, 20.0F, 20.0F, 4.0F, 3.0F);
+        float before = state().current;
+        mob.executing = true;
+        assertEquals(PostureState.NORMAL, state().postureState);
+        assertEquals(before, state().current);
+        assertTrue(mob.usingItem);
+        assertFalse(host.events.contains("execution:STARTED"));
     }
 
     @Test
     void assassinationOfAnUnhurtMobCreatesItsState() {
         assertFalse(engine.hasState(mob));
-        engine.onExecutionStart(mob);
+        engine.onExecutionConfirmed(mob);
         assertEquals(PostureState.EXECUTING, state().postureState);
         assertEquals(0.0F, state().current);
     }
 
     @Test
-    void deathForgetsTheStateUnlessAnExecutionIsRunning() {
-        engine.applyAttack(mob, 20.0F, 20.0F, 4.0F, 3.0F);
+    void survivingAssassinationUsesTheSameThirtyTickRecovery() {
+        engine.onExecutionConfirmed(mob);
+        mob.executing = true;
+        tick(10);
+        assertEquals(0.0F, state().current);
+        assertEquals(PostureState.EXECUTING, state().postureState);
+        mob.executing = false;
+        tick(1);
+        assertThirtyTickRecovery();
+        assertEquals(0, state().completedBreaks);
+    }
+
+    @Test
+    void deathForgetsTheStateUnlessAConfirmedExecutionIsRunning() {
+        engine.onExecutionConfirmed(mob);
         mob.alive = false;
         mob.health = 0.0F;
         mob.executing = true;
@@ -234,11 +394,65 @@ class PostureEngineTest {
     }
 
     @Test
+    void unconfirmedTaskCannotRetainDeadBrokenStateOrHud() {
+        breakWithHits();
+        mob.executing = true;
+        mob.alive = false;
+        mob.health = 0F;
+        assertNull(engine.snapshot(mob, true));
+        tick(1);
+        assertFalse(engine.hasState(mob));
+        assertEquals(1, host.removals);
+    }
+
+    @Test
+    void temporaryRigRevalidationRetainsOnlyPreviouslyConfirmedExecution() {
+        engine.onExecutionConfirmed(mob);
+        mob.executing = true;
+        mob.blacklisted = true;
+        mob.retainConfirmed = true;
+        tick(20);
+        assertTrue(engine.hasState(mob));
+        assertNotNull(engine.snapshot(mob, false));
+        assertEquals(PostureState.EXECUTING, state().postureState);
+        assertFalse(engine.acceptsAttack(mob));
+        mob.executing = false;
+        mob.executionVictimAnimationActive = true;
+        tick(99);
+        assertEquals(PostureState.EXECUTING, state().postureState);
+        tick(1);
+        assertEquals(PostureState.RECOVERING, state().postureState);
+        mob.blacklisted = false;
+        tick(30);
+        assertEquals(PostureState.NORMAL, state().postureState);
+    }
+
+    @Test
+    void temporaryRigRevalidationDoesNotPromoteOrdinaryBreak() {
+        breakWithHits();
+        mob.blacklisted = true;
+        mob.retainConfirmed = true;
+        mob.executing = true;
+        tick(1);
+        assertFalse(engine.hasState(mob));
+    }
+
+    @Test
+    void leavingDuringConfirmedExecutionDropsOnlyEfpiState() {
+        engine.onExecutionConfirmed(mob);
+        mob.executing = true;
+        engine.forget(mob, false);
+        assertFalse(engine.hasState(mob));
+        assertTrue(mob.executing);
+        assertEquals(0, host.removals);
+    }
+
+    @Test
     void ineligibleOrDeadEntitiesAreIgnored() {
         mob.eligible = false;
         engine.applyAttack(mob, 20.0F, 20.0F, 4.0F, 3.0F);
         engine.onParried(mob, false);
-        engine.onExecutionStart(mob);
+        engine.onExecutionConfirmed(mob);
         assertFalse(engine.hasState(mob));
 
         mob.eligible = true;
@@ -255,7 +469,7 @@ class PostureEngineTest {
         assertFalse(engine.hasState(mob), "a pristine snapshot allocates no state");
         assertNull(engine.snapshot(mob, false));
 
-        engine.onExecutionStart(mob);
+        engine.onExecutionConfirmed(mob);
         mob.alive = false;
         mob.health = 0.0F;
         PostureEngine.SyncState dead = engine.snapshot(mob, true);

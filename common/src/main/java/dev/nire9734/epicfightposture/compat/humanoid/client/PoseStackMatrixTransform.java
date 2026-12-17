@@ -18,6 +18,7 @@ public final class PoseStackMatrixTransform {
         if (Float.isFinite(determinant) && Math.abs(determinant) > MATRIX_EPSILON) {
             normalTransform.invert().transpose();
             stack.last().normal().mul(normalTransform);
+            PoseStackVersionBridge.normalMatrixChanged(stack.last());
         }
     }
 

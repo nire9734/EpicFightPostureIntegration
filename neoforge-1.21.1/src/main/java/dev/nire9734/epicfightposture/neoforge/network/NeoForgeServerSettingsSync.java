@@ -31,7 +31,7 @@ public final class NeoForgeServerSettingsSync {
 
     private static void onReloading(ModConfigEvent.Reloading event) {
         if (event.getConfig().getSpec() != NeoForgePostureConfig.SPEC) return;
-        NeoForgeServerSettings.invalidateLocal();
+        if (!NeoForgeServerSettings.invalidateLocal()) return;
         MinecraftServer server = ServerLifecycleHooks.getCurrentServer();
         if (server != null) {
             // Config watcher events may run off the logical server thread.

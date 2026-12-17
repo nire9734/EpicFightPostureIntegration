@@ -6,6 +6,8 @@ on:
       - main
       # Release branches are named after their version, e.g. 3.3.0.
       - '[0-9]*.[0-9]*.[0-9]*'
+      - 'diagnostics/assassination'
+      - 'integration/3.4.0-execution-yaw'
   pull_request:
   workflow_dispatch:
 
@@ -28,6 +30,28 @@ jobs:
       - name: Build Forge and run tests
         working-directory: forge-1.20.1
         run: ./gradlew clean build --stacktrace
+      - name: Record actual Forge health storage bytecode
+        run: |
+          set -eu
+          root="$HOME/.gradle/caches/forge_gradle/minecraft_user_repo/net/minecraftforge/forge"
+          mapped=$(find "$root/1.20.1-47.4.10_mapped_official_1.20.1" -name 'forge-1.20.1-47.4.10_mapped_official_1.20.1.jar' -print -quit)
+          test -f "$mapped"
+          sha256sum "$mapped"
+          for cls in net.minecraft.world.entity.LivingEntity net.minecraft.world.entity.player.Player net.minecraft.network.syncher.SynchedEntityData 'net.minecraft.network.syncher.SynchedEntityData$DataItem'; do
+            javap -p -c -s -classpath "$mapped" "$cls" > "/tmp/${cls##*.}.javap"
+          done
+          python3 tools/verify_forge_health_commit.py /tmp
+          srg=$(find "$root/1.20.1-47.4.10" -name 'forge-1.20.1-47.4.10-injected.jar' -print -quit)
+          if test -f "$srg"; then
+            sha256sum "$srg"
+            mkdir -p /tmp/efpi-srg
+            for cls in net.minecraft.world.entity.LivingEntity net.minecraft.world.entity.player.Player net.minecraft.network.syncher.SynchedEntityData 'net.minecraft.network.syncher.SynchedEntityData$DataItem'; do
+              javap -p -c -s -classpath "$srg" "$cls" > "/tmp/efpi-srg/${cls##*.}.javap"
+            done
+            python3 tools/verify_forge_health_commit.py /tmp/efpi-srg --srg
+          else
+            echo 'SRG intermediate not retained; production-class verification remains open'
+          fi
       - name: Verify Forge release jar contents
         working-directory: forge-1.20.1/build/libs
         run: |
@@ -40,6 +64,7 @@ jobs:
           grep -q 'epicfight_posture_integration.mixins.json' listing.txt
           unzip -p "$jar" META-INF/MANIFEST.MF | grep -q 'MixinConfigs: epicfight_posture_integration.mixins.json'
           unzip -p "$jar" META-INF/jarjar/metadata.json
+          python3 ../../../tools/verify_fix7_package.py forge "$jar" /tmp/efpi-srg/efpi-health-contract.json
           rm listing.txt
       - name: Upload Forge regression test results on failure
         if: failure()
@@ -76,6 +101,12 @@ jobs:
       - name: Build NeoForge and run tests
         working-directory: neoforge-1.21.1
         run: ./gradlew clean build --stacktrace
+      - name: Verify NeoForge release jar contents
+        working-directory: neoforge-1.21.1/build/libs
+        run: |
+          jar=$(ls *.jar | grep -v -- '-slim.jar$' | grep -v -- '-sources.jar$' | grep -v -- '-javadoc.jar$')
+          test "$(echo "$jar" | wc -l)" -eq 1
+          python3 ../../../tools/verify_fix7_package.py neoforge "$jar"
       - name: Upload NeoForge regression test results on failure
         if: failure()
         uses: actions/upload-artifact@v6

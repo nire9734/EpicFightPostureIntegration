@@ -36,6 +36,7 @@ public final class HumanoidBackendRegistry {
     private static Map<String, Integer> lastVerifiedByBackend = Map.of();
 
     public static synchronized void clear() {
+        ModelPartHumanoidClientCompat.clearAttachmentPlans();
         BACKENDS.clear();
         PREPARED.clear();
         REJECTIONS.clear();
@@ -53,6 +54,7 @@ public final class HumanoidBackendRegistry {
     }
 
     public static synchronized ScanResult scan(Map<EntityType<?>, EntityRenderer<?>> renderers) {
+        ModelPartHumanoidClientCompat.clearAttachmentPlans();
         PREPARED.clear();
         REJECTIONS.clear();
         Set<ResourceLocation> inspected = new HashSet<>();
@@ -250,6 +252,12 @@ public final class HumanoidBackendRegistry {
                 retargetedArmatures,
                 lastVerifiedByBackend
         );
+        Set<EntityType<?>> modelPartVerified = new HashSet<>();
+        for (EntityType<?> type : verified) {
+            PreparedHumanoidModel prepared = PREPARED.get(type);
+            if (prepared != null && "modelpart".equals(prepared.backendId())) modelPartVerified.add(type);
+        }
+        ModelPartHumanoidClientCompat.retainAttachmentPlans(modelPartVerified);
         return Set.copyOf(verified);
     }
 

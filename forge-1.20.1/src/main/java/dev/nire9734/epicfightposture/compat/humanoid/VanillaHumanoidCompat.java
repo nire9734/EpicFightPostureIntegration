@@ -159,7 +159,9 @@ public final class VanillaHumanoidCompat {
 
     /** True only when EFPI actually owns the active lightweight registration in this JVM. */
     public static synchronized boolean isRegisteredByEfpi(ResourceLocation id) {
-        return id != null && registeredByEfpi.containsKey(id);
+        if (id == null || !registeredByEfpi.containsKey(id)) return false;
+        EntityType<?> type = net.minecraftforge.registries.ForgeRegistries.ENTITY_TYPES.getValue(id);
+        return EpicFightPatchOwnership.state(type) == EpicFightPatchOwnership.State.OWNED;
     }
 
     /** True when Epic Fight or another mod already owned a patch before EFPI registration. */
@@ -178,7 +180,7 @@ public final class VanillaHumanoidCompat {
             return false;
         }
         CompatibilityKind kind = registeredByEfpi.get(id);
-        return kind != null
+        return kind != null && isRegisteredByEfpi(id)
                 && (FMLEnvironment.dist != Dist.DEDICATED_SERVER
                     || RendererDiscoveryStore.isRuntimeApproved(id, RendererDiscoveryRuntime.Kind.valueOf(kind.name())))
                 && !PostureServerConfig.isExplicitlyBlacklisted(id)
@@ -273,8 +275,9 @@ public final class VanillaHumanoidCompat {
             runtimeRejected.remove(id);
             if (armatureOverride != null) {
                 runtimeArmatures.put(id, armatureOverride);
-            } else if (kind == CompatibilityKind.VANILLA_SPIDER
-                    || kind == CompatibilityKind.VANILLA_HUMANOID) {
+            } else {
+                // A successful null override selected the canonical armature,
+                // including EXTENDED_HUMANOID. Never recover an older custom rig.
                 runtimeArmatures.remove(id);
             }
 
@@ -505,23 +508,20 @@ public final class VanillaHumanoidCompat {
      * Returning a null patch makes EntityPatchProvider.hasCapability() false.
      */
     private static Function<Entity, Supplier<EntityPatch<?>>> guardedHumanoidFactory() {
-        return entity -> !(entity instanceof LivingEntity)
-                || !PostureServerConfig.isAutomaticCompatibilityAllowed(EntityType.getKey(entity.getType()))
-                || PostureServerConfig.isExplicitlyBlacklisted(EntityType.getKey(entity.getType()))
-                ? () -> null : AutomaticPatchSafety.guardedSupplier(
-                true,
-                STRUCTURAL_MULTIPART.get(entity.getClass()), entity::isMultipartEntity,
-                LightweightHumanoidPatch::new);
+        return entity -> canPreparePatch(entity)
+                ? LightweightHumanoidPatch::new : () -> null;
     }
 
     private static Function<Entity, Supplier<EntityPatch<?>>> guardedSpiderFactory() {
-        return entity -> !(entity instanceof LivingEntity)
-                || !PostureServerConfig.isAutomaticCompatibilityAllowed(EntityType.getKey(entity.getType()))
-                || PostureServerConfig.isExplicitlyBlacklisted(EntityType.getKey(entity.getType()))
-                ? () -> null : AutomaticPatchSafety.guardedSupplier(
-                true,
-                STRUCTURAL_MULTIPART.get(entity.getClass()), entity::isMultipartEntity,
-                LightweightSpiderPatch::new);
+        return entity -> canPreparePatch(entity)
+                ? LightweightSpiderPatch::new : () -> null;
+    }
+
+    private static boolean canPreparePatch(Entity entity) {
+        return entity instanceof LivingEntity
+                && AutomaticPatchSafety.canAttach(true, STRUCTURAL_MULTIPART.get(entity.getClass()),
+                        entity::isMultipartEntity)
+                && PostureServerConfig.canPrepareAutomaticPatch(EntityType.getKey(entity.getType()));
     }
 
     private static boolean isLocallyExcluded(ResourceLocation id) {

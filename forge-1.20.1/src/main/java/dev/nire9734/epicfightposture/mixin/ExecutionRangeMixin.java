@@ -1,11 +1,32 @@
 package dev.nire9734.epicfightposture.mixin;
 
 import dev.nire9734.epicfightposture.ExecutionRange;
+import dev.nire9734.epicfightposture.compat.golem.GolemExecutionSupport;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.llamalad7.mixinextras.sugar.Local;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
+import net.shelmarow.combat_evolution.execution.ExecutionHandler;
+import net.shelmarow.combat_evolution.config.CECommonConfig;
+import net.minecraftforge.fml.ModList;
+import org.spongepowered.asm.mixin.Unique;
+import yesman.epicfight.world.capabilities.EpicFightCapabilities;
+import yesman.epicfight.world.capabilities.entitypatch.player.ServerPlayerPatch;
+import net.shelmarow.combat_evolution.execution.ExecutionTypeManager;
+import dev.nire9734.epicfightposture.AssassinationDiagnostics;
+import dev.nire9734.epicfightposture.compat.AssassinationTargetTolerance;
+import net.minecraft.world.phys.HitResult;
+import dev.nire9734.epicfightposture.compat.humanoid.LightweightHumanoidPatch;
+import dev.nire9734.epicfightposture.compat.humanoid.VanillaHumanoidCompat;
+import dev.nire9734.epicfightposture.compat.spider.LightweightSpiderPatch;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.ModifyArg;
+import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import yesman.epicfight.world.capabilities.entitypatch.LivingEntityPatch;
@@ -26,6 +47,20 @@ public abstract class ExecutionRangeMixin {
     private static final String BEHIND =
             "Lnet/shelmarow/combat_evolution/execution/ExecutionHandler;isBehindTarget(Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/world/entity/LivingEntity;D)Z";
 
+    // A prepared lightweight patch is not an active CE target. CE's native
+    // humanoid-armature check alone would otherwise admit a policy-disabled one.
+    // Leave native and addon-owned patches entirely unchanged.
+    @Inject(method = "isTargetSupported", at = @At("HEAD"), cancellable = true)
+    private static void efpi$requireActiveAutomaticPatch(LivingEntityPatch<?> executorPatch,
+                                                         LivingEntityPatch<?> targetPatch,
+                                                         CallbackInfoReturnable<Boolean> cir) {
+        if ((targetPatch instanceof LightweightHumanoidPatch || targetPatch instanceof LightweightSpiderPatch)
+                && (targetPatch.getOriginal() == null
+                    || !VanillaHumanoidCompat.isCompatibilityEnabled(targetPatch.getOriginal().getType()))) {
+            cir.setReturnValue(false);
+        }
+    }
+
     // CE calls canExecute for HUD, eligibility requests and actual server actions.
     @Inject(method = "canExecute", at = @At("HEAD"), cancellable = true)
     private static void efpi$enforcePvpPolicy(LivingEntity executor, LivingEntityPatch<?> executorPatch,
@@ -34,18 +69,164 @@ public abstract class ExecutionRangeMixin {
         if (!ExecutionRange.allowsExecution(executor, target)) cir.setReturnValue(false);
     }
 
-    // Both the client prompt and the actual server assassination call this
-    // predicate. Do not veto canExecute here: ordinary executions remain valid.
-    @Inject(method = "isBehindTarget", at = @At("HEAD"), cancellable = true)
-    private static void efpi$enforceAssassinationPolicy(LivingEntity executor, LivingEntity target,
-                                                       double range, CallbackInfoReturnable<Boolean> cir) {
-        if (!ExecutionRange.allowsAssassination(executor, target)) cir.setReturnValue(false);
+    // Forge and NeoForge CE builds use different float/double locals for
+    // rear geometry. Replace the PvE predicate at method entry instead of
+    // depending on those local slots; native PvP geometry remains untouched.
+    @Inject(method = "isBehindTarget(Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/world/entity/LivingEntity;D)Z",
+            at = @At("HEAD"), cancellable = true)
+    private static void efpi$rearGeometry(LivingEntity executor, LivingEntity target,
+                                          double range, CallbackInfoReturnable<Boolean> cir) {
+        if (!ExecutionRange.allowsAssassination(executor, target)) {
+            ExecutionRange.clearAssassinationGrace(executor);
+            cir.setReturnValue(false);
+        } else if (ExecutionRange.usesMobRearGeometry(executor, target)) {
+            boolean passed = ExecutionRange.mobRearGeometry(executor, target,
+                    ExecutionRange.mobExecutionPosition(executor, target), range);
+            ExecutionRange.observeAssassinationGeometry(executor, target, passed);
+            if (!passed && executor instanceof Player player) AssassinationTargetTolerance.clear(player);
+            cir.setReturnValue(passed);
+        } else {
+            ExecutionRange.clearAssassinationGrace(executor);
+        }
     }
 
-    @ModifyArg(method = {"tryExecute", "tryAssassinate"},
-            at = @At(value = "INVOKE", target = LOOKED_AT), index = 1, require = 0)
-    private static double efpi$lookRange(Player player, double range) {
-        return ExecutionRange.scaled(player, range);
+    @Inject(method = "canPlayerAssassinate(Lnet/minecraft/server/level/ServerPlayer;Lnet/minecraft/world/entity/LivingEntity;)Z",
+            at = @At("RETURN"), cancellable = true)
+    private static void efpi$observeServerEligibility(ServerPlayer executor, LivingEntity target,
+                                                      CallbackInfoReturnable<Boolean> cir) {
+        // Forge CE 2.3.8.1 rejects Player targets only in its HUD eligibility
+        // method, not in tryAssassinate. Correct that exact version's negative
+        // reply only when all remaining native action predicates also pass.
+        if (!cir.getReturnValueZ() && target instanceof Player
+                && efpi$forge2381PvpAssassinationEligible(executor, target)) {
+            cir.setReturnValue(true);
+        }
+        ExecutionRange.observeAssassinationEligibility(executor, target, cir.getReturnValueZ());
+        if (!cir.getReturnValueZ()) AssassinationTargetTolerance.clear(executor);
+        if (!AssassinationDiagnostics.ENABLED) return;
+        try {
+            AssassinationDiagnostics.record(executor, "ELIGIBILITY",
+                    AssassinationDiagnostics.target(target) + " result=" + cir.getReturnValueZ());
+        } catch (RuntimeException | LinkageError ignored) {}
+    }
+
+    @Unique
+    private static boolean efpi$forge2381PvpAssassinationEligible(ServerPlayer executor, LivingEntity target) {
+        try {
+            // Do not assume a future CE release has this same early rejection.
+            boolean affectedVersion = ModList.get().getModContainerById("combat_evolution")
+                    .map(container -> "2.3.8.1".equals(container.getModInfo().getVersion().toString()))
+                    .orElse(false);
+            if (!affectedVersion || executor == target || executor.level() != target.level()
+                    || !ExecutionRange.allowsAssassination(executor, target)
+                    || !CECommonConfig.ENABLED_ASSASSINATION.get()) return false;
+            // The minimum compile-time CE dependency lacks this selector.
+            // Reflection invokes the installed native method; no PvP aim fallback.
+            Object selected = ExecutionHandler.class.getMethod("getAssassinationTarget", Player.class)
+                    .invoke(null, executor);
+            if (selected != target) return false;
+            var executorPatch = EpicFightCapabilities.getEntityPatch(executor, ServerPlayerPatch.class);
+            var targetPatch = EpicFightCapabilities.getEntityPatch(target, LivingEntityPatch.class);
+            return executorPatch != null && targetPatch != null
+                    && !executor.isSpectator() && !target.isSpectator()
+                    && executorPatch.isEpicFightMode()
+                    && (executorPatch.getEntityState().canUseSkill()
+                        || executorPatch.getEntityState().canBasicAttack())
+                    && ExecutionHandler.isBehindTarget(executor, target,
+                        ExecutionRange.assassinationCallRange(executor, target, 2.0D))
+                    && ExecutionHandler.canAssassinate(executorPatch, targetPatch)
+                    && ExecutionHandler.canExecute(executor, executorPatch, target, targetPatch);
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
+            // Fail closed if the installed CE API or configuration differs.
+            return false;
+        }
+    }
+
+    @Inject(method = "tryAssassinate(Lnet/minecraft/server/level/ServerPlayer;)Z", at = @At("RETURN"))
+    private static void efpi$clearAfterAssassinationAttempt(ServerPlayer executor, CallbackInfoReturnable<Boolean> cir) {
+        ExecutionRange.clearAssassinationGrace(executor);
+        AssassinationTargetTolerance.clear(executor);
+        if (!AssassinationDiagnostics.ENABLED) return;
+        try {
+            AssassinationDiagnostics.record(executor, "ATTEMPT", "result=" + cir.getReturnValueZ());
+        } catch (RuntimeException | LinkageError ignored) {}
+    }
+
+    // Newer CE builds also expose a two-argument attempt entry point.
+    @Inject(method = "tryAssassinate(Lnet/minecraft/server/level/ServerPlayer;Ljava/lang/Integer;)Z",
+            at = @At("RETURN"), require = 0)
+    private static void efpi$clearAfterAimedAssassinationAttempt(ServerPlayer executor, Integer targetId,
+                                                                 CallbackInfoReturnable<Boolean> cir) {
+        ExecutionRange.clearAssassinationGrace(executor);
+        AssassinationTargetTolerance.clear(executor);
+        if (!AssassinationDiagnostics.ENABLED) return;
+        try {
+            AssassinationDiagnostics.record(executor, "ATTEMPT_AIMED",
+                    "targetId=" + targetId + " result=" + cir.getReturnValueZ());
+        } catch (RuntimeException | LinkageError ignored) {}
+    }
+
+    @Inject(method = "getEntityLookedAt(Lnet/minecraft/world/entity/player/Player;D)Lnet/minecraft/world/entity/LivingEntity;",
+            at = @At("RETURN"), require = 0)
+    private static void efpi$traceLook(Player player, double range, CallbackInfoReturnable<LivingEntity> cir) {
+        if (!AssassinationDiagnostics.ENABLED) return;
+        try {
+            AssassinationDiagnostics.record(player, "LOOK",
+                    AssassinationDiagnostics.target(cir.getReturnValue()) + " range=" + AssassinationDiagnostics.number(range));
+        } catch (RuntimeException | LinkageError ignored) {}
+    }
+
+    // Optional on both loaders: CE versions differ, not just the loader.
+    @Inject(method = "getAssassinationTarget(Lnet/minecraft/world/entity/player/Player;)Lnet/minecraft/world/entity/LivingEntity;",
+            at = @At("RETURN"), cancellable = true, require = 0)
+    private static void efpi$assassinationTarget(Player player, CallbackInfoReturnable<LivingEntity> cir) {
+        LivingEntity selected = AssassinationTargetTolerance.dedicated(player, cir.getReturnValue());
+        if (selected != cir.getReturnValue()) cir.setReturnValue(selected);
+    }
+
+    @Inject(method = "getAssassinationTarget(Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/phys/HitResult;)Lnet/minecraft/world/entity/LivingEntity;",
+            at = @At("RETURN"), cancellable = true, require = 0)
+    private static void efpi$crosshairTarget(Player player, HitResult hit, CallbackInfoReturnable<LivingEntity> cir) {
+        LivingEntity selected = AssassinationTargetTolerance.crosshair(player, hit, cir.getReturnValue());
+        if (selected != cir.getReturnValue()) cir.setReturnValue(selected);
+    }
+
+    @Inject(method = "canAssassinate", at = @At("RETURN"), require = 0)
+    private static void efpi$traceAssassinate(LivingEntityPatch<?> executorPatch, LivingEntityPatch<?> targetPatch,
+                                               CallbackInfoReturnable<Boolean> cir) {
+        if (!AssassinationDiagnostics.ENABLED) return;
+        try {
+            if (executorPatch == null || targetPatch == null) return;
+            LivingEntity victim = targetPatch.getOriginal();
+            AssassinationDiagnostics.record(executorPatch.getOriginal(), "CAN_ASSASSINATE",
+                    AssassinationDiagnostics.target(victim) + " result=" + cir.getReturnValueZ()
+                    + " hasAttackTarget=" + (victim instanceof net.minecraft.world.entity.Mob mob && mob.getTarget() != null));
+        } catch (RuntimeException | LinkageError ignored) {}
+    }
+
+    @Inject(method = "canExecute", at = @At("RETURN"), require = 0)
+    private static void efpi$traceCanExecute(LivingEntity executor, LivingEntityPatch<?> executorPatch,
+                                            LivingEntity target, LivingEntityPatch<?> targetPatch,
+                                            CallbackInfoReturnable<Boolean> cir) {
+        if (!AssassinationDiagnostics.ENABLED) return;
+        try {
+            AssassinationDiagnostics.record(executor, "CAN_EXECUTE",
+                    AssassinationDiagnostics.target(target) + " result=" + cir.getReturnValueZ());
+        } catch (RuntimeException | LinkageError ignored) {}
+    }
+
+    @Redirect(method = "tryExecute",
+            at = @At(value = "INVOKE", target = LOOKED_AT), require = 0)
+    private static LivingEntity efpi$lookRange(Player player, double range) {
+        return ExecutionRange.executionLook(player, range);
+    }
+
+    // Older CE has no dedicated assassination selector. Align its search with
+    // the standard-size PvE weapon range, leaving ordinary execution untouched.
+    @Redirect(method = "tryAssassinate",
+            at = @At(value = "INVOKE", target = LOOKED_AT), require = 0)
+    private static LivingEntity efpi$legacyAssassinationLook(Player player, double range) {
+        return AssassinationTargetTolerance.legacy(player, range);
     }
 
     @ModifyArg(method = "tryExecute", at = @At(value = "INVOKE", target = IN_RANGE), index = 3, require = 0)
@@ -54,9 +235,40 @@ public abstract class ExecutionRangeMixin {
         return ExecutionRange.scaledToTarget(player, target, maxRange);
     }
 
+    // Both observed CE versions pass the final Type's offset into this call.
+    // Do not reconstruct the Type: addon metadata and dedicated types stay intact.
+    @WrapOperation(method = {"tryExecute", "tryAssassinate"},
+            at = @At(value = "INVOKE", target = "Lnet/shelmarow/combat_evolution/execution/ExecutionHandler;calculateExecutionPosition(Lnet/minecraft/world/level/Level;Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/world/phys/Vec3;)Lnet/shelmarow/combat_evolution/execution/ExecutionHandler$ExecutionTransform;"),
+            require = 0)
+    private static ExecutionHandler.ExecutionTransform efpi$placement(Level level, LivingEntity executor,
+            LivingEntity target, Vec3 offset, Operation<ExecutionHandler.ExecutionTransform> original,
+            @Local ExecutionTypeManager.Type type) {
+        if (!GolemExecutionSupport.allowsPlacement(target, type)) return null;
+        if (!ExecutionRange.usesGenericPlacement(executor, target, type)) {
+            return original.call(level, executor, target, offset);
+        }
+        ExecutionHandler.ExecutionTransform transform = original.call(level, executor, target,
+                ExecutionRange.executionOffset(target, offset));
+        return transform != null && ExecutionRange.executionDestinationAllowed(executor, transform.position())
+                ? transform : null;
+    }
+
+    // CE's forced-execution overloads also create tasks using their own local type.
+    // Validate it without applying the player-initiated generic movement policy.
+    @WrapOperation(method = {"entityForceExecute(Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/world/entity/LivingEntity;Z)Z",
+            "entityForceExecute(Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/world/entity/LivingEntity;ZLnet/shelmarow/combat_evolution/execution/ExecutionTypeManager$Type;)Z"},
+            at = @At(value = "INVOKE", target = "Lnet/shelmarow/combat_evolution/execution/ExecutionHandler;calculateExecutionPosition(Lnet/minecraft/world/level/Level;Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/world/phys/Vec3;)Lnet/shelmarow/combat_evolution/execution/ExecutionHandler$ExecutionTransform;"),
+            require = 0)
+    private static ExecutionHandler.ExecutionTransform efpi$forcedGolemPlacement(Level level, LivingEntity executor,
+            LivingEntity target, Vec3 offset, Operation<ExecutionHandler.ExecutionTransform> original,
+            @Local ExecutionTypeManager.Type type) {
+        return GolemExecutionSupport.allowsPlacement(target, type)
+                ? original.call(level, executor, target, offset) : null;
+    }
+
     @ModifyArg(method = {"tryAssassinate", "canPlayerAssassinate"},
             at = @At(value = "INVOKE", target = BEHIND), index = 2, require = 0)
     private static double efpi$assassinationRange(LivingEntity player, LivingEntity target, double range) {
-        return ExecutionRange.scaledToTarget(player, target, range);
+        return ExecutionRange.assassinationCallRange(player, target, range);
     }
 }

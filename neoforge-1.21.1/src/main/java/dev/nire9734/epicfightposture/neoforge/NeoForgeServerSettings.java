@@ -2,6 +2,7 @@ package dev.nire9734.epicfightposture.neoforge;
 
 import com.mojang.logging.LogUtils;
 import dev.nire9734.epicfightposture.PostureConfigEntries;
+import dev.nire9734.epicfightposture.ServerSettingsBudget;
 import dev.nire9734.epicfightposture.ExecutionRange;
 import net.neoforged.neoforge.server.ServerLifecycleHooks;
 import dev.nire9734.epicfightposture.PostureConfigPolicy;
@@ -9,6 +10,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 import net.minecraft.resources.ResourceLocation;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.fml.LogicalSide;
@@ -55,34 +57,138 @@ public final class NeoForgeServerSettings {
         }
     }
 
-    private record LocalSettings(Snapshot snapshot,
-                                 Map<ResourceLocation, Float> attackDamageMultipliers,
-                                 Map<ResourceLocation, Float> parryDamageMultipliers) {}
-
     private static final Snapshot CLIENT_FAIL_CLOSED = new Snapshot(
             false, false, false, Set.of(), Set.of(), Set.of(), 0.0D, false, false);
-    private static volatile LocalSettings local;
+    public record LocalSettings(Set<ResourceLocation> blacklist,
+            Map<ResourceLocation, Float> attack, Map<ResourceLocation, Float> parry,
+            Set<String> allow, Set<String> deny, Map<String, Double> numbers,
+            Map<String, Boolean> switches) {
+        public Double number(String key) { return numbers.get(key); }
+        public boolean flag(String key) { return switches.get(key); }
+        double range() { return flag("EXECUTION_RANGE_SCALING_ENABLED") ? number("EXECUTION_RANGE_MULTIPLIER") : 0D; }
+    }
+    private static volatile LocalSettings local = new LocalSettings(Set.of(), Map.of(), Map.of(),
+            Set.of(), Set.of(), Map.ofEntries(
+                Map.entry("ATTACK_POSTURE_DAMAGE_MULTIPLIER", 1D),
+                Map.entry("PARRY_POSTURE_DAMAGE_MULTIPLIER", 1D),
+                Map.entry("GUARD_POSTURE_DAMAGE_MULTIPLIER", .25D),
+                Map.entry("PROJECTILE_DEFENSE_POSTURE_MULTIPLIER", 0D),
+                Map.entry("EXECUTION_RANGE_MULTIPLIER", 1D),
+                Map.entry("PARRY_BASE_MAX_PERCENT", 22D),
+                Map.entry("PARRY_BASE_MIN_PERCENT", 10D),
+                Map.entry("POSTURE_BREAK_RESISTANCE_STEP", .5D),
+                Map.entry("POSTURE_BREAK_RESISTANCE_MAX", 2D),
+                Map.entry("REGEN_DELAY_SECONDS", 15D),
+                Map.entry("REGEN_RATE_PERCENT", 2D),
+                Map.entry("PVP_MAX", 100D),
+                Map.entry("PVP_REGEN_DELAY", 3D),
+                Map.entry("PVP_HIT_COEFFICIENT", .5D),
+                Map.entry("PVP_GUARD_ATTACKER", 2D),
+                Map.entry("PVP_GUARD_DEFENDER", 5D),
+                Map.entry("PVP_IMPACT_ATTACKER", 2D),
+                Map.entry("PVP_IMPACT_DEFENDER", 4D),
+                Map.entry("PVP_PARRY_ATTACKER", 3D),
+                Map.entry("PVP_ARMOR_DIVISOR", 30D),
+                Map.entry("PVP_GUARD_ARMOR_MAX_REDUCTION", .4D),
+                Map.entry("PVP_PROJECTILE_MULTIPLIER", 0D)),
+            Map.ofEntries(
+                Map.entry("AUTOMATIC_COMPATIBILITY", false),
+                Map.entry("EXECUTION_RANGE_SCALING_ENABLED", false),
+                Map.entry("PVP_POSTURE_ENABLED", false),
+                Map.entry("PVP_ASSASSINATION_ENABLED", false),
+                Map.entry("GUARD_POSTURE_DAMAGE_ENABLED", true)));
+    public static LocalSettings acceptedSettings() { return local; }
+    public static Double acceptedNumber(String key) { return local.number(key); }
+    public static boolean acceptedFlag(String key) { return local.flag(key); }
     private static volatile boolean localConfigReady;
     private static volatile Snapshot remote;
+    private static final AtomicInteger EARLY_PATCH_APPROVALS = new AtomicInteger();
 
-    public static synchronized void invalidateLocal() {
-        local = null;
-        localConfigReady = true;
-        warnIfParryRangeInverted();
-    }
-
-    /** Diagnostics only: a failed read must never interrupt config loading. */
-    private static void warnIfParryRangeInverted() {
+    public static synchronized boolean invalidateLocal() {
         try {
-            double max = NeoForgePostureConfig.PARRY_BASE_MAX_PERCENT.get();
-            double min = NeoForgePostureConfig.PARRY_BASE_MIN_PERCENT.get();
-            if (PostureConfigPolicy.isParryRangeInverted(max, min)) {
-                LOGGER.warn(PostureConfigPolicy.INVERTED_PARRY_RANGE_WARNING, min, max);
+            var rawBlacklist = NeoForgePostureConfig.ENTITY_BLACKLIST.get();
+            var rawAttack = NeoForgePostureConfig.ATTACK_POSTURE_DAMAGE_MULTIPLIERS.get();
+            var rawParry = NeoForgePostureConfig.PARRY_POSTURE_DAMAGE_MULTIPLIERS.get();
+            ServerSettingsBudget.count("entity_blacklist", rawBlacklist, ServerSettingsBudget.MAX_BLACKLIST_IDS);
+            var blacklist = PostureConfigEntries.entityBlacklist(rawBlacklist, ResourceLocation::tryParse,
+                    raw -> { throw ServerSettingsBudget.invalid("entity_blacklist", raw); });
+            ServerSettingsBudget.count("attack_posture_damage_multipliers", rawAttack, ServerSettingsBudget.MAX_BLACKLIST_IDS);
+            ServerSettingsBudget.count("parry_posture_damage_multipliers", rawParry, ServerSettingsBudget.MAX_BLACKLIST_IDS);
+            var attack = PostureConfigEntries.entityMultipliers(rawAttack, ResourceLocation::tryParse,
+                    raw -> { throw ServerSettingsBudget.invalid("attack_posture_damage_multipliers", raw); });
+            var parry = PostureConfigEntries.entityMultipliers(rawParry, ResourceLocation::tryParse,
+                    raw -> { throw ServerSettingsBudget.invalid("parry_posture_damage_multipliers", raw); });
+            attack.keySet().forEach(id -> ServerSettingsBudget.entityId(id, "attack_posture_damage_multipliers"));
+            parry.keySet().forEach(id -> ServerSettingsBudget.entityId(id, "parry_posture_damage_multipliers"));
+            var allow = ServerSettingsBudget.namespaces(NeoForgePostureConfig.MOD_ALLOWLIST.get(), "mod_allowlist");
+            var deny = ServerSettingsBudget.namespaces(NeoForgePostureConfig.MOD_DENYLIST.get(), "mod_denylist");
+            var numbers = Map.ofEntries(
+                Map.entry("ATTACK_POSTURE_DAMAGE_MULTIPLIER", NeoForgePostureConfig.ATTACK_POSTURE_DAMAGE_MULTIPLIER.get()),
+                Map.entry("PARRY_POSTURE_DAMAGE_MULTIPLIER", NeoForgePostureConfig.PARRY_POSTURE_DAMAGE_MULTIPLIER.get()),
+                Map.entry("GUARD_POSTURE_DAMAGE_MULTIPLIER", NeoForgePostureConfig.GUARD_POSTURE_DAMAGE_MULTIPLIER.get()),
+                Map.entry("PROJECTILE_DEFENSE_POSTURE_MULTIPLIER", NeoForgePostureConfig.PROJECTILE_DEFENSE_POSTURE_MULTIPLIER.get()),
+                Map.entry("EXECUTION_RANGE_MULTIPLIER", NeoForgePostureConfig.EXECUTION_RANGE_MULTIPLIER.get()),
+                Map.entry("PARRY_BASE_MAX_PERCENT", NeoForgePostureConfig.PARRY_BASE_MAX_PERCENT.get()),
+                Map.entry("PARRY_BASE_MIN_PERCENT", NeoForgePostureConfig.PARRY_BASE_MIN_PERCENT.get()),
+                Map.entry("POSTURE_BREAK_RESISTANCE_STEP", NeoForgePostureConfig.POSTURE_BREAK_RESISTANCE_STEP.get()),
+                Map.entry("POSTURE_BREAK_RESISTANCE_MAX", NeoForgePostureConfig.POSTURE_BREAK_RESISTANCE_MAX.get()),
+                Map.entry("REGEN_DELAY_SECONDS", NeoForgePostureConfig.REGEN_DELAY_SECONDS.get()),
+                Map.entry("REGEN_RATE_PERCENT", NeoForgePostureConfig.REGEN_PERCENT_PER_SECOND.get()),
+                Map.entry("PVP_MAX", NeoForgePostureConfig.PVP_MAX.get()),
+                Map.entry("PVP_REGEN_DELAY", NeoForgePostureConfig.PVP_REGEN_DELAY.get()),
+                Map.entry("PVP_HIT_COEFFICIENT", NeoForgePostureConfig.PVP_HIT_COEFFICIENT.get()),
+                Map.entry("PVP_GUARD_ATTACKER", NeoForgePostureConfig.PVP_GUARD_ATTACKER.get()),
+                Map.entry("PVP_GUARD_DEFENDER", NeoForgePostureConfig.PVP_GUARD_DEFENDER.get()),
+                Map.entry("PVP_IMPACT_ATTACKER", NeoForgePostureConfig.PVP_IMPACT_ATTACKER.get()),
+                Map.entry("PVP_IMPACT_DEFENDER", NeoForgePostureConfig.PVP_IMPACT_DEFENDER.get()),
+                Map.entry("PVP_PARRY_ATTACKER", NeoForgePostureConfig.PVP_PARRY_ATTACKER.get()),
+                Map.entry("PVP_ARMOR_DIVISOR", NeoForgePostureConfig.PVP_ARMOR_DIVISOR.get()),
+                Map.entry("PVP_GUARD_ARMOR_MAX_REDUCTION", NeoForgePostureConfig.PVP_GUARD_ARMOR_MAX_REDUCTION.get()),
+                Map.entry("PVP_PROJECTILE_MULTIPLIER", NeoForgePostureConfig.PVP_PROJECTILE_MULTIPLIER.get()));
+            ServerSettingsBudget.finite("ATTACK_POSTURE_DAMAGE_MULTIPLIER", numbers.get("ATTACK_POSTURE_DAMAGE_MULTIPLIER"), 0D, 100D);
+            ServerSettingsBudget.finite("PARRY_POSTURE_DAMAGE_MULTIPLIER", numbers.get("PARRY_POSTURE_DAMAGE_MULTIPLIER"), 0D, 100D);
+            ServerSettingsBudget.finite("GUARD_POSTURE_DAMAGE_MULTIPLIER", numbers.get("GUARD_POSTURE_DAMAGE_MULTIPLIER"), 0D, 100D);
+            ServerSettingsBudget.finite("PROJECTILE_DEFENSE_POSTURE_MULTIPLIER", numbers.get("PROJECTILE_DEFENSE_POSTURE_MULTIPLIER"), 0D, 100D);
+            ServerSettingsBudget.finite("EXECUTION_RANGE_MULTIPLIER", numbers.get("EXECUTION_RANGE_MULTIPLIER"), .5D, 2D);
+            ServerSettingsBudget.finite("PARRY_BASE_MAX_PERCENT", numbers.get("PARRY_BASE_MAX_PERCENT"), 0D, 100D);
+            ServerSettingsBudget.finite("PARRY_BASE_MIN_PERCENT", numbers.get("PARRY_BASE_MIN_PERCENT"), 0D, 100D);
+            ServerSettingsBudget.finite("POSTURE_BREAK_RESISTANCE_STEP", numbers.get("POSTURE_BREAK_RESISTANCE_STEP"), 0D, 100D);
+            ServerSettingsBudget.finite("POSTURE_BREAK_RESISTANCE_MAX", numbers.get("POSTURE_BREAK_RESISTANCE_MAX"), 1D, 100D);
+            ServerSettingsBudget.finite("REGEN_DELAY_SECONDS", numbers.get("REGEN_DELAY_SECONDS"), 0D, 60D);
+            ServerSettingsBudget.finite("REGEN_RATE_PERCENT", numbers.get("REGEN_RATE_PERCENT"), 0D, 100D);
+            ServerSettingsBudget.finite("PVP_MAX", numbers.get("PVP_MAX"), 1D, 10000D);
+            ServerSettingsBudget.finite("PVP_REGEN_DELAY", numbers.get("PVP_REGEN_DELAY"), 0D, 120D);
+            ServerSettingsBudget.finite("PVP_HIT_COEFFICIENT", numbers.get("PVP_HIT_COEFFICIENT"), 0D, 100D);
+            ServerSettingsBudget.finite("PVP_GUARD_ATTACKER", numbers.get("PVP_GUARD_ATTACKER"), 0D, 100D);
+            ServerSettingsBudget.finite("PVP_GUARD_DEFENDER", numbers.get("PVP_GUARD_DEFENDER"), 0D, 100D);
+            ServerSettingsBudget.finite("PVP_IMPACT_ATTACKER", numbers.get("PVP_IMPACT_ATTACKER"), 0D, 100D);
+            ServerSettingsBudget.finite("PVP_IMPACT_DEFENDER", numbers.get("PVP_IMPACT_DEFENDER"), 0D, 100D);
+            ServerSettingsBudget.finite("PVP_PARRY_ATTACKER", numbers.get("PVP_PARRY_ATTACKER"), 0D, 100D);
+            ServerSettingsBudget.finite("PVP_ARMOR_DIVISOR", numbers.get("PVP_ARMOR_DIVISOR"), .01D, 10000D);
+            ServerSettingsBudget.finite("PVP_GUARD_ARMOR_MAX_REDUCTION", numbers.get("PVP_GUARD_ARMOR_MAX_REDUCTION"), 0D, 1D);
+            ServerSettingsBudget.finite("PVP_PROJECTILE_MULTIPLIER", numbers.get("PVP_PROJECTILE_MULTIPLIER"), 0D, 100D);
+            var switches = Map.ofEntries(
+                Map.entry("AUTOMATIC_COMPATIBILITY", NeoForgePostureConfig.AUTOMATIC_COMPATIBILITY.get()),
+                Map.entry("EXECUTION_RANGE_SCALING_ENABLED", NeoForgePostureConfig.EXECUTION_RANGE_SCALING_ENABLED.get()),
+                Map.entry("PVP_POSTURE_ENABLED", NeoForgePostureConfig.PVP_POSTURE_ENABLED.get()),
+                Map.entry("PVP_ASSASSINATION_ENABLED", NeoForgePostureConfig.PVP_ASSASSINATION_ENABLED.get()),
+                Map.entry("GUARD_POSTURE_DAMAGE_ENABLED", NeoForgePostureConfig.GUARD_POSTURE_DAMAGE_ENABLED.get()));
+            var candidate = new LocalSettings(blacklist, attack, parry, allow, deny, numbers, switches);
+            ServerSettingsBudget.validate(blacklist, allow, deny, candidate.range(), ServerSettingsBudget.NEOFORGE_LIMIT);
+            if (PostureConfigPolicy.isParryRangeInverted(candidate.number("PARRY_BASE_MAX_PERCENT"), candidate.number("PARRY_BASE_MIN_PERCENT"))) {
+                LOGGER.warn(PostureConfigPolicy.INVERTED_PARRY_RANGE_WARNING, candidate.number("PARRY_BASE_MIN_PERCENT"), candidate.number("PARRY_BASE_MAX_PERCENT"));
             }
-        } catch (RuntimeException ignored) {
-            // The balance math already orders the range; the warning is optional.
+            local = candidate;
+            localConfigReady = true;
+            return true;
+        } catch (RuntimeException invalid) {
+            LOGGER.error("EFPI rejected entire server config; {}: {}",
+                    localConfigReady ? "retaining previous valid settings" : "using fail-closed compatibility and default combat balance; correct the config",
+                    invalid.getMessage());
+            return false;
         }
     }
+
 
     /**
      * Effective execution range multiplier from this installation's server.toml
@@ -90,8 +196,7 @@ public final class NeoForgeServerSettings {
      */
     public static double serverExecutionRangeMultiplier() {
         try {
-            return NeoForgePostureConfig.EXECUTION_RANGE_SCALING_ENABLED.get()
-                    ? NeoForgePostureConfig.EXECUTION_RANGE_MULTIPLIER.get() : 0.0D;
+            return local.range();
         } catch (RuntimeException notLoaded) {
             return 0.0D;
         }
@@ -99,14 +204,18 @@ public final class NeoForgeServerSettings {
 
     public static boolean serverPvpEnabled() {
         try {
-            return ExecutionRange.effectiveServerPvp(NeoForgePostureConfig.PVP_POSTURE_ENABLED.get(), ServerLifecycleHooks.getCurrentServer());
+            return ExecutionRange.effectiveServerPvp(acceptedFlag("PVP_POSTURE_ENABLED"), ServerLifecycleHooks.getCurrentServer());
         } catch (RuntimeException notLoaded) {
             return false;
         }
     }
 
     public static boolean serverPvpAssassinationEnabled() {
-        try { return serverPvpEnabled() && NeoForgePostureConfig.PVP_ASSASSINATION_ENABLED.get(); }
+        try {
+            LocalSettings current = local;
+            return current.flag("PVP_ASSASSINATION_ENABLED")
+                    && ExecutionRange.effectiveServerPvp(current.flag("PVP_POSTURE_ENABLED"), ServerLifecycleHooks.getCurrentServer());
+        }
         catch (RuntimeException notLoaded) { return false; }
     }
 
@@ -127,58 +236,21 @@ public final class NeoForgeServerSettings {
     }
 
     public static Snapshot localSnapshot() {
-        Snapshot cached = localSettings().snapshot();
-        // The cache may have been populated before a server existed. Do not send
-        // a stale PvP permission after starting another integrated server.
-        boolean pvp = serverPvpEnabled();
-        boolean assassination = serverPvpAssassinationEnabled();
-        if (cached.pvpEnabled() == pvp && cached.pvpAssassinationEnabled() == assassination) return cached;
-        return new Snapshot(cached.vanillaHumanoid(), cached.extendedHumanoid(), cached.vanillaSpider(),
-                cached.entityBlacklist(), cached.modAllowlist(), cached.modDenylist(),
-                cached.executionRangeMultiplier(), pvp, assassination);
+        LocalSettings current = local;
+        boolean automatic = current.flag("AUTOMATIC_COMPATIBILITY");
+        boolean pvp = ExecutionRange.effectiveServerPvp(current.flag("PVP_POSTURE_ENABLED"), ServerLifecycleHooks.getCurrentServer());
+        return new Snapshot(automatic, automatic, automatic, current.blacklist(), current.allow(),
+                current.deny(), current.range(), pvp, pvp && current.flag("PVP_ASSASSINATION_ENABLED"));
     }
 
-    /** Server-only attack damage multiplier; an entity override replaces the global one. */
     public static float attackPostureDamageMultiplier(ResourceLocation id) {
-        LocalSettings settings = localSettings();
-        return PostureConfigEntries.multiplierFor(id, settings.attackDamageMultipliers(),
-                NeoForgePostureConfig.ATTACK_POSTURE_DAMAGE_MULTIPLIER.get().floatValue());
+        LocalSettings current = local;
+        return PostureConfigEntries.multiplierFor(id, current.attack(), current.number("ATTACK_POSTURE_DAMAGE_MULTIPLIER").floatValue());
     }
 
-    /** Server-only parry damage multiplier; an entity override replaces the global one. */
     public static float parryPostureDamageMultiplier(ResourceLocation id) {
-        LocalSettings settings = localSettings();
-        return PostureConfigEntries.multiplierFor(id, settings.parryDamageMultipliers(),
-                NeoForgePostureConfig.PARRY_POSTURE_DAMAGE_MULTIPLIER.get().floatValue());
-    }
-
-    private static LocalSettings localSettings() {
-        LocalSettings result = local;
-        if (result == null) {
-            synchronized (NeoForgeServerSettings.class) {
-                result = local;
-                if (result == null) {
-                    boolean automatic = NeoForgePostureConfig.AUTOMATIC_COMPATIBILITY.get();
-                    Snapshot snapshot = new Snapshot(
-                            automatic, automatic, automatic,
-                            PostureConfigEntries.entityBlacklist(NeoForgePostureConfig.ENTITY_BLACKLIST.get(),
-                                    ResourceLocation::tryParse,
-                                    raw -> LOGGER.warn("Ignoring invalid entity ID '{}' in entities.entity_blacklist", raw)),
-                            parseNamespaces(NeoForgePostureConfig.MOD_ALLOWLIST.get(), "compatibility.mod_allowlist"),
-                            parseNamespaces(NeoForgePostureConfig.MOD_DENYLIST.get(), "compatibility.mod_denylist"),
-                            serverExecutionRangeMultiplier(), serverPvpEnabled(), serverPvpAssassinationEnabled());
-                    Map<ResourceLocation, Float> attackOverrides = PostureConfigEntries.entityMultipliers(
-                            NeoForgePostureConfig.ATTACK_POSTURE_DAMAGE_MULTIPLIERS.get(), ResourceLocation::tryParse,
-                            raw -> LOGGER.warn("Ignoring invalid entity multiplier '{}' in entities.attack_posture_damage_multipliers", raw));
-                    Map<ResourceLocation, Float> parryOverrides = PostureConfigEntries.entityMultipliers(
-                            NeoForgePostureConfig.PARRY_POSTURE_DAMAGE_MULTIPLIERS.get(), ResourceLocation::tryParse,
-                            raw -> LOGGER.warn("Ignoring invalid entity multiplier '{}' in entities.parry_posture_damage_multipliers", raw));
-                    result = new LocalSettings(snapshot, attackOverrides, parryOverrides);
-                    local = result;
-                }
-            }
-        }
-        return result;
+        LocalSettings current = local;
+        return PostureConfigEntries.multiplierFor(id, current.parry(), current.number("PARRY_POSTURE_DAMAGE_MULTIPLIER").floatValue());
     }
 
     public static Snapshot effectiveSnapshot() {
@@ -195,11 +267,22 @@ public final class NeoForgeServerSettings {
                 && !isLocalSafetyExcluded(id) && effectiveSnapshot().allows(id);
     }
 
+    /** Prepare a safe client attachment while waiting for policy, without activating it. */
+    public static boolean canPrepareAutomaticPatch(ResourceLocation id) {
+        boolean localSafetyAllows = id != null && isLocalAutomaticCompatibilityEnabled()
+                && !isLocalSafetyExcluded(id);
+        if (!localSafetyAllows) return false;
+        boolean waiting = effectiveSnapshot() == CLIENT_FAIL_CLOSED;
+        boolean permitted = PostureConfigPolicy.canPreparePatch(true, waiting, allows(id));
+        if (permitted && waiting) EARLY_PATCH_APPROVALS.incrementAndGet();
+        return permitted;
+    }
+
     /** A local OFF is an opt-out even if the remote server enables automation. */
     public static boolean isLocalAutomaticCompatibilityEnabled() {
         if (!localConfigReady) return false;
         try {
-            return NeoForgePostureConfig.AUTOMATIC_COMPATIBILITY.get();
+            return acceptedFlag("AUTOMATIC_COMPATIBILITY");
         } catch (IllegalStateException notLoaded) {
             return false;
         }
@@ -226,26 +309,21 @@ public final class NeoForgeServerSettings {
     }
 
     public static void applyRemoteSnapshot(Snapshot snapshot) {
-        if (FMLEnvironment.dist == Dist.CLIENT) remote = snapshot;
+        if (FMLEnvironment.dist == Dist.CLIENT) {
+            boolean firstPolicy = remote == null && snapshot != null;
+            remote = snapshot;
+            if (firstPolicy) {
+                LOGGER.info("EFPI received server settings; {} automatic patch preparation(s) approved before policy sync",
+                        EARLY_PATCH_APPROVALS.getAndSet(0));
+            }
+        }
     }
 
     public static void clearRemoteSnapshot() {
-        if (FMLEnvironment.dist == Dist.CLIENT) remote = null;
-    }
-
-    private static Set<String> parseNamespaces(List<? extends String> entries, String configPath) {
-        Set<String> parsed = new HashSet<>();
-        for (String entry : entries) {
-            String id = entry == null ? "" : entry.trim();
-            ResourceLocation check = ResourceLocation.tryParse(id + ":efpi_probe");
-            if (id.isEmpty() || id.length() > 128 || check == null || !check.getNamespace().equals(id)
-                    || !"efpi_probe".equals(check.getPath())) {
-                LOGGER.warn("Ignoring invalid mod ID '{}' in {}", entry, configPath);
-                continue;
-            }
-            parsed.add(id);
+        if (FMLEnvironment.dist == Dist.CLIENT) {
+            remote = null;
+            EARLY_PATCH_APPROVALS.set(0);
         }
-        return Set.copyOf(parsed);
     }
 
     private NeoForgeServerSettings() {}

@@ -25,6 +25,16 @@ public final class ModelPartHumanoidClientCompat implements HumanoidRenderBacken
     private static final Logger LOGGER = LogUtils.getLogger();
     private static final Map<EntityType<?>, ModelPartAttachmentPlan> ATTACHMENTS = new HashMap<>();
 
+    /** Discard CPU plans before a new scan, including types that will be excluded. */
+    static synchronized void clearAttachmentPlans() {
+        ATTACHMENTS.clear();
+    }
+
+    /** Keep only plans belonging to actually installed ModelPart renderers. */
+    static synchronized void retainAttachmentPlans(java.util.Set<EntityType<?>> types) {
+        ATTACHMENTS.keySet().retainAll(types);
+    }
+
     @Override
     public String id() {
         return "modelpart";

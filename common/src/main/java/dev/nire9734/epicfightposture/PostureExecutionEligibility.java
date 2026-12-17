@@ -5,6 +5,7 @@ import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.Set;
 import net.shelmarow.combat_evolution.execution.ExecutionHandler;
+import net.shelmarow.combat_evolution.gameassets.animation.ExecutionHitAnimation;
 import yesman.epicfight.api.animation.Joint;
 import yesman.epicfight.api.animation.types.StaticAnimation;
 import yesman.epicfight.api.asset.AssetAccessor;
@@ -126,6 +127,45 @@ public final class PostureExecutionEligibility {
             return current != null && ExecutionHandler.isTargetGuardBreak(current.getRealAnimation(), patch);
         } catch (RuntimeException | LinkageError failure) {
             HookGuard.report("mob guard-break detection", failure);
+            return false;
+        }
+    }
+
+    /** Inspect native playback without invoking modifiers or changing its state. */
+    public static NeutralizeWatchdog.Sample neutralizeSample(LivingEntityPatch<?> patch) {
+        if (patch == null) return NeutralizeWatchdog.Sample.inactive();
+        try {
+            var current = patch.getAnimator().getPlayerFor(null);
+            if (current == null) return NeutralizeWatchdog.Sample.unknown();
+            if (current.isEnd() || !ExecutionHandler.isTargetGuardBreak(current.getRealAnimation(), patch)) {
+                return NeutralizeWatchdog.Sample.inactive();
+            }
+            var play = current.getAnimation();
+            if (play == null || play.isEmpty()) return NeutralizeWatchdog.Sample.unknown();
+            var animation = play.get();
+            // Store text only, never a player, patch or animation object in
+            // the weak entity-state map. Link and real clips are distinct.
+            String phase = animation.getClass().getName() + ":" + play.registryName()
+                    + ":" + current.getRealAnimation().registryName();
+            return new NeutralizeWatchdog.Sample(true, false, phase,
+                    current.getElapsedTime(), animation.getTotalTime(), animation.isRepeat());
+        } catch (RuntimeException | LinkageError failure) {
+            HookGuard.report("mob neutralize playback observation", failure);
+            return NeutralizeWatchdog.Sample.unknown();
+        }
+    }
+
+    /** A live victim clip may outlast CE's task. Check playback rather than
+     * estimating duration from totalTick or an animation asset's nominal length. */
+    public static boolean isExecutionVictimAnimationActive(LivingEntityPatch<?> patch) {
+        if (patch == null) return false;
+        try {
+            var current = patch.getAnimator().getPlayerFor(null);
+            if (current == null || current.isEnd()) return false;
+            var animation = current.getRealAnimation();
+            return available(animation) && animation.get() instanceof ExecutionHitAnimation;
+        } catch (RuntimeException | LinkageError failure) {
+            HookGuard.report("mob execution-animation detection", failure);
             return false;
         }
     }

@@ -42,6 +42,8 @@ public final class HumanoidDiscoveryUploadPacket {
     }
 
     public static HumanoidDiscoveryUploadPacket decode(FriendlyByteBuf buf) {
+        if (buf.readableBytes() > RendererDiscoveryUpload.MAX_CHUNK_FRAME_BYTES) throw new IllegalArgumentException("Renderer report frame too large");
+        int[] remaining = {RendererDiscoveryUpload.CHUNK_ID_BYTE_BUDGET};
         UUID nonce = buf.readUUID();
         String fingerprint = buf.readUtf(FINGERPRINT_LENGTH);
         int index = buf.readVarInt();
@@ -50,7 +52,7 @@ public final class HumanoidDiscoveryUploadPacket {
             throw new IllegalArgumentException("Invalid renderer discovery chunk " + index + "/" + count);
         }
         return new HumanoidDiscoveryUploadPacket(nonce, fingerprint, new RendererDiscoveryUpload.Chunk<>(
-                index, count, readIds(buf), readIds(buf), readIds(buf), readIds(buf)));
+                index, count, readIds(buf, remaining), readIds(buf, remaining), readIds(buf, remaining), readIds(buf, remaining)));
     }
 
     /** Registered with consumerMainThread, so this already runs on the server thread. */
@@ -71,13 +73,19 @@ public final class HumanoidDiscoveryUploadPacket {
         ids.forEach(buf::writeResourceLocation);
     }
 
-    private static List<ResourceLocation> readIds(FriendlyByteBuf buf) {
+    private static List<ResourceLocation> readIds(FriendlyByteBuf buf, int[] remaining) {
         int count = buf.readVarInt();
-        if (count < 0 || count > RendererDiscoveryUpload.MAX_IDS_PER_CATEGORY) {
-            throw new IllegalArgumentException("Invalid renderer discovery entity count: " + count);
-        }
+        RendererDiscoveryUpload.requireCategoryBudget(count, buf.readableBytes(), remaining[0]);
         List<ResourceLocation> ids = new ArrayList<>(count);
         for (int i = 0; i < count; i++) {
+            // Peek the actual string length before readUtf allocates/decodes it.
+            int start = buf.readerIndex();
+            int length = buf.readVarInt();
+            int prefix = buf.readerIndex() - start;
+            if (length < 0 || length > buf.readableBytes() || (long) prefix + length > remaining[0])
+                throw new IllegalArgumentException("Renderer report ID exceeds remaining budget");
+            remaining[0] = RendererDiscoveryUpload.consumeIdBudget(remaining[0], prefix + length);
+            buf.readerIndex(start);
             ids.add(buf.readResourceLocation());
         }
         return ids;

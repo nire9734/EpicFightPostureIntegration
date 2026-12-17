@@ -1,14 +1,14 @@
 package dev.nire9734.epicfightposture;
 
 /**
- * Network protocol identifier shared by both loaders. NeoForge prints it
- * verbatim on its mismatch screen, so it names the first mod version that
- * speaks this protocol in words a player can act on ("mod 3.3.0 or later").
- * Change it only when the wire format changes, to the version introducing
- * the new format; same-protocol releases keep it unchanged.
+ * Network compatibility epoch shared by both loaders. NeoForge prints it
+ * verbatim on its mismatch screen, naming the first mod version in the epoch.
+ * Update when the wire format or another synchronized contract changes,
+ * including Epic Fight's animation registry. Compatible releases keep it
+ * unchanged; the wording does not promise compatibility across future epochs.
  */
 public final class NetworkProtocol {
-    public static final String VERSION = "mod 3.3.0 or later";
+    public static final String VERSION = "mod 3.4.0 or later";
 
     private NetworkProtocol() {
     }
