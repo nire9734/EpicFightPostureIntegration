@@ -11,6 +11,7 @@
     "SpiderExecutionMixin",
     "GolemExecutionMixin",
     "ParryDetectionMixin",
+    "ParryRepelMixin",
     "NormalGuardDetectionMixin",
     "ExecutionRangeMixin",
     "PvpStaminaRegenerationMixin",

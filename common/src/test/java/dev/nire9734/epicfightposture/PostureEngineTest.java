@@ -384,6 +384,64 @@ class PostureEngineTest {
     }
 
     @Test
+    void parryReportsOnlyTheNewConfirmedBreak() {
+        assertFalse(engine.onParriedAndReportBreak(mob, true));
+        assertFalse(engine.onParriedAndReportBreak(mob, false));
+        assertFalse(engine.hasActiveConfirmedBreak(mob));
+        int attempts = 0;
+        while (state().postureState == PostureState.NORMAL && attempts++ < 30) {
+            boolean confirmed = engine.onParriedAndReportBreak(mob, false);
+            assertEquals(state().postureState == PostureState.BROKEN, confirmed);
+        }
+        assertEquals(PostureState.BROKEN, state().postureState);
+        assertEquals(1, state().completedBreaks);
+        assertTrue(engine.hasActiveConfirmedBreak(mob));
+        int syncs = host.syncs;
+        assertFalse(engine.onParriedAndReportBreak(mob, false));
+        assertEquals(syncs, host.syncs);
+        assertEquals(1, state().completedBreaks);
+        mob.neutralizeActive = false;
+        assertFalse(engine.hasActiveConfirmedBreak(mob));
+        tick(1);
+        assertEquals(PostureState.RECOVERING, state().postureState);
+    }
+
+    @Test
+    void rejectedParryBreakNeverReportsSuccess() {
+        mob.neutralizeSucceeds = false;
+        for (int i = 0; i < 30; i++) assertFalse(engine.onParriedAndReportBreak(mob, false));
+        assertEquals(PostureState.RECOVERING, state().postureState);
+        assertEquals(0, state().completedBreaks);
+        assertFalse(engine.hasActiveConfirmedBreak(mob));
+    }
+
+    @Test
+    void foreignNativeBreakAndIneligibleMobNeverGiveReceipt() {
+        mob.neutralizeActive = true;
+        assertFalse(engine.hasActiveConfirmedBreak(mob));
+        assertFalse(engine.onParriedAndReportBreak(mob, false));
+        mob.eligible = false;
+        for (int i = 0; i < 30; i++) assertFalse(engine.onParriedAndReportBreak(mob, false));
+        assertFalse(engine.hasActiveConfirmedBreak(mob));
+    }
+
+    @Test
+    void ownedBreakRevalidationRejectsExecutionAndExcludedOrDeadEntity() {
+        breakWithHits();
+        assertTrue(engine.hasActiveConfirmedBreak(mob));
+        // Direct-hit-owned break alone does not yield a receipt to a later parry.
+        assertFalse(engine.onParriedAndReportBreak(mob, false));
+        mob.executing = true;
+        assertFalse(engine.hasActiveConfirmedBreak(mob));
+        mob.executing = false;
+        mob.blacklisted = true;
+        assertFalse(engine.hasActiveConfirmedBreak(mob));
+        mob.blacklisted = false;
+        mob.alive = false;
+        assertFalse(engine.hasActiveConfirmedBreak(mob));
+    }
+
+    @Test
     void normalGuardOnlyWhenEnabled() {
         engine.onGuarded(mob, false);
         assertFalse(engine.hasState(mob), "no guard Posture while the setting is disabled");

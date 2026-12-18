@@ -118,6 +118,21 @@ public final class PostureManager {
         DEFENSE.onParried(attacker, defender, source, damage);
     }
 
+    /** Receipt for this event only; no persistent flag, no additional posture reduction. */
+    public static LivingEntityPatch<?> onParriedAndGetBreakPatch(LivingEntity attacker, LivingEntity defender,
+                                                                 DamageSource source, float damage) {
+        LivingEntityPatch<?> patch = attacker instanceof Player ? null : getPatch(attacker);
+        if (!DEFENSE.onParriedAndReportMobBreak(attacker, defender, source, damage)) return null;
+        return canProtectParryBreak(patch) ? patch : null;
+    }
+
+    public static boolean canProtectParryBreak(LivingEntityPatch<?> patch) {
+        if (patch == null) return false;
+        LivingEntity entity = patch.getOriginal();
+        if (entity == null || entity instanceof Player || getPatch(entity) != patch) return false;
+        return ENGINE.hasActiveConfirmedBreak(entity);
+    }
+
     /** Returns true while the entity has a Posture state (for periodic sync). */
     public static boolean tick(LivingEntity entity) {
         if (entity == null || !RuntimeAccess.isServerEntity(entity)) {
