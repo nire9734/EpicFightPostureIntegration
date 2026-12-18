@@ -98,3 +98,8 @@ Next: confirm whether each of the four trials was direct attack or parry, check 
 ### Developer confirmation of four normal-execution trials
 
 Developer explicitly confirms both weapons were tested with both direct-attack and parry Posture breaks, all successful. Position, rotation, animation and damage had no perceptible problems in manual observation. Combined with the preceding log, this closes the four reproduction cells in the tested Forge profile; the individual tick-to-break-source mapping and exact frame/damage accounting are not independently logged. Other mob, no-More, assassination, force and blocked-terrain controls remain open. Continue using the same tested diagnostic candidate for those controls.
+
+
+### Live regression controls — developer report
+
+Same diagnostic candidate and More-installed Forge profile requested; developer reports five of five controls passed: Evil Odachi and Kusabimaru assassination on Iron Golem, Evil Odachi and Kusabimaru ordinary execution on zombie, standard Epic Fight sword ordinary execution on Iron Golem. This is manual pass evidence; exact original external animation IDs for zombie were not independently logged and the specific sword item ID was not reported. Combined with four reproduction cells, nine manual pass cells. Remaining: confirm native More animation on zombie, automatic/explicit forced execution, genuinely obstructed placement, no-More profile and NeoForge live controls. Do not claim the full matrix or Ignis support complete. Continue same candidate; no code modification.
