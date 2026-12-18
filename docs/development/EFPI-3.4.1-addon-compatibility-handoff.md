@@ -93,3 +93,8 @@ Developer reports both Evil Odachi and Kusabimaru executions succeeded on the ne
 CI for tested code: NeoForge 1.21.1 (Java 21) (job 155043731189): success; Forge 1.20.1 (Java 17) (job 155043731507): success; Windows Gradle bootstrap (job 155043731592): success. Forge and NeoForge build/tests/JAR verification succeeded; Forge artifact 17214325910, NeoForge 17213087961.
 
 Next: confirm whether each of the four trials was direct attack or parry, check visually aligned playback/rotation, damage and recovery. Prioritize controls on ordinary humanoids with More, golem assassination and auto/explicit force, no-More and standard weapons, actual blocked placement; NeoForge live regression remains open. Keep diagnostic on in this tested candidate during remaining tests, then remove/default-off and rebuild before release. Ignis Merlin safety limitation and independent delayed-sync concern unchanged. No main merge, version bump or release.
+
+
+### Developer confirmation of four normal-execution trials
+
+Developer explicitly confirms both weapons were tested with both direct-attack and parry Posture breaks, all successful. Position, rotation, animation and damage had no perceptible problems in manual observation. Combined with the preceding log, this closes the four reproduction cells in the tested Forge profile; the individual tick-to-break-source mapping and exact frame/damage accounting are not independently logged. Other mob, no-More, assassination, force and blocked-terrain controls remain open. Continue using the same tested diagnostic candidate for those controls.
