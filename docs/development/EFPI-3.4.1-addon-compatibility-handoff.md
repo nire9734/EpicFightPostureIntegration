@@ -131,3 +131,8 @@ Developer reports obstructed geometry correctly refuses ordinary/automatic execu
 ### COMPAT.FIX.2b.1 — isolated animation prototype
 
 Initial Forge-only asset stage implements original procedural neutralize and victim previews plus strict 14-joint tree verification and tests. Opt-in JVM property efpi.experimentalMerlinIgnisAssets=true restricts registration to exact versions and known rig; no new EntityPatch/Mixin, no eligibility change, no automatic playback. Do not treat this as functioning Ignis gameplay support. See design doc for next steps. Continue with visual calibration in isolated world, then explicit stable-state and paired CE bridge only after evidence. No need for normal test players to enable preview flags.
+
+
+### COMPAT.FIX.2b.2 — safe-point and manual preview candidate
+
+Previous asset stage CI 50274123918 all three jobs succeeded. Added pure phase/idle/known-inactive-combo policy + tests, and guarded operator preview/status command (see design doc). Preview is default off and exact-version gated. No automatic stun, guard break, CE pairing or posture eligibility effect yet. Next: candidate CI, disposable-world command visual validation, exact active state/phase/AI observations; then evaluate true NEUTRALIZE adapter and CE custom paired type. No main merge/version bump/release. No additional external JAR needed for this stage.

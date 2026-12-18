@@ -18,11 +18,24 @@ final class MerlinIgnisPreviewAnimations {
     private static final Logger LOGGER = LogUtils.getLogger();
     private static final String RIG_CLASS = "org.merlin204.meb.entity.ignis.IgnisArmature";
 
+    private static AnimationManager.AnimationAccessor<LongHitAnimation> neutralize;
+    private static AnimationManager.AnimationAccessor<ExecutionHitAnimation> victim;
+
+    static boolean enabledProfile() {
+        return Boolean.getBoolean("efpi.experimentalMerlinIgnisAssets")
+                && version("meb_cataclysm", "1.0.1") && version("epic_fight_avalon", "20.12.6.5")
+                && version("cataclysm", "3.31") && version("lionfishapi", "3.0")
+                && version("epicfight", "20.15.2") && version("combat_evolution", "2.3.8.1");
+    }
+
+    static AssetAccessor<? extends LongHitAnimation> neutralizePreview() { return neutralize; }
+    static AssetAccessor<? extends ExecutionHitAnimation> victimPreview() { return victim; }
+
     static void build(AnimationManager.AnimationBuilder builder) {
+        neutralize = null;
+        victim = null;
         if (!Boolean.getBoolean("efpi.experimentalMerlinIgnisAssets")) return;
-        if (!version("meb_cataclysm", "1.0.1") || !version("epic_fight_avalon", "20.12.6.5")
-                || !version("cataclysm", "3.31") || !version("lionfishapi", "3.0")
-                || !version("epicfight", "20.15.2") || !version("combat_evolution", "2.3.8.1")) {
+        if (!enabledProfile()) {
             LOGGER.warn("EFPI Ignis preview skipped: unverified dependency versions");
             return;
         }
@@ -37,9 +50,9 @@ final class MerlinIgnisPreviewAnimations {
             LOGGER.warn("EFPI Ignis preview skipped: cannot resolve addon rig", failure);
             return;
         }
-        builder.<LongHitAnimation>nextAccessor("compat/merlin_ignis/preview_neutralized",
+        neutralize = builder.<LongHitAnimation>nextAccessor("compat/merlin_ignis/preview_neutralized",
                 accessor -> new NeutralizePreview(accessor, rig));
-        builder.<ExecutionHitAnimation>nextAccessor("compat/merlin_ignis/preview_executed",
+        victim = builder.<ExecutionHitAnimation>nextAccessor("compat/merlin_ignis/preview_executed",
                 accessor -> new VictimPreview(accessor, rig));
         LOGGER.info("EFPI Ignis preview assets registered (gameplay integration disabled)");
     }
@@ -49,7 +62,7 @@ final class MerlinIgnisPreviewAnimations {
                 .map(mod -> version.equals(mod.getModInfo().getVersion().toString())).orElse(false);
     }
 
-    private static boolean valid(Armature rig) {
+    static boolean valid(Armature rig) {
         return rig != null && RIG_CLASS.equals(rig.getClass().getName()) && MerlinIgnisRig.matches(rig);
     }
 
