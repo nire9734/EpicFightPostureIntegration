@@ -13,7 +13,7 @@ Baseline main f65b88286718fb683e25f93405b7da010e277c24, work parent 878ab5f7a20b
 | CombatEvolution-2.3.8.1-Forge-1.20.1.jar | 2200b19f3d95a46a70106be02fe3f16931d6040b7b407fafa88a1ced0e7f3c7d |
 | epic-fight-20.15.2-mc1.20.1-forge | e8029554e4056da805edd4a86b99fc872c9ec4e6b4d2e7658a4184a6f8754e43 |
 
-Lionfish API 3.0 installed per log, exact JAR not inspected here. The CurseForge reporter's actual environment is unknown.
+Lionfish API 3.0 installed per log; exact JAR later supplied and inspected (SHA-256 d2fdaf7e9bc53fde7da4a86ab17018a3ed6c16fc2d46de5054e5a83e2bef7871). The CurseForge reporter's actual environment is unknown.
 
 ## Three independent blocking contracts
 
@@ -54,3 +54,8 @@ Forge PostureSyncEvents.onStartTracking calls snapshot(includePristine=true), wh
 
 - With same Forge 1.20.1, EF 20.15.2, CE 2.3.8.1, Cataclysm 3.31, Lionfish 3.0 and Avalon 20.12.6.5: spawn Ignis with Merlin, capture diagnostic TSV (entity cataclysm:ignis, mods, patch and server outcome), observe fight/phase/skills/death and absence of EFPI HUD; this is negative control, not a functional pass. Repeat with Merlin removed (other mods unchanged) for existing EFPI Ignis support. Compare normal direct and parry, break/recovery/execution, lifecycle/retrack.
 - Before committing adapter production code, finalize native animation binding and actual safe-state conditions, inspect CE resolver/phase APIs and optional Mixin plugin support. Prototyping original animations without copying any external assets; gated independently, no integration until A–D and live phase/death tests pass. Full test matrix remains open.
+
+
+## Lionfish API 3.0 follow-up
+
+AnimationHandler.sendAnimationMessage on server calls IAnimatedEntity.setAnimation then sends the registered animation index to tracking clients; updateAnimations reads getAnimation, handles NO_ANIMATION and tick/end events. Merlin's Ignis-only native getter/setter Mixin means the Lionfish mechanism cannot be used as reliable active-combat evidence or a way to enter stun; even a sent native animation packet is not proof the animation was accepted. Retain the EF animator as the authoritative active clip and verify death tick/packet cleanup in the actual combined profile. All requested JARs are now available. No production change.
