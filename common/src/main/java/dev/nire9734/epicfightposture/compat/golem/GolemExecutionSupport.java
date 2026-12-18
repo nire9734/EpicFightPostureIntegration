@@ -16,6 +16,7 @@ import yesman.epicfight.api.animation.AnimationManager.AnimationAccessor;
 import yesman.epicfight.api.animation.types.StaticAnimation;
 import yesman.epicfight.model.armature.IronGolemArmature;
 import yesman.epicfight.model.armature.HumanoidArmature;
+import yesman.epicfight.api.model.Armature;
 import yesman.epicfight.world.capabilities.entitypatch.mob.IronGolemPatch;
 import yesman.epicfight.world.capabilities.item.CapabilityItem;
 import yesman.epicfight.world.capabilities.item.WeaponCategory;
@@ -135,9 +136,17 @@ public final class GolemExecutionSupport {
                 GolemExecutionDiagnostics.resolution(executor, target, "TARGET_NOT_READY", category, selected);
                 return selected;
             }
-            if (executor == null || !(executor.getOriginal() instanceof Player)
-                    || !(executor.getArmature() instanceof HumanoidArmature)) {
-                GolemExecutionDiagnostics.resolution(executor, target, "EXECUTOR_RIG", category, selected);
+            if (executor == null || !(executor.getOriginal() instanceof Player)) {
+                GolemExecutionDiagnostics.resolution(executor, target, "EXECUTOR_NOT_PLAYER", category, selected);
+                return selected;
+            }
+            // Some weapon addons supply a different implementation of the
+            // player armature (Avalon can override this getter). Check the
+            // actual layout against the canonical attack, not its Java class.
+            // Read once: an external getter can update the entity hitbox.
+            Armature executorRig = executor.getArmature();
+            if (executorRig == null) {
+                GolemExecutionDiagnostics.resolution(executor, target, "EXECUTOR_RIG_MISSING", category, selected);
                 return selected;
             }
             var originalVictim = selected.executedAnimation();
@@ -171,9 +180,22 @@ public final class GolemExecutionSupport {
                 var golemVictim = victim(canonical);
                 // Use the existing conversion of the whole canonical type,
                 // not a hybrid of the addon's attack and our victim.
-                if (!available(attack) || !(attack.get().getArmature().get() instanceof HumanoidArmature)
-                        || !available(golemVictim)
-                        || !(golemVictim.get().getArmature().get() instanceof IronGolemArmature)) return null;
+                if (!available(attack) || !available(golemVictim)
+                        || !(golemVictim.get().getArmature().get() instanceof IronGolemArmature)) {
+                    GolemExecutionDiagnostics.resolution(executor, target, "CANONICAL_ASSET_UNAVAILABLE", category, canonical);
+                    return null;
+                }
+                Armature attackRig = attack.get().getArmature().get();
+                String mismatch = attackRig instanceof HumanoidArmature
+                        ? GolemAttackerRigPolicy.mismatch(executorRig, attackRig) : "CANONICAL_NOT_HUMANOID";
+                if (mismatch != null) {
+                    GolemExecutionDiagnostics.resolution(executor, target,
+                            "EXECUTOR_LAYOUT_MISMATCH_" + executorRig.getClass().getSimpleName()
+                                    + "_" + mismatch, category, canonical);
+                    return null;
+                }
+                GolemExecutionDiagnostics.resolution(executor, target,
+                        "EXECUTOR_LAYOUT_OK_" + executorRig.getClass().getSimpleName(), category, canonical);
                 var replacement = replaceVictimAnimation(target, canonical);
                 return replacement != canonical && allowsExecutionType(target, replacement) ? replacement : null;
             });
