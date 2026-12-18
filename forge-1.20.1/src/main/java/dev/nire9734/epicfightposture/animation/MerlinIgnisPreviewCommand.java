@@ -13,7 +13,8 @@ import net.minecraftforge.event.RegisterCommandsEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import org.slf4j.Logger;
-import yesman.epicfight.api.animation.LivingMotions;
+import yesman.epicfight.api.animation.ServerAnimator;
+import yesman.epicfight.gameasset.Animations;
 import yesman.epicfight.api.animation.types.StaticAnimation;
 import yesman.epicfight.api.asset.AssetAccessor;
 import yesman.epicfight.world.capabilities.EpicFightCapabilities;
@@ -60,12 +61,18 @@ public final class MerlinIgnisPreviewCommand {
             var real = current == null ? null : current.getRealAnimation();
             var playing = current == null ? null : current.getAnimation();
             var state = patch.getEntityState();
-            // Require the actual living animation, not a link toward idle, nor just an IDLE motion label.
-            boolean idle = real != null && !real.isEmpty() && playing == real && !current.isEnd()
-                    && (real == animator.getLivingAnimations().get(LivingMotions.IDLE)
-                        || real == animator.getLivingAnimations().get(LivingMotions.WALK))
-                    && state != null && !state.inaction() && !state.attacking() && !state.hurt()
-                    && state.canBasicAttack();
+            // EF ServerAnimator does not advance client locomotion clips. Its genuine
+            // quiescent sentinel is EMPTY_ANIMATION; after a completed action it soft-pauses
+            // that sentinel (which can already be ended). Never infer quiescence by name.
+            boolean nativeServer = animator != null && animator.getClass() == ServerAnimator.class;
+            Boolean queued = nativeServer ? queuedAnimation((ServerAnimator) animator) : null;
+            boolean hardPaused = nativeServer && ((ServerAnimator) animator).hardPaused;
+            boolean emptyPlaying = playing == Animations.EMPTY_ANIMATION;
+            boolean emptyReal = real == Animations.EMPTY_ANIMATION;
+            boolean passive = state != null && !state.inaction() && !state.attacking() && !state.hurt()
+                    && !state.knockDown() && state.canBasicAttack();
+            boolean idle = MerlinIgnisSafePoint.nativeIdle(nativeServer, emptyPlaying, emptyReal,
+                    queued, hardPaused, passive);
             int phase = (Integer) entity.getClass().getMethod("getBossPhase").invoke(entity);
             Boolean combo = activeCombo(mob, patch);
             boolean living = mob.isAlive() && !mob.isRemoved() && !mob.isInvulnerable()
@@ -73,6 +80,8 @@ public final class MerlinIgnisPreviewCommand {
             var result = MerlinIgnisSafePoint.inspect(living, phase, mob.getHealth(), mob.getMaxHealth(), idle, combo);
             String details = result + " phase=" + phase + " hp=" + mob.getHealth() + "/" + mob.getMaxHealth()
                     + " clip=" + (real == null ? "none" : real.registryName()) + " idle=" + idle + " combo=" + combo
+                    + " nativeServer=" + nativeServer + " emptyPlaying=" + emptyPlaying + " emptyReal=" + emptyReal
+                    + " queued=" + queued + " hardPaused=" + hardPaused + " ended=" + (current != null && current.isEnd())
                     + " inaction=" + (state != null && state.inaction())
                     + " canBasicAttack=" + (state != null && state.canBasicAttack())
                     + " neutralizeAsset=" + usable(MerlinIgnisPreviewAnimations.neutralizePreview())
@@ -93,6 +102,13 @@ public final class MerlinIgnisPreviewCommand {
             LOGGER.warn("EFPI Ignis preview inspection failed", failure);
             return message(source, "INSPECTION_FAILED " + failure.getClass().getSimpleName(), false);
         }
+    }
+
+    private static Boolean queuedAnimation(ServerAnimator animator) throws ReflectiveOperationException {
+        Field field = ServerAnimator.class.getDeclaredField("nextAnimation");
+        if (!AssetAccessor.class.isAssignableFrom(field.getType())) return null;
+        field.setAccessible(true);
+        return field.get(animator) != null;
     }
 
     private static boolean usable(AssetAccessor<? extends StaticAnimation> accessor) {

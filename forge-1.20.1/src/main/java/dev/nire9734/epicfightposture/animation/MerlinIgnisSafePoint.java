@@ -4,6 +4,14 @@ package dev.nire9734.epicfightposture.animation;
 final class MerlinIgnisSafePoint {
     enum Result { READY, NOT_LIVING, INVALID_PHASE, PHASE_PENDING, NOT_IDLE, COMBO_ACTIVE, COMBO_UNKNOWN }
 
+    /** Only the verified server empty sentinel with no queued action may be idle.
+     * The sentinel may be ended or soft-paused; hard pause and unknown queue are rejected. */
+    static boolean nativeIdle(boolean nativeServer, boolean emptyPlaying, boolean emptyReal,
+                              Boolean queued, boolean hardPaused, boolean passive) {
+        return nativeServer && emptyPlaying && emptyReal && Boolean.FALSE.equals(queued)
+                && !hardPaused && passive;
+    }
+
     static Result inspect(boolean living, int phase, float health, float maxHealth,
                           boolean idle, Boolean comboActive) {
         if (!living) return Result.NOT_LIVING;

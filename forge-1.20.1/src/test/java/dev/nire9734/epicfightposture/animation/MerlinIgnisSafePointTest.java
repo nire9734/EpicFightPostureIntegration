@@ -5,6 +5,24 @@ import static org.junit.jupiter.api.Assertions.*;
 import static dev.nire9734.epicfightposture.animation.MerlinIgnisSafePoint.Result.*;
 
 class MerlinIgnisSafePointTest {
+    @Test void nativeEmptySentinelRequiresKnownUnqueuedPassiveServer() {
+        int accepted = 0;
+        for (int mask = 0; mask < 32; mask++) {
+            boolean server = (mask & 1) != 0;
+            boolean playing = (mask & 2) != 0;
+            boolean real = (mask & 4) != 0;
+            boolean hard = (mask & 8) != 0;
+            boolean passive = (mask & 16) != 0;
+            for (Boolean queued : new Boolean[]{null, false, true}) {
+                boolean result = MerlinIgnisSafePoint.nativeIdle(server, playing, real, queued, hard, passive);
+                boolean expected = mask == 23 && Boolean.FALSE.equals(queued);
+                assertEquals(expected, result, "mask=" + mask + " queued=" + queued);
+                if (result) accepted++;
+            }
+        }
+        assertEquals(1, accepted);
+    }
+
     @Test void phaseBoundariesAreConservative() {
         assertEquals(READY, MerlinIgnisSafePoint.inspect(true, 0, 71, 100, true, false));
         assertEquals(PHASE_PENDING, MerlinIgnisSafePoint.inspect(true, 0, 70, 100, true, false));
