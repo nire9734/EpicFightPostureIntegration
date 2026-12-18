@@ -2,10 +2,18 @@ package dev.nire9734.epicfightposture.neoforge.mixin;
 
 import dev.nire9734.epicfightposture.ExecutionRange;
 import dev.nire9734.epicfightposture.compat.golem.GolemExecutionSupport;
+import dev.nire9734.epicfightposture.compat.golem.GolemCategoryFallbackPolicy;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
+import com.llamalad7.mixinextras.sugar.Share;
+import com.llamalad7.mixinextras.sugar.ref.LocalRef;
+import com.llamalad7.mixinextras.sugar.ref.LocalBooleanRef;
+import net.shelmarow.combat_evolution.ai.iml.CustomExecuteEntity;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.item.Item;
+import yesman.epicfight.world.capabilities.item.Style;
+import yesman.epicfight.world.capabilities.item.WeaponCategory;
 import net.minecraft.world.phys.Vec3;
 import net.shelmarow.combat_evolution.execution.ExecutionHandler;
 import net.shelmarow.combat_evolution.execution.ExecutionTypeManager;
@@ -197,6 +205,49 @@ public abstract class NeoForgeExecutionRangeMixin {
     private static double efpi$executionRange(LivingEntity player, LivingEntity target,
                                               double minRange, double maxRange, double angle) {
         return ExecutionRange.scaledToTarget(player, target, maxRange);
+    }
+
+    // Capture only this invocation's actual category result. A selected item
+    // bypasses this call, and CE's entity/API/datapack returns bypass the custom
+    // type predicate below. If either hook is missing, no fallback is authorized.
+    @WrapOperation(method = "getExecutionType(Lyesman/epicfight/world/capabilities/entitypatch/LivingEntityPatch;Lyesman/epicfight/world/capabilities/entitypatch/LivingEntityPatch;)Lnet/shelmarow/combat_evolution/execution/ExecutionTypeManager$Type;",
+            at = @At(value = "INVOKE", target = "Lnet/shelmarow/combat_evolution/execution/ExecutionTypeManager;getExecutionTypeByCategory(Lyesman/epicfight/world/capabilities/item/WeaponCategory;Lyesman/epicfight/world/capabilities/item/Style;Lnet/minecraft/world/item/Item;Lyesman/epicfight/world/capabilities/entitypatch/LivingEntityPatch;Lyesman/epicfight/world/capabilities/entitypatch/LivingEntityPatch;)Lnet/shelmarow/combat_evolution/execution/ExecutionTypeManager$Type;"),
+            require = 0)
+    private static ExecutionTypeManager.Type efpi$captureGolemCategory(WeaponCategory category,
+            Style style, Item item, LivingEntityPatch<?> executor, LivingEntityPatch<?> target,
+            Operation<ExecutionTypeManager.Type> original,
+            @Share("efpiCategory") LocalRef<WeaponCategory> observedCategory,
+            @Share("efpiCandidate") LocalRef<ExecutionTypeManager.Type> observedCandidate) {
+        ExecutionTypeManager.Type selected = original.call(category, style, item, executor, target);
+        observedCategory.set(category);
+        observedCandidate.set(selected);
+        return selected;
+    }
+
+    @WrapOperation(method = "getExecutionType(Lyesman/epicfight/world/capabilities/entitypatch/LivingEntityPatch;Lyesman/epicfight/world/capabilities/entitypatch/LivingEntityPatch;)Lnet/shelmarow/combat_evolution/execution/ExecutionTypeManager$Type;",
+            at = @At(value = "INVOKE", target = "Lnet/shelmarow/combat_evolution/ai/iml/CustomExecuteEntity;canUseCustomType(Lyesman/epicfight/world/capabilities/entitypatch/LivingEntityPatch;Lnet/shelmarow/combat_evolution/execution/ExecutionTypeManager$Type;)Z"),
+            require = 0)
+    private static boolean efpi$observeGolemCategoryDecline(CustomExecuteEntity target, LivingEntityPatch<?> executor,
+            ExecutionTypeManager.Type candidate, Operation<Boolean> original,
+            @Share("efpiCandidate") LocalRef<ExecutionTypeManager.Type> observedCandidate,
+            @Share("efpiCategoryDeclined") LocalBooleanRef declined) {
+        boolean accepted = original.call(target, executor, candidate);
+        declined.set(GolemCategoryFallbackPolicy.matchesDeclinedCandidate(candidate, observedCandidate.get(), !accepted));
+        return accepted;
+    }
+
+    @Inject(method = "getExecutionType(Lyesman/epicfight/world/capabilities/entitypatch/LivingEntityPatch;Lyesman/epicfight/world/capabilities/entitypatch/LivingEntityPatch;)Lnet/shelmarow/combat_evolution/execution/ExecutionTypeManager$Type;",
+            at = @At("RETURN"), cancellable = true, require = 0)
+    private static void efpi$resolveGolemCategoryFallback(LivingEntityPatch<?> executor, LivingEntityPatch<?> target,
+            CallbackInfoReturnable<ExecutionTypeManager.Type> cir,
+            @Share("efpiCategory") LocalRef<WeaponCategory> observedCategory,
+            @Share("efpiCandidate") LocalRef<ExecutionTypeManager.Type> observedCandidate,
+            @Share("efpiCategoryDeclined") LocalBooleanRef declined) {
+        ExecutionTypeManager.Type selected = cir.getReturnValue();
+        if (!GolemCategoryFallbackPolicy.matchesDeclinedCandidate(selected, observedCandidate.get(), declined.get())) return;
+        ExecutionTypeManager.Type replacement =
+                GolemExecutionSupport.categoryCandidate(observedCategory.get(), executor, target, selected);
+        if (replacement != selected) cir.setReturnValue(replacement);
     }
 
     // Both observed CE versions pass the final Type's offset into this call.

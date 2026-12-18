@@ -6,6 +6,7 @@ import net.minecraft.world.entity.LivingEntity;
 import yesman.epicfight.world.capabilities.EpicFightCapabilities;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.phys.Vec3;
 import net.shelmarow.combat_evolution.execution.ExecutionTypeManager;
@@ -14,6 +15,10 @@ import net.shelmarow.combat_evolution.gameassets.animation.ExecutionHitAnimation
 import yesman.epicfight.api.animation.AnimationManager.AnimationAccessor;
 import yesman.epicfight.api.animation.types.StaticAnimation;
 import yesman.epicfight.model.armature.IronGolemArmature;
+import yesman.epicfight.model.armature.HumanoidArmature;
+import yesman.epicfight.world.capabilities.entitypatch.mob.IronGolemPatch;
+import yesman.epicfight.world.capabilities.item.CapabilityItem;
+import yesman.epicfight.world.capabilities.item.WeaponCategory;
 import yesman.epicfight.world.capabilities.entitypatch.LivingEntityPatch;
 
 /** Native iron-golem compatibility. Keep CE attack clips, timings and normal eligibility. */
@@ -102,6 +107,68 @@ public final class GolemExecutionSupport {
         double longitudinal = offset.x == 0.0 ? 0.0 : offset.x + Math.copySign(0.40, offset.x);
         return new ExecutionTypeManager.Type(type.executionAnimation(), animation,
                 new Vec3(longitudinal, offset.y, offset.z), type.rotationOffset(), type.totalTick());
+    }
+
+    /**
+     * Called only after CE's ordinary resolver actually selected its category
+     * candidate and the native custom-type hook declined it. All higher-priority
+     * entity/API/datapack paths have already been bypassed by CE itself.
+     * Reuse the complete canonical golem pair, including its placement/timing.
+     *
+     * Do not transform an item/entity/explicit force/assassination type here.
+     * Only a valid humanoid victim on a noncanonical category result is a
+     * known mismatch; unknown rigs and invalid assets remain rejected.
+     */
+    public static ExecutionTypeManager.Type categoryCandidate(WeaponCategory category,
+            LivingEntityPatch<?> executor, LivingEntityPatch<?> target,
+            ExecutionTypeManager.Type selected) {
+        if (selected == null || target == null || target.getClass() != IronGolemPatch.class) return selected;
+        try {
+            if (ExecutionRange.isBuiltInExecutionType(selected) || !isCompatible(target)
+                    || executor == null || !(executor.getOriginal() instanceof Player)
+                    || !(executor.getArmature() instanceof HumanoidArmature)) return selected;
+            var originalVictim = selected.executedAnimation();
+            if (!available(originalVictim)
+                    || !(originalVictim.get().getArmature().get() instanceof HumanoidArmature)) return selected;
+
+            // CE defaults verified for the deterministic categories. Do not call
+            // the category resolver again (including its random GREATSWORD
+            // branch), or substitute for an unknown mod-defined category.
+            GolemCategoryFallbackPolicy.Pair pair = standardPair(category);
+            return GolemCategoryFallbackPolicy.choose(selected, pair, standard -> {
+                ExecutionTypeManager.Type canonical = switch (standard) {
+                    case SWORD -> ExecutionTypeManager.SWORD_TYPE;
+                    case TACHI -> ExecutionTypeManager.TACHI_TYPE;
+                    case DAGGER -> ExecutionTypeManager.DAGGER_TYPE;
+                    case SPEAR -> ExecutionTypeManager.SPEAR_TYPE;
+                    case COLOSSALSWORD -> ExecutionTypeManager.COLOSSALSWORD_TYPE;
+                    case GREATSWORD -> ExecutionTypeManager.GREATSWORD_TYPE;
+                };
+                var attack = canonical.executionAnimation();
+                var golemVictim = victim(canonical);
+                // Use the existing conversion of the whole canonical type,
+                // not a hybrid of the addon's attack and our victim.
+                if (!available(attack) || !(attack.get().getArmature().get() instanceof HumanoidArmature)
+                        || !available(golemVictim)
+                        || !(golemVictim.get().getArmature().get() instanceof IronGolemArmature)) return null;
+                var replacement = replaceVictimAnimation(target, canonical);
+                return replacement != canonical && allowsExecutionType(target, replacement) ? replacement : null;
+            });
+        } catch (RuntimeException | LinkageError failure) {
+            return selected;
+        }
+    }
+
+    private static GolemCategoryFallbackPolicy.Pair standardPair(WeaponCategory category) {
+        if (category == CapabilityItem.WeaponCategories.TACHI
+                || category == CapabilityItem.WeaponCategories.UCHIGATANA) return GolemCategoryFallbackPolicy.Pair.TACHI;
+        if (category == CapabilityItem.WeaponCategories.SWORD
+                || category == CapabilityItem.WeaponCategories.LONGSWORD) return GolemCategoryFallbackPolicy.Pair.SWORD;
+        if (category == CapabilityItem.WeaponCategories.DAGGER) return GolemCategoryFallbackPolicy.Pair.DAGGER;
+        if (category == CapabilityItem.WeaponCategories.SPEAR) return GolemCategoryFallbackPolicy.Pair.SPEAR;
+        if (category == CapabilityItem.WeaponCategories.AXE) return GolemCategoryFallbackPolicy.Pair.COLOSSALSWORD;
+        if (category == CapabilityItem.WeaponCategories.TRIDENT) return GolemCategoryFallbackPolicy.Pair.GREATSWORD;
+        return null;
     }
 
     private GolemExecutionSupport() {}

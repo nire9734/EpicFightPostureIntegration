@@ -1,0 +1,65 @@
+# EFPI 3.4.1 — COMPAT.FIX handoff (2026-12-18 JST)
+
+## Fixed base and scope
+
+- Main at start: `f65b88286718fb683e25f93405b7da010e277c24` (release 3.4.0, including final yaw changes). Baseline Actions run 50005162805: success.
+- Research at start: `cae825fb1803f58ebf6a3bc8d8d33ed4c095e0b0`; read both compatibility research documents, including follow-up. Reporter configuration is not established. Developer reproduction described in the assignment is distinct.
+- Working branch `fix/3.4.1-addon-compatibility`. No main merge, version change, release or publication.
+- No root AGENTS.md found in the recursive Git tree. Existing Gradle and CI contracts retained. No parry SHORT override change. No late-admission snapshot change.
+
+## COMPAT.FIX.0 — completed within stated evidence
+
+Re-read the released EFPI execution placement/type checks, native golem adapter, common posture eligibility, build configurations and CI workflow. Re-read CE public source at ed79c262dd0edc8fe21f239cefe8e55fef1812f4. Acquired two actual CE JARs from Library and inspected class-file method references and invoke order:
+
+| JAR | SHA-256 |
+|---|---|
+| Forge 2.3.8.1 | 2200b19f3d95a46a70106be02fe3f16931d6040b7b407fafa88a1ced0e7f3c7d |
+| NeoForge 2.3.8 | 2ead4bb2ce522bc8427d58676d873b5b694601488f5fc8848b0a4d6bf0b9617c |
+
+Both have the same two-patch getExecutionType descriptor. Invocation order at bytecode offsets 43/60/80/100/131/144: item, category, entity API, entity datapack, custom canUseCustomType, custom getExecutionType. Normal and automatic forced paths call it before placement and use its returned Type for offset/start-event/task. Explicit forced path uses supplied Type directly. The compile-min CE 2.3.6 and 2.3.3.1 and the More/Merlin/Avalon JAR observations are supported by the research documents, not independently materialized in this turn. No dependency JAR is committed. The isolated workspace has a Java runtime but no javac/javap or Gradle cache; direct repository clone is not authenticated. Use connector-backed Git and branch CI for compilations.
+
+## COMPAT.FIX.1a/b — implementation candidate
+
+Both loaders capture the actual category resolver output using invocation-local MixinExtras Share. The original external callback is invoked exactly once and retains its return value. The existing CE CustomExecuteEntity.canUseCustomType predicate is wrapped solely to observe its actual result, not alter it. A fallback is possible only at the ordinary resolver return when:
+- the same non-null category candidate was actually declined by the custom predicate and is still the final result;
+- target is exactly native IronGolemPatch with native golem and available dedicated animations; executor is a player with humanoid armature;
+- selected Type is not a CE canonical Type, and its valid victim uses a humanoid armature (not a compatible golem clip or an unknown rig);
+- deterministic standard category pair and both valid standard attacker/golem victim clips are available.
+
+This is an invocation-local provenance gate: item selection bypasses category; entity/API/datapack override bypasses the custom predicate; a successful custom conversion is not a decline; an absent injected observation fails closed. No registry callbacks are rerun and no new state persists. Category equality uses built-in Epic Fight category identities, not item IDs or addon IDs. Verified canonical table: TACHI/UCHIGATANA -> TACHI, SWORD/LONGSWORD -> SWORD, DAGGER -> DAGGER, SPEAR -> SPEAR, AXE -> COLOSSALSWORD, TRIDENT -> GREATSWORD. The nondeterministic GREATSWORD category, FIST, unknown/custom categories, non-player executors and unknown/non-humanoid victim rigs are deliberately excluded. Compatible third-party golem Types remain untouched. Existing native conversion of the complete canonical pair supplies the dedicated victim and offset. Placement, event, task, timing, damage and yaw code is unchanged. No fallback on terrain/placement failure. No change to the assassination resolver or explicit forced Type.
+
+Both loaders share the same policy and tests. New unit tests cover identity and observed-decline requirement, all deterministic pair tokens, exact-once canonical lookup, unavailable/unknown preservation. They do not simulate actual Mixin application or animation/task state. CI and real-game validation must certify that boundary. The optional call sites should not fail startup merely because a future CE build lacks them; verify actual injection counts and runtime behavior on supported versions.
+
+## COMPAT.FIX.2a — safe negative design result, no eligibility bypass
+
+Merlin 1.0.1's native patch must remain the owner. Research shows IgnisPatch extends MobPatch implements IAvalonPatch, with custom IgnisArmature not HumanoidArmature, all stun clips null, applyStun false, no CE CustomExecuteEntity, and Avalon AI goals not covered by CE's stopCurrentBehavior. EFPI's inspect rejects missing NEUTRALIZE before exposing posture, and CE also independently rejects target support. Merely replacing a hit animation, registering a Type, or showing the HUD cannot solve both contracts. Phase transitions at HP 70%/40%, attack combos, shield/phase events, rig-dependent renderer, death and recovery would require a provider-coordinated contract. Do not replace the patch, fake stun success, relax eligibility or show an unusable bar.
+
+Full implementation is deferred for safety under the user's explicit fallback clause. Recommended path is a Merlin-side or agreed optional adapter providing dedicated rig clips and successful interrupt/recovery, CE CustomExecuteEntity and matched execution pair, phase/special/immune guards, Avalon goal cancellation and restart, death semantics, renderer and client sync. Exact Merlin/Avalon/Cataclysm/Lionfish JARs and runtime instrumentation must be available before approving such an adapter. Merlin-absent flow unchanged. Distinguish I2 late-admission pristine snapshot from a permanently rejected Merlin patch; the former cannot fix the latter and remains separate.
+
+## COMPAT.FIX.3/4 — pending validation
+
+CI: `Build (Forge + NeoForge)` on pull_request or workflow_dispatch; fix branch pushes are not included in the existing workflow trigger. Use a draft PR solely for build/test, or manually dispatch workflow against the branch; no merge. Record commit-specific status, then audit changes and package contents. A passing build is not proof of the optional Mixin call sites at runtime.
+
+### Consolidated practical game matrix
+
+Use disposable Forge profile: Minecraft 1.20.1, Forge 47.4.28, EF 20.15.2 ([Modrinth Epic Fight](https://modrinth.com/mod/epic-fight)), [CE 2.3.8.1](https://www.curseforge.com/minecraft/mc-mods/combat-evolution/files/10130990), [WoM 2.0.171](https://www.curseforge.com/minecraft/mc-mods/weapons-of-miracles-epicfight/files/8632596), [Nightfall 3.4.2](https://www.curseforge.com/minecraft/mc-mods/epicfight-nightfall/files/9015395) and its existing dependencies. [More Execution Animations 1.5](https://www.curseforge.com/minecraft/mc-mods/combat-evolution-x-more-execution-animations/files/9349877) directly depends on EF and CE. Keep HUD ALWAYS, battle mode and flat unobstructed ground. Test control without More, then same profile + More, one restart. Use fresh golems per case; distinguish direct attack and parry; use 20.15.2 to exclude unrelated SHORT override.
+
+| Case | Expected candidate behavior |
+|---|---|
+| Both profiles, evil_tachi and kusabimaru, direct attack then normal key | CE canonical TACHI + golem full2, (1.75,0,0.2), rotation 0, 100 ticks; normal event/task and paired playback |
+| Both profiles, same weapons, parry then normal key | Same pair if guard break present |
+| More profile, sword, dagger, spear, longsword, trident and axe (control) | Known deterministic canonical pair on incompatible category; axe standard unaffected; actual dependent weapon capability determines category |
+| More profile, ordinary humanoid, both target weapons | Original More TACHI/KATANA retained |
+| Both profiles, assassination on idle golem from behind | Existing native assassination behavior; no ordinary fallback |
+| Both profiles, forced automatic, player executor | Same resolver behavior; force explicit type remains unchanged, incompatible victim rejected |
+| More profile, compatible entity-specific type and incompatible explicit item/entity types | Compatible untouched; explicit incompatible remains rejected; no fallback or second callback |
+| Both, obstructed geometry/no valid candidate | Native placement failure, no task/damage; no fallback retry |
+| Every successful execution | Initial/final position/yaw, paired clip phase, damage exactly once, recovery/death and no leaked execution lock |
+
+Explicit CE force command in 2.3.8.1: `/combat_evolution execution <executor> <target> false` and same command with `type combat_evolution:tachi`. Confirm exact arguments using tab completion. Also run with guard-break-required true where applicable. Record video, latest.log, diagnostics TSV #mods and relevant entity rows, and actual Mixin application if possible. NeoForge: 1.21.1, NeoForge 21.1.268, EF 21.17.3.1, CE 2.3.8 and compile-min 2.3.3.1; normal golem, assassination, auto/explicit force and yaw regression; More is Forge-specific in researched inputs.
+
+Ignis negative and control: [Cataclysm 3.31](https://www.curseforge.com/minecraft/mc-mods/lendercataclysm/files/8246047), [Lionfish 3.0](https://www.curseforge.com/minecraft/mc-mods/lionfish-api/files/8095554), [Avalon 20.12.6.5](https://www.curseforge.com/minecraft/mc-mods/epic-fight-avalon/files/8849430), optional [Merlin 1.0.1](https://www.curseforge.com/minecraft/mc-mods/merlins-epic-boss-cataclysm/files/7412082). Merlin absent: existing eligibility, initial display, direct/parry, break, execution, recovery, AI, phase, attacks, death, reload/retracking. Merlin present: confirm effective patch and MISSING_NEUTRALIZE, no EFPI bar/invalid execution; boss AI/phase/death intact. This is a negative safety test, not full compatibility. Record server/client diagnostic rows separately. I2 separate test: without Merlin, existing tracking before refresh/OP approval and compare initial pristine/snapshot after retracking or valid Posture damage; report independently, no change here.
+
+### Resume
+
+Check latest main and this work branch, commit-specific CI, then retrieve exact external addon JARs (if not accessible, ask user to supply) and evaluate runtime Mixin application/reproduction matrix. Do not claim the reporter uses either addon without evidence. Do not merge, bump or publish until separately authorized.
