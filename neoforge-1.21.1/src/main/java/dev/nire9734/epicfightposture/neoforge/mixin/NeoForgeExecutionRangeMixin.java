@@ -2,6 +2,7 @@ package dev.nire9734.epicfightposture.neoforge.mixin;
 
 import dev.nire9734.epicfightposture.ExecutionRange;
 import dev.nire9734.epicfightposture.compat.golem.GolemExecutionSupport;
+import dev.nire9734.epicfightposture.compat.golem.GolemExecutionDiagnostics;
 import dev.nire9734.epicfightposture.compat.golem.GolemCategoryFallbackPolicy;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
@@ -221,6 +222,7 @@ public abstract class NeoForgeExecutionRangeMixin {
         ExecutionTypeManager.Type selected = original.call(category, style, item, executor, target);
         observedCategory.set(category);
         observedCandidate.set(selected);
+        GolemExecutionDiagnostics.resolution(executor, target, "CATEGORY_CAPTURED", category, selected);
         return selected;
     }
 
@@ -233,6 +235,9 @@ public abstract class NeoForgeExecutionRangeMixin {
             @Share("efpiCategoryDeclined") LocalBooleanRef declined) {
         boolean accepted = original.call(target, executor, candidate);
         declined.set(GolemCategoryFallbackPolicy.matchesDeclinedCandidate(candidate, observedCandidate.get(), !accepted));
+        if (target instanceof LivingEntityPatch<?> patch) {
+            GolemExecutionDiagnostics.resolution(executor, patch, "CUSTOM_ACCEPTED_" + accepted, null, candidate);
+        }
         return accepted;
     }
 
@@ -244,7 +249,12 @@ public abstract class NeoForgeExecutionRangeMixin {
             @Share("efpiCandidate") LocalRef<ExecutionTypeManager.Type> observedCandidate,
             @Share("efpiCategoryDeclined") LocalBooleanRef declined) {
         ExecutionTypeManager.Type selected = cir.getReturnValue();
-        if (!GolemCategoryFallbackPolicy.matchesDeclinedCandidate(selected, observedCandidate.get(), declined.get())) return;
+        boolean eligible = GolemCategoryFallbackPolicy.matchesDeclinedCandidate(selected, observedCandidate.get(), declined.get());
+        GolemExecutionDiagnostics.resolution(executor, target,
+                "RESOLVER_RETURN categoryCaptured=" + (observedCandidate.get() != null)
+                        + " same=" + (selected == observedCandidate.get()) + " declined=" + declined.get(),
+                observedCategory.get(), selected);
+        if (!eligible) return;
         ExecutionTypeManager.Type replacement =
                 GolemExecutionSupport.categoryCandidate(observedCategory.get(), executor, target, selected);
         if (replacement != selected) cir.setReturnValue(replacement);
@@ -258,14 +268,22 @@ public abstract class NeoForgeExecutionRangeMixin {
     private static ExecutionHandler.ExecutionTransform efpi$placement(Level level, LivingEntity executor,
             LivingEntity target, Vec3 offset, Operation<ExecutionHandler.ExecutionTransform> original,
             @Local ExecutionTypeManager.Type type) {
-        if (!GolemExecutionSupport.allowsPlacement(target, type)) return null;
+        if (!GolemExecutionSupport.allowsPlacement(target, type)) {
+            GolemExecutionDiagnostics.placement(executor, target, "VICTIM_REJECTED", type);
+            return null;
+        }
         if (!ExecutionRange.usesGenericPlacement(executor, target, type)) {
-            return original.call(level, executor, target, offset);
+            var transform = original.call(level, executor, target, offset);
+            GolemExecutionDiagnostics.placement(executor, target,
+                    transform == null ? "CE_POSITION_NULL" : "POSITION_OK", type);
+            return transform;
         }
         ExecutionHandler.ExecutionTransform transform = original.call(level, executor, target,
                 ExecutionRange.executionOffset(target, offset));
-        return transform != null && ExecutionRange.executionDestinationAllowed(executor, transform.position())
-                ? transform : null;
+        boolean allowed = transform != null && ExecutionRange.executionDestinationAllowed(executor, transform.position());
+        GolemExecutionDiagnostics.placement(executor, target,
+                transform == null ? "CE_POSITION_NULL" : allowed ? "POSITION_OK" : "TRAVEL_REJECTED", type);
+        return allowed ? transform : null;
     }
 
     // CE's forced-execution overloads also create tasks using their own local type.
@@ -277,8 +295,14 @@ public abstract class NeoForgeExecutionRangeMixin {
     private static ExecutionHandler.ExecutionTransform efpi$forcedGolemPlacement(Level level, LivingEntity executor,
             LivingEntity target, Vec3 offset, Operation<ExecutionHandler.ExecutionTransform> original,
             @Local ExecutionTypeManager.Type type) {
-        return GolemExecutionSupport.allowsPlacement(target, type)
-                ? original.call(level, executor, target, offset) : null;
+        if (!GolemExecutionSupport.allowsPlacement(target, type)) {
+            GolemExecutionDiagnostics.placement(executor, target, "FORCE_VICTIM_REJECTED", type);
+            return null;
+        }
+        var transform = original.call(level, executor, target, offset);
+        GolemExecutionDiagnostics.placement(executor, target,
+                transform == null ? "FORCE_CE_POSITION_NULL" : "FORCE_POSITION_OK", type);
+        return transform;
     }
 
     @ModifyArg(method = {"tryAssassinate", "canPlayerAssassinate"},

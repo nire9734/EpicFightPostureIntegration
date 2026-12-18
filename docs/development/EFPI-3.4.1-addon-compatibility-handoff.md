@@ -63,3 +63,9 @@ Ignis negative and control: [Cataclysm 3.31](https://www.curseforge.com/minecraf
 ### Resume
 
 Check latest main and this work branch, commit-specific CI, then retrieve exact external addon JARs (if not accessible, ask user to supply) and evaluate runtime Mixin application/reproduction matrix. Do not claim the reporter uses either addon without evidence. Do not merge, bump or publish until separately authorized.
+
+## Follow-up — reported persistence (2026-12-18 JST)
+
+Developer reports Kusabimaru parry -> guard break -> normal execution, CE red position message persists. Exact running EFPI artifact and EF version not yet confirmed; do not infer new failure mechanism from message alone. Candidate baseline Actions 50264587822 all three jobs passed. Attached More 1.5, Merlin 1.0.1, Avalon 20.12.6.5 SHA-256 match the research records. Direct javap confirms More's TACHI/KATANA category registrations, canonical BIPED references, offset ~1.2/rotation -10/100 ticks, empty mixin list. Merlin's getHitAnimation returns null and applyStun returns false unconditionally, IgnisPatch extends MobPatch and implements IAvalonPatch, IgnisArmature extends Armature.
+
+Added diagnostic instrumentation only; no new fallback change, no placement search rerun, no eligibility relaxation. Default-on for the temporary diagnostic candidate only (disable with -Defpi.golemExecutionDiagnostics=false; must remove or default off before release). Bounded stage/reason rate limit, player/native iron golem type/server only. Search latest.log for [EFPI GOLEM_DIAG]. CATEGORY_CAPTURED -> CUSTOM_ACCEPTED_false -> RESOLVER_RETURN (same=true declined=true) -> FALLBACK_APPLIED -> POSITION_OK expected. VICTIM_REJECTED vs CE_POSITION_NULL vs TRAVEL_REJECTED distinguishes failure. If no diagnostic line, confirm exact installed artifact, loader, version and active hooks. Compare normal direct-attack break with parry break at EF 20.15.2 before changing combat logic. No main merge.

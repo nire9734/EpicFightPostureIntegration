@@ -122,20 +122,43 @@ public final class GolemExecutionSupport {
     public static ExecutionTypeManager.Type categoryCandidate(WeaponCategory category,
             LivingEntityPatch<?> executor, LivingEntityPatch<?> target,
             ExecutionTypeManager.Type selected) {
-        if (selected == null || target == null || target.getClass() != IronGolemPatch.class) return selected;
+        if (selected == null || target == null || target.getClass() != IronGolemPatch.class) {
+            GolemExecutionDiagnostics.resolution(executor, target, "PATCH_OR_TYPE", category, selected);
+            return selected;
+        }
         try {
-            if (ExecutionRange.isBuiltInExecutionType(selected) || !isCompatible(target)
-                    || executor == null || !(executor.getOriginal() instanceof Player)
-                    || !(executor.getArmature() instanceof HumanoidArmature)) return selected;
+            if (ExecutionRange.isBuiltInExecutionType(selected)) {
+                GolemExecutionDiagnostics.resolution(executor, target, "BUILTIN", category, selected);
+                return selected;
+            }
+            if (!isCompatible(target)) {
+                GolemExecutionDiagnostics.resolution(executor, target, "TARGET_NOT_READY", category, selected);
+                return selected;
+            }
+            if (executor == null || !(executor.getOriginal() instanceof Player)
+                    || !(executor.getArmature() instanceof HumanoidArmature)) {
+                GolemExecutionDiagnostics.resolution(executor, target, "EXECUTOR_RIG", category, selected);
+                return selected;
+            }
             var originalVictim = selected.executedAnimation();
-            if (!available(originalVictim)
-                    || !(originalVictim.get().getArmature().get() instanceof HumanoidArmature)) return selected;
+            if (!available(originalVictim)) {
+                GolemExecutionDiagnostics.resolution(executor, target, "VICTIM_UNAVAILABLE", category, selected);
+                return selected;
+            }
+            if (!(originalVictim.get().getArmature().get() instanceof HumanoidArmature)) {
+                GolemExecutionDiagnostics.resolution(executor, target, "VICTIM_NOT_HUMANOID", category, selected);
+                return selected;
+            }
 
             // CE defaults verified for the deterministic categories. Do not call
             // the category resolver again (including its random GREATSWORD
             // branch), or substitute for an unknown mod-defined category.
             GolemCategoryFallbackPolicy.Pair pair = standardPair(category);
-            return GolemCategoryFallbackPolicy.choose(selected, pair, standard -> {
+            if (pair == null) {
+                GolemExecutionDiagnostics.resolution(executor, target, "CATEGORY_UNSUPPORTED", category, selected);
+                return selected;
+            }
+            var result = GolemCategoryFallbackPolicy.choose(selected, pair, standard -> {
                 ExecutionTypeManager.Type canonical = switch (standard) {
                     case SWORD -> ExecutionTypeManager.SWORD_TYPE;
                     case TACHI -> ExecutionTypeManager.TACHI_TYPE;
@@ -154,7 +177,12 @@ public final class GolemExecutionSupport {
                 var replacement = replaceVictimAnimation(target, canonical);
                 return replacement != canonical && allowsExecutionType(target, replacement) ? replacement : null;
             });
+            GolemExecutionDiagnostics.resolution(executor, target,
+                    result == selected ? "CANONICAL_UNAVAILABLE" : "FALLBACK_APPLIED", category, result);
+            return result;
         } catch (RuntimeException | LinkageError failure) {
+            GolemExecutionDiagnostics.resolution(executor, target,
+                    "FALLBACK_EXCEPTION_" + failure.getClass().getSimpleName(), category, selected);
             return selected;
         }
     }
