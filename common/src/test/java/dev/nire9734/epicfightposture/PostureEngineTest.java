@@ -454,6 +454,13 @@ class PostureEngineTest {
         engine.onParried(mob, false);
         engine.onExecutionConfirmed(mob);
         assertFalse(engine.hasState(mob));
+        assertNull(engine.snapshot(mob, true), "unsupported mob must not advertise a pristine HUD");
+        assertNull(engine.snapshot(mob, false));
+        assertFalse(engine.acceptsAttack(mob));
+        assertTrue(mob.usingItem, "unsupported mob must not have its combat state interrupted");
+        assertFalse(mob.neutralizeActive);
+        assertEquals(0, host.syncs);
+        assertTrue(host.events.isEmpty(), "unsupported mob must not advertise a break or execution");
 
         mob.eligible = true;
         mob.health = 0.0F;
