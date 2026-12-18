@@ -122,3 +122,12 @@ Developer reports corrected quoted canonical TACHI command returns "execution fa
 ### Explicit force negative control — confirmed
 
 Developer supplied latest.log excerpt at 19:04:35 JST, tick 137, stage=PLACEMENT reason=FORCE_VICTIM_REJECTED, attack=combat_evolution:biped/skill/execution/execution_tachi, victim=combat_evolution:biped/skill/execution/executed_full2, offset=(1.35,0,0.2), rotation=0, ticks=100. Confirms the explicit incompatible canonical type was rejected before CE position search, task registration and movement, rather than a generic command/terrain failure. Count as passing intended negative control (not positive explicit compatible type support). Cumulative 14 positive manual test cells + 1 negative control. Actual blocked geometry, explicitly registered compatible custom type, and NeoForge live controls still unverified. No production changes.
+
+
+### Golem representative Forge validation complete
+
+Developer reports obstructed geometry correctly refuses ordinary/automatic execution. Combined 14 positive cells and 2 negative controls incl explicit incompatible type and observed obstructed terrain; no log supplied for latter in this turn. Representative Forge matrix closes; registered compatible explicit custom type, additional categories, NeoForge runtime, and full matrix remain limited/unverified. Existing candidate diagnostic remains on until final cleanup. Do not merge or release.
+
+### COMPAT.FIX.2b.1 — isolated animation prototype
+
+Initial Forge-only asset stage implements original procedural neutralize and victim previews plus strict 14-joint tree verification and tests. Opt-in JVM property efpi.experimentalMerlinIgnisAssets=true restricts registration to exact versions and known rig; no new EntityPatch/Mixin, no eligibility change, no automatic playback. Do not treat this as functioning Ignis gameplay support. See design doc for next steps. Continue with visual calibration in isolated world, then explicit stable-state and paired CE bridge only after evidence. No need for normal test players to enable preview flags.

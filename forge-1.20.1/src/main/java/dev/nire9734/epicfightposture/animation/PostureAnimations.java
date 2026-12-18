@@ -27,6 +27,7 @@ public final class PostureAnimations {
                 accessor -> new ProceduralSpiderExecutionAnimation(0.08F, accessor, Armatures.SPIDER)
         );
         GolemAnimations.build(builder);
+        MerlinIgnisPreviewAnimations.build(builder);
     }
 
     private PostureAnimations() {
