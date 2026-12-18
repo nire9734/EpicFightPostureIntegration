@@ -52,8 +52,13 @@ public final class PostureEngine<E> {
 
     /** A successful parry against this attacker. */
     public void onParried(E attacker, boolean projectile) {
+        onParriedAndReportBreak(attacker, projectile);
+    }
+
+    /** True only when this call newly confirmed its own native guard break. */
+    public boolean onParriedAndReportBreak(E attacker, boolean projectile) {
         PostureSettings settings = host.settings();
-        applyDefense(attacker, GuardPosturePolicy.defenseMultiplier(
+        return applyDefense(attacker, GuardPosturePolicy.defenseMultiplier(
                 1.0F, projectile, settings.projectileDefenseMultiplier()), settings);
     }
 
@@ -65,14 +70,14 @@ public final class PostureEngine<E> {
                 settings.guardPostureMultiplier(), projectile, settings.projectileDefenseMultiplier()), settings);
     }
 
-    private void applyDefense(E attacker, float multiplier, PostureSettings settings) {
-        if (!Float.isFinite(multiplier) || multiplier <= 0.0F) return;
+    private boolean applyDefense(E attacker, float multiplier, PostureSettings settings) {
+        if (!Float.isFinite(multiplier) || multiplier <= 0.0F) return false;
         if (attacker == null || !host.isServerEntity(attacker) || !canReceive(attacker)
                 || !host.isEligible(attacker)) {
-            return;
+            return false;
         }
         PostureRuntimeState state = state(attacker);
-        if (!state.acceptsPostureDamage()) return;
+        if (!state.acceptsPostureDamage()) return false;
 
         // Type-level base attributes keep parry percentages stable across level
         // mods that rewrite a mob's attribute instances.
@@ -85,7 +90,7 @@ public final class PostureEngine<E> {
                 (float) PostureTuning.EHP_EXPONENT);
         damage *= host.parryMultiplier(attacker);
         damage = PostureBalance.guardDamage(damage, multiplier);
-        reduce(attacker, state, damage, settings);
+        return reduce(attacker, state, damage, settings);
     }
 
     private void damagePosture(E entity, float damage, PostureSettings settings) {
@@ -95,18 +100,19 @@ public final class PostureEngine<E> {
         reduce(entity, state, damage, settings);
     }
 
-    private void reduce(E entity, PostureRuntimeState state, float damage, PostureSettings settings) {
+    private boolean reduce(E entity, PostureRuntimeState state, float damage, PostureSettings settings) {
         float resistance = PostureBalance.breakResistanceMultiplier(
                 state.completedBreaks, settings.breakResistanceStep(), settings.breakResistanceMax());
         float previous = state.current;
         boolean broken = state.applyDamage(damage, resistance, settings.regenDelayTicks());
-        if (!(state.current < previous)) return;
-        if (broken) breakPosture(entity, state, settings);
+        if (!(state.current < previous)) return false;
+        boolean confirmed = broken && breakPosture(entity, state, settings);
         host.syncNow(entity);
+        return confirmed;
     }
 
-    private void breakPosture(E entity, PostureRuntimeState state, PostureSettings settings) {
-        if (!canReceive(entity) || !state.acceptsPostureDamage()) return;
+    private boolean breakPosture(E entity, PostureRuntimeState state, PostureSettings settings) {
+        if (!canReceive(entity) || !state.acceptsPostureDamage()) return false;
         state.prepareBreak(settings.regenDelayTicks());
         host.stopUsingItem(entity);
 
@@ -121,6 +127,16 @@ public final class PostureEngine<E> {
             // A rejected stun does not justify dropping Posture tracking.
             state.beginRecovery(PostureTuning.BREAK_RECOVERY_TICKS);
         }
+        return active;
+    }
+
+    /** Read-only revalidation, never adopts a native break or allocates state. */
+    public boolean hasActiveConfirmedBreak(E entity) {
+        if (entity == null || !host.isServerEntity(entity) || !canReceive(entity)
+                || host.isBlacklisted(entity)) return false;
+        PostureRuntimeState state = states.get(entity);
+        return state != null && state.postureState == PostureState.BROKEN
+                && !host.isExecuting(entity) && host.isNeutralizeActive(entity);
     }
 
     // ---- executions ------------------------------------------------------

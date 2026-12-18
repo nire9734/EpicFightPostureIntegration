@@ -131,13 +131,18 @@ public final class EpicFightDefenseHooks {
     }
 
     public void onParried(LivingEntity attacker, LivingEntity defender, DamageSource source, float damage) {
+        onParriedAndReportMobBreak(attacker, defender, source, damage);
+    }
+
+    /** PvP defers its break to tick; never report that pending state as a confirmed mob break. */
+    public boolean onParriedAndReportMobBreak(LivingEntity attacker, LivingEntity defender, DamageSource source, float damage) {
         if (attacker instanceof Player player) {
             if (defender instanceof Player target && ExecutionRange.allowsExecution(player, target) && pvp.eligible(target)) {
                 pvp.onParried(player, impactResolver.resolve(source, damage), isProjectile(source));
             }
-            return;
+            return false;
         }
-        mobs.onParried(attacker, isProjectile(source));
+        return mobs.onParriedAndReportBreak(attacker, isProjectile(source));
     }
 
     private void onGuarded(LivingEntity attacker, LivingEntity defender, DamageSource source, float impact, boolean impactGuard) {

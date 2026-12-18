@@ -2,6 +2,8 @@ package dev.nire9734.epicfightposture.mixin;
 
 import dev.nire9734.epicfightposture.HookGuard;
 import dev.nire9734.epicfightposture.PostureManager;
+import dev.nire9734.epicfightposture.ParryBreakEvent;
+import yesman.epicfight.world.capabilities.entitypatch.LivingEntityPatch;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import org.spongepowered.asm.mixin.Mixin;
@@ -18,7 +20,16 @@ import yesman.epicfight.world.entity.eventlistener.TakeDamageEvent;
  * that may mark the same TAKE_DAMAGE_EVENT_ATTACK event as parried at priority -1.
  */
 @Mixin(value = TakeDamageEvent.Attack.class, remap = false)
-public abstract class ParryDetectionMixin {
+public abstract class ParryDetectionMixin implements ParryBreakEvent {
+    @Unique private LivingEntityPatch<?> efpi$confirmedBreakPatch;
+
+    @Override
+    public LivingEntityPatch<?> efpi$takeConfirmedBreakPatch() {
+        LivingEntityPatch<?> patch = this.efpi$confirmedBreakPatch;
+        this.efpi$confirmedBreakPatch = null;
+        return patch;
+    }
+
     @Unique
     private boolean efpi$parryHandled;
 
@@ -35,7 +46,7 @@ public abstract class ParryDetectionMixin {
         }
 
         this.efpi$parryHandled = true;
-        HookGuard.run("parry", () -> PostureManager.onParried(
+        HookGuard.run("parry", () -> this.efpi$confirmedBreakPatch = PostureManager.onParriedAndGetBreakPatch(
                 livingEntity, event.getPlayerPatch().getOriginal(), event.getDamageSource(), event.getDamage()));
     }
 }
