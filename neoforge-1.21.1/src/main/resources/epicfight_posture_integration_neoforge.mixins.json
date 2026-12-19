@@ -13,6 +13,8 @@
     "ExecutionTaskRegistrationMixin",
     "ExecutionTaskStartMixin",
     "ResurrectionExecutionMixin",
+    "ExecutionVictimAiMixin",
+    "ExecutionVictimGoalMixin",
     "ExecutionYawProtectionMixin"
   ],
   "injectors": {

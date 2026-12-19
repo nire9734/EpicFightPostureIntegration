@@ -88,6 +88,7 @@ public final class NeoForgePostureServerEvents {
 
     private static void onTick(EntityTickEvent.Post event) {
         if (!(event.getEntity() instanceof LivingEntity mob) || !(mob.level() instanceof ServerLevel)) return;
+        ExecutionVictimProtection.tick(mob);
         if (mob instanceof Player player) {
             PVP.tick(player);
             NeoForgePostureSync.syncPeriodic(player, PVP.snapshot(player));

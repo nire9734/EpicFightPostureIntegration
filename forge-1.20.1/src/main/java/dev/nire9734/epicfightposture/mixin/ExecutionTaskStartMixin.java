@@ -4,6 +4,7 @@ import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import dev.nire9734.epicfightposture.ExecutionStartObservation;
 import dev.nire9734.epicfightposture.ExecutionTaskState;
+import dev.nire9734.epicfightposture.ExecutionVictimProtection;
 import dev.nire9734.epicfightposture.ExecutionYawProtection;
 import dev.nire9734.epicfightposture.HookGuard;
 import dev.nire9734.epicfightposture.PostureManager;
@@ -42,6 +43,7 @@ public abstract class ExecutionTaskStartMixin implements ExecutionTaskState.Task
                     if (efpi$committed) return;
                     efpi$committed = true;
                     ExecutionTaskState.rememberConfirmed(task);
+                    ExecutionVictimProtection.confirmed(task);
                     ExecutionYawProtection.confirmed(target);
                     PostureManager.onExecutionConfirmed(target);
                 }),

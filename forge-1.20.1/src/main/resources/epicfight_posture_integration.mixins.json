@@ -18,6 +18,8 @@
     "ExecutionTaskRegistrationMixin",
     "ExecutionTaskStartMixin",
     "ResurrectionExecutionMixin",
+    "ExecutionVictimAiMixin",
+    "ExecutionVictimGoalMixin",
     "ExecutionYawProtectionMixin",
     "LivingEntityDamageObservationMixin",
     "PlayerDamageObservationMixin",

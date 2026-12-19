@@ -60,6 +60,8 @@ public final class ExecutionTaskState {
         return ExecutionStartObservation.observedTask(id);
     }
 
+    static Object nativeTaskFor(LivingEntity entity) { return taskFor(entity.getUUID()); }
+
     public static boolean hasActiveTask(LivingEntity entity) {
         if (entity == null) return false;
         try {
@@ -120,7 +122,7 @@ public final class ExecutionTaskState {
         return executorActive || victimActive;
     }
 
-    private static boolean matchesPlayback(LivingEntity entity, String expected) {
+    static boolean matchesPlayback(LivingEntity entity, String expected) {
         if (entity == null || entity.isRemoved()) return false;
         try {
             var patch = EpicFightCapabilities.getEntityPatch(entity, LivingEntityPatch.class);
