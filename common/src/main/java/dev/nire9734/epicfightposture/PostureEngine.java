@@ -44,7 +44,8 @@ public final class PostureEngine<E> {
         if (entity == null || !host.isServerEntity(entity)) return false;
         PostureRuntimeState state = states.get(entity);
         return (state != null && state.postureState == PostureState.EXECUTING)
-                || host.hasActiveExecutionTask(entity);
+                || host.hasActiveExecutionTask(entity)
+                || host.hasIndependentExecutionPlayback(entity);
     }
 
     /** Direct-hit pressure from HP actually lost. */
@@ -164,6 +165,7 @@ public final class PostureEngine<E> {
         PostureRuntimeState state = states.get(entity);
         return state != null && state.postureState == PostureState.BROKEN
                 && !host.isExecuting(entity) && !host.hasActiveExecutionTask(entity)
+                && !host.hasIndependentExecutionPlayback(entity)
                 && host.isNeutralizeActive(entity);
     }
 
@@ -282,6 +284,7 @@ public final class PostureEngine<E> {
             if (state.brokenTicks < Integer.MAX_VALUE) state.brokenTicks++;
             return;
         }
+        host.traceExecutionPosture(entity, "GUARD_BREAK_PLAYBACK_" + outcome.name());
         if (outcome != NeutralizeWatchdog.Outcome.ENDED) {
             host.observeExecution(entity, "BROKEN_" + outcome.name());
         }

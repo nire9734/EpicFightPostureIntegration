@@ -340,6 +340,13 @@ public final class NeoForgePostureServerEvents {
         }
 
         @Override
+        public boolean hasIndependentExecutionPlayback(LivingEntity mob) {
+            boolean active = PostureExecutionEligibility.hasIndependentExecutionPlayback(getPatch(mob));
+            if (active) ExecutionTaskState.traceIndependentProtection(mob);
+            return active;
+        }
+
+        @Override
         public boolean isExecutionVictimAnimationActive(LivingEntity mob) {
             return PostureExecutionEligibility.isExecutionVictimAnimationActive(getPatch(mob));
         }

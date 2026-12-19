@@ -420,6 +420,13 @@ public final class PostureManager {
         }
 
         @Override
+        public boolean hasIndependentExecutionPlayback(LivingEntity entity) {
+            boolean active = PostureExecutionEligibility.hasIndependentExecutionPlayback(getPatch(entity));
+            if (active) ExecutionTaskState.traceIndependentProtection(entity);
+            return active;
+        }
+
+        @Override
         public boolean isExecutionVictimAnimationActive(LivingEntity entity) {
             return PostureExecutionEligibility.isExecutionVictimAnimationActive(getPatch(entity));
         }

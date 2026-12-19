@@ -135,6 +135,18 @@ public final class ExecutionTaskState {
         }
     }
 
+    private static final Map<LivingEntity, Integer> LAST_INDEPENDENT_TRACE = new WeakHashMap<>();
+
+    /** Rate limit pressure diagnostics to one record per victim per 20 ticks. */
+    public static void traceIndependentProtection(LivingEntity victim) {
+        int now = victim.tickCount;
+        Integer last = LAST_INDEPENDENT_TRACE.get(victim);
+        if (last == null || now - last >= 20 || now < last) {
+            LAST_INDEPENDENT_TRACE.put(victim, now);
+            tracePosture(victim, "INDEPENDENT_EXECUTION_PROTECTED");
+        }
+    }
+
     public static void tracePosture(LivingEntity victim, String stage) {
         HookGuard.run("execution posture trace", () -> {
             PlaybackLease lease = PLAYBACK.get(victim);

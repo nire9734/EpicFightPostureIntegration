@@ -27,6 +27,7 @@ class PostureEngineTest {
         boolean eligible = true;
         boolean executing;
         boolean activeTask;
+        boolean independentExecutionPlayback;
         boolean executionVictimAnimationActive;
         boolean executionExecutorAnimationActive;
         boolean neutralizeSucceeds = true;
@@ -54,6 +55,7 @@ class PostureEngineTest {
         @Override public boolean isEligible(Mob m) { return m.eligible && !m.blacklisted && m.alive; }
         @Override public boolean isExecuting(Mob m) { return m.executing; }
         @Override public boolean hasActiveExecutionTask(Mob m) { return m.activeTask; }
+        @Override public boolean hasIndependentExecutionPlayback(Mob m) { return m.independentExecutionPlayback; }
         @Override public boolean isExecutionVictimAnimationActive(Mob m) { return m.executionVictimAnimationActive; }
         @Override public boolean isExecutionPlaybackActive(Mob m) {
             return m.executionVictimAnimationActive || m.executionExecutorAnimationActive;
@@ -303,6 +305,41 @@ class PostureEngineTest {
         mob.executionVictimAnimationActive = false;
         tick(1);
         assertThirtyTickRecovery();
+    }
+
+    @Test
+    void independentExecutionRejectsDamageWithoutCeOwnershipOrStateAllocation() {
+        mob.independentExecutionPlayback = true;
+        assertFalse(engine.acceptsAttack(mob));
+        engine.applyAttack(mob, 100F, 100F, 99F, 100F);
+        engine.onParried(mob, false);
+        engine.onGuarded(mob, false);
+        assertFalse(engine.hasState(mob));
+        mob.independentExecutionPlayback = false;
+        assertTrue(engine.acceptsAttack(mob));
+    }
+
+    @Test
+    void independentExecutionAfterOrdinaryBreakCannotBeBrokenAgain() {
+        breakWithHits();
+        mob.independentExecutionPlayback = true;
+        assertFalse(engine.hasActiveConfirmedBreak(mob));
+        mob.neutralizeActive = false;
+        tick(1);
+        tick(30);
+        assertEquals(PostureState.NORMAL, state().postureState);
+        float before = state().current;
+        host.attackMultiplier = 100F;
+        assertFalse(engine.acceptsAttack(mob));
+        engine.applyAttack(mob, 100F, 100F, 99F, 100F);
+        engine.onParried(mob, false);
+        engine.onGuarded(mob, false);
+        assertEquals(before, state().current);
+        assertEquals(PostureState.NORMAL, state().postureState);
+        mob.independentExecutionPlayback = false;
+        assertTrue(engine.acceptsAttack(mob));
+        breakWithHits();
+        assertEquals(PostureState.BROKEN, state().postureState);
     }
 
     @Test

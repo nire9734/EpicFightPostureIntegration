@@ -155,6 +155,34 @@ public final class PostureExecutionEligibility {
         }
     }
 
+    // Class-based optional providers: no optional class linkage or animation-name
+    // heuristics. All weapons and mobs using the verified victim type are covered.
+    // Ordinary ActionAnimation/LongHitAnimation must not count as execution.
+    private static final Set<String> INDEPENDENT_VICTIM_TYPES = Set.of(
+            "net.corruptdog.cdm.api.animation.types.ExecutedAnimation");
+    private static final ClassValue<Boolean> INDEPENDENT_VICTIM_CLASS = new ClassValue<>() {
+        @Override protected Boolean computeValue(Class<?> type) {
+            for (Class<?> current = type; current != null; current = current.getSuperclass()) {
+                if (INDEPENDENT_VICTIM_TYPES.contains(current.getName())) return true;
+            }
+            return false;
+        }
+    };
+
+    /** Actual non-ended victim playback of an independently verified execution provider. */
+    public static boolean hasIndependentExecutionPlayback(LivingEntityPatch<?> patch) {
+        if (patch == null) return false;
+        try {
+            var player = patch.getAnimator().getPlayerFor(null);
+            if (player == null || player.isEnd()) return false;
+            var animation = player.getRealAnimation();
+            return available(animation) && INDEPENDENT_VICTIM_CLASS.get(animation.get().getClass());
+        } catch (RuntimeException | LinkageError failure) {
+            HookGuard.report("independent execution playback probe", failure);
+            return false;
+        }
+    }
+
     /** A live victim clip may outlast CE's task. Check playback rather than
      * estimating duration from totalTick or an animation asset's nominal length. */
     public static boolean isExecutionVictimAnimationActive(LivingEntityPatch<?> patch) {
