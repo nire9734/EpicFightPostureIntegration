@@ -9,6 +9,7 @@ final class PostureRuntimeState {
     float current;
     int brokenTicks;
     NeutralizeWatchdog neutralizeWatchdog;
+    NeutralizeWatchdog independentExecutionWatchdog;
     int regenDelay;
     int recoveryTicksRemaining;
     int postExecutionAnimationWaitTicks;
@@ -85,11 +86,13 @@ final class PostureRuntimeState {
         if (completedBreaks < Integer.MAX_VALUE) completedBreaks++;
         brokenTicks = 0;
         neutralizeWatchdog = new NeutralizeWatchdog();
+        independentExecutionWatchdog = null;
         postureState = PostureState.BROKEN;
     }
 
     void enterExecution() {
         neutralizeWatchdog = null;
+        independentExecutionWatchdog = null;
         postureState = PostureState.EXECUTING;
         current = 0.0F;
         postExecutionAnimationWaitTicks = 0;
@@ -103,6 +106,7 @@ final class PostureRuntimeState {
 
     void beginRecovery(int totalTicks) {
         neutralizeWatchdog = null;
+        independentExecutionWatchdog = null;
         postureState = PostureState.RECOVERING;
         current = 0.0F;
         recoveryTicksRemaining = totalTicks;

@@ -183,6 +183,24 @@ public final class PostureExecutionEligibility {
         }
     }
 
+    /** Sample independent victim playback without granting execution ownership or mutating the animator. */
+    public static NeutralizeWatchdog.Sample independentExecutionSample(LivingEntityPatch<?> patch) {
+        if (!hasIndependentExecutionPlayback(patch)) return NeutralizeWatchdog.Sample.inactive();
+        try {
+            var current = patch.getAnimator().getPlayerFor(null);
+            var play = current.getAnimation();
+            if (play == null || play.isEmpty()) return NeutralizeWatchdog.Sample.unknown();
+            var animation = play.get();
+            String phase = animation.getClass().getName() + ":" + play.registryName()
+                    + ":" + current.getRealAnimation().registryName();
+            return new NeutralizeWatchdog.Sample(true, false, phase,
+                    current.getElapsedTime(), animation.getTotalTime(), animation.isRepeat());
+        } catch (RuntimeException | LinkageError failure) {
+            HookGuard.report("independent execution progress observation", failure);
+            return NeutralizeWatchdog.Sample.unknown();
+        }
+    }
+
     /** A live victim clip may outlast CE's task. Check playback rather than
      * estimating duration from totalTick or an animation asset's nominal length. */
     public static boolean isExecutionVictimAnimationActive(LivingEntityPatch<?> patch) {

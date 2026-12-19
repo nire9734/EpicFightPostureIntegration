@@ -28,6 +28,7 @@ class PostureEngineTest {
         boolean executing;
         boolean activeTask;
         boolean independentExecutionPlayback;
+        boolean independentExecutionStalled;
         boolean executionVictimAnimationActive;
         boolean executionExecutorAnimationActive;
         boolean neutralizeSucceeds = true;
@@ -56,6 +57,10 @@ class PostureEngineTest {
         @Override public boolean isExecuting(Mob m) { return m.executing; }
         @Override public boolean hasActiveExecutionTask(Mob m) { return m.activeTask; }
         @Override public boolean hasIndependentExecutionPlayback(Mob m) { return m.independentExecutionPlayback; }
+        @Override public NeutralizeWatchdog.Sample independentExecutionSample(Mob m) {
+            if (!m.independentExecutionPlayback) return NeutralizeWatchdog.Sample.inactive();
+            return new NeutralizeWatchdog.Sample(true, false, "external", m.independentExecutionStalled ? 0F : m.tick / 20F, 120F, false);
+        }
         @Override public boolean isExecutionVictimAnimationActive(Mob m) { return m.executionVictimAnimationActive; }
         @Override public boolean isExecutionPlaybackActive(Mob m) {
             return m.executionVictimAnimationActive || m.executionExecutorAnimationActive;
@@ -326,8 +331,10 @@ class PostureEngineTest {
         assertFalse(engine.hasActiveConfirmedBreak(mob));
         mob.neutralizeActive = false;
         tick(1);
-        tick(30);
-        assertEquals(PostureState.NORMAL, state().postureState);
+        tick(130);
+        assertEquals(PostureState.BROKEN, state().postureState);
+        assertTrue(engine.snapshot(mob, false).broken());
+        assertFalse(engine.hasActiveConfirmedBreak(mob));
         float before = state().current;
         host.attackMultiplier = 100F;
         assertFalse(engine.acceptsAttack(mob));
@@ -335,11 +342,28 @@ class PostureEngineTest {
         engine.onParried(mob, false);
         engine.onGuarded(mob, false);
         assertEquals(before, state().current);
-        assertEquals(PostureState.NORMAL, state().postureState);
+        assertEquals(PostureState.BROKEN, state().postureState);
         mob.independentExecutionPlayback = false;
+        tick(1);
+        assertThirtyTickRecovery();
         assertTrue(engine.acceptsAttack(mob));
         breakWithHits();
         assertEquals(PostureState.BROKEN, state().postureState);
+    }
+
+    @Test
+    void stalledIndependentPlaybackReleasesRenderGrantWithoutAuthorizingDamage() {
+        breakWithHits();
+        mob.independentExecutionPlayback = true;
+        mob.independentExecutionStalled = true;
+        mob.neutralizeActive = false;
+        tick(201);
+        assertEquals(PostureState.RECOVERING, state().postureState);
+        assertFalse(engine.snapshot(mob, false).broken());
+        tick(30);
+        assertFalse(engine.acceptsAttack(mob));
+        mob.independentExecutionPlayback = false;
+        assertTrue(engine.acceptsAttack(mob));
     }
 
     @Test

@@ -347,6 +347,11 @@ public final class NeoForgePostureServerEvents {
         }
 
         @Override
+        public NeutralizeWatchdog.Sample independentExecutionSample(LivingEntity mob) {
+            return PostureExecutionEligibility.independentExecutionSample(getPatch(mob));
+        }
+
+        @Override
         public boolean isExecutionVictimAnimationActive(LivingEntity mob) {
             return PostureExecutionEligibility.isExecutionVictimAnimationActive(getPatch(mob));
         }

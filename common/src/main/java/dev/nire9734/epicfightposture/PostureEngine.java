@@ -276,6 +276,28 @@ public final class PostureEngine<E> {
         // Retain the existing break/render grant without adopting that task.
         if (host.hasActiveExecutionTask(entity)) return;
 
+        // A verified independent execution may take over the existing native
+        // neutralize clip. Retain only the already-owned render grant; do not
+        // pretend that an external execution is an adopted CE task.
+        if (host.hasIndependentExecutionPlayback(entity)) {
+            if (state.independentExecutionWatchdog == null) {
+                state.independentExecutionWatchdog = new NeutralizeWatchdog();
+                host.traceExecutionPosture(entity, "INDEPENDENT_RENDER_GRANT_RETAINED");
+            }
+            var external = state.independentExecutionWatchdog.tick(host.independentExecutionSample(entity));
+            if (external == NeutralizeWatchdog.Outcome.WAIT) return;
+            host.traceExecutionPosture(entity, "INDEPENDENT_RENDER_GRANT_" + external.name());
+            state.beginRecovery(PostureTuning.BREAK_RECOVERY_TICKS);
+            host.syncNow(entity);
+            return;
+        }
+        if (state.independentExecutionWatchdog != null) {
+            host.traceExecutionPosture(entity, "INDEPENDENT_RENDER_GRANT_ENDED");
+            state.beginRecovery(PostureTuning.BREAK_RECOVERY_TICKS);
+            host.syncNow(entity);
+            return;
+        }
+
         // A confirmed execution changes state synchronously, before this
         // ordinary-break watchdog can act. Never infer adoption from UUID alone.
         if (state.neutralizeWatchdog == null) state.neutralizeWatchdog = new NeutralizeWatchdog();

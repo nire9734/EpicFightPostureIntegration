@@ -427,6 +427,11 @@ public final class PostureManager {
         }
 
         @Override
+        public NeutralizeWatchdog.Sample independentExecutionSample(LivingEntity entity) {
+            return PostureExecutionEligibility.independentExecutionSample(getPatch(entity));
+        }
+
+        @Override
         public boolean isExecutionVictimAnimationActive(LivingEntity entity) {
             return PostureExecutionEligibility.isExecutionVictimAnimationActive(getPatch(entity));
         }

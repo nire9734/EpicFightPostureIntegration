@@ -36,6 +36,12 @@ public interface PostureHost<E> {
     /** Read-only evidence of an independent execution system; never adopts CE ownership. */
     default boolean hasIndependentExecutionPlayback(E entity) { return false; }
 
+    /** Playback progress for a verified independent victim animation, for render-grant retention. */
+    default NeutralizeWatchdog.Sample independentExecutionSample(E entity) {
+        return hasIndependentExecutionPlayback(entity) ? NeutralizeWatchdog.Sample.unknown()
+                : NeutralizeWatchdog.Sample.inactive();
+    }
+
     /** Whether a CE victim animation is still playing after a confirmed execution task. */
     boolean isExecutionVictimAnimationActive(E entity);
 
