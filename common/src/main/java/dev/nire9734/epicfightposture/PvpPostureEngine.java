@@ -25,6 +25,7 @@ public final class PvpPostureEngine<P> {
         Settings settings();
         boolean applyNeutralize(P player);
         boolean isGuardBreakActive(P player);
+        default boolean isGuardBreakPlayingForOwnership(P player) { return isGuardBreakActive(player); }
         boolean isBeingExecuted(P player);
     }
     // Restore only after a confirmed PvP break. Preserve the execution window.
@@ -57,7 +58,7 @@ public final class PvpPostureEngine<P> {
         if (!eligible(p)) return false;
         State s = states.get(p);
         return s != null && s.ownsBreak && !s.executionSeen
-                && !host.isBeingExecuted(p) && host.isGuardBreakActive(p);
+                && !host.isBeingExecuted(p) && host.isGuardBreakPlayingForOwnership(p);
     }
     public PostureEngine.SyncState snapshot(P p) {
         if (!eligible(p)) return null;

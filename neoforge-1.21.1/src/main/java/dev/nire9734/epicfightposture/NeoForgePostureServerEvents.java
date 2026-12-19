@@ -350,7 +350,7 @@ public final class NeoForgePostureServerEvents {
             LivingEntityPatch<?> patch = getPatch(mob);
             return patch != null && patch.isInitialized() && !(patch instanceof CEHumanoidPatch)
                     && PostureExecutionEligibility.hasDistinctNeutralize(patch)
-                    && PostureExecutionEligibility.isGuardBreakActive(patch);
+                    && PostureExecutionEligibility.isGuardBreakPlaying(patch);
         }
 
         @Override

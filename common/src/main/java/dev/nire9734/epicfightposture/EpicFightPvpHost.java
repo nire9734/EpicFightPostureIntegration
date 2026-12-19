@@ -101,6 +101,10 @@ public final class EpicFightPvpHost implements PvpPostureEngine.Host<Player> {
         }
     }
 
+    @Override public boolean isGuardBreakPlayingForOwnership(Player player) {
+        return PostureExecutionEligibility.isGuardBreakPlaying(patch(player));
+    }
+
     @Override public boolean isBeingExecuted(Player player) {
         try {
             return ExecutionHandler.isExecutingTarget(player, player);

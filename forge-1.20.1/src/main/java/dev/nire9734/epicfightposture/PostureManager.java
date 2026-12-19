@@ -412,7 +412,7 @@ public final class PostureManager {
             LivingEntityPatch<?> patch = getPatch(entity);
             return patch != null && patch.isInitialized() && !(patch instanceof CEHumanoidPatch)
                     && PostureExecutionEligibility.hasDistinctNeutralize(patch)
-                    && PostureExecutionEligibility.isGuardBreakActive(patch);
+                    && PostureExecutionEligibility.isGuardBreakPlaying(patch);
         }
 
         @Override

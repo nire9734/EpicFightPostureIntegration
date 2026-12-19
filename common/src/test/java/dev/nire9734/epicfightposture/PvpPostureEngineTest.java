@@ -5,7 +5,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class PvpPostureEngineTest {
     static final class Fighter {
         float armor, stamina=15, max=15;
-        boolean alive=true, stunned, executed;
+        boolean alive=true, stunned, executed, stunEnded;
     }
     static final class Host implements PvpPostureEngine.Host<Fighter> {
         boolean enabled=true, rejectNeutralize;
@@ -20,6 +20,7 @@ class PvpPostureEngineTest {
         public PvpPostureEngine.Settings settings(){return settings;}
         public boolean applyNeutralize(Fighter p){if(rejectNeutralize)return false;p.stunned=true;return true;}
         public boolean isGuardBreakActive(Fighter p){return p.stunned;}
+        public boolean isGuardBreakPlayingForOwnership(Fighter p){return p.stunned&&!p.stunEnded;}
         public boolean isBeingExecuted(Fighter p){return p.executed;}
     }
     @Test void externalExecutionArbitrationRequiresAdoptedActivePvpBreak(){
@@ -30,6 +31,7 @@ class PvpPostureEngineTest {
         e.tick(a);assertTrue(e.ownsActiveGuardBreak(a));assertEquals(0F,a.stamina);
         h.enabled=false;assertFalse(e.ownsActiveGuardBreak(a));h.enabled=true;
         a.alive=false;assertFalse(e.ownsActiveGuardBreak(a));a.alive=true;
+        a.stunEnded=true;assertFalse(e.ownsActiveGuardBreak(a));a.stunEnded=false;
         a.stunned=false;assertFalse(e.ownsActiveGuardBreak(a));
         e.tick(a);a.stunned=true;assertFalse(e.ownsActiveGuardBreak(a));
         e.forget(a);assertFalse(e.ownsActiveGuardBreak(a));

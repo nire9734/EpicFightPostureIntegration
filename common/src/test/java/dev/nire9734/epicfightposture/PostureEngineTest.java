@@ -30,6 +30,7 @@ class PostureEngineTest {
         boolean neutralizeSucceeds = true;
         boolean neutralizeActive;
         boolean neutralizeStalled;
+        boolean neutralizeEnded;
         boolean usingItem = true;
     }
 
@@ -61,6 +62,9 @@ class PostureEngineTest {
             return m.neutralizeSucceeds ? NeutralizeResult.success() : NeutralizeResult.failure("STUN_NOT_APPLIED");
         }
         @Override public boolean isNeutralizeActive(Mob m) { return m.neutralizeActive; }
+        @Override public boolean isNeutralizeActiveForOwnership(Mob m) {
+            return m.neutralizeActive && !m.neutralizeEnded;
+        }
         @Override public NeutralizeWatchdog.Sample neutralizeSample(Mob m) {
             return m.neutralizeActive ? new NeutralizeWatchdog.Sample(true, false, "clip",
                     m.neutralizeStalled ? 0F : m.tick * .01F, 1000F, false) : NeutralizeWatchdog.Sample.inactive();
@@ -151,6 +155,9 @@ class PostureEngineTest {
         mob.alive = false;
         assertFalse(engine.ownsActiveGuardBreak(mob));
         mob.alive = true;
+        mob.neutralizeEnded = true; // current animation reference may still identify a break
+        assertFalse(engine.ownsActiveGuardBreak(mob));
+        mob.neutralizeEnded = false;
         mob.neutralizeActive = false; // before next tick
         assertFalse(engine.ownsActiveGuardBreak(mob));
         tick(1);

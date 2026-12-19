@@ -131,6 +131,20 @@ public final class PostureExecutionEligibility {
         }
     }
 
+    /** Stricter read-only check for external arbitration: do not claim an ended clip
+     * in the interval before the next Posture tick releases ownership. */
+    public static boolean isGuardBreakPlaying(LivingEntityPatch<?> patch) {
+        if (patch == null) return false;
+        try {
+            var current = patch.getAnimator().getPlayerFor(null);
+            return current != null && !current.isEnd()
+                    && ExecutionHandler.isTargetGuardBreak(current.getRealAnimation(), patch);
+        } catch (RuntimeException | LinkageError failure) {
+            HookGuard.report("external guard-break playback detection", failure);
+            return false;
+        }
+    }
+
     /** Inspect native playback without invoking modifiers or changing its state. */
     public static NeutralizeWatchdog.Sample neutralizeSample(LivingEntityPatch<?> patch) {
         if (patch == null) return NeutralizeWatchdog.Sample.inactive();
