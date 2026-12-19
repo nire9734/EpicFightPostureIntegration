@@ -16,6 +16,7 @@
     "PvpStaminaRegenerationMixin",
     "ExecutionTaskRegistrationMixin",
     "ExecutionTaskStartMixin",
+    "ResurrectionExecutionMixin",
     "ExecutionYawProtectionMixin",
     "LivingEntityDamageObservationMixin",
     "PlayerDamageObservationMixin",

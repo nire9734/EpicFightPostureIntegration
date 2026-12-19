@@ -128,6 +128,52 @@ class PostureEngineTest {
     }
 
     @Test
+    void externalExecutionArbitrationRequiresConfirmedActiveOwnedBreak() {
+        assertFalse(engine.ownsActiveGuardBreak(null));
+        mob.neutralizeActive = true; // native break with no EFPI state
+        assertFalse(engine.ownsActiveGuardBreak(mob));
+        assertFalse(engine.hasState(mob));
+        mob.neutralizeActive = false;
+        engine.applyAttack(mob, 20F, 20F, 1F, 3F);
+        mob.neutralizeActive = true; // native break with ordinary posture damage
+        assertFalse(engine.ownsActiveGuardBreak(mob));
+        mob.neutralizeActive = false;
+        breakWithHits();
+        assertTrue(engine.ownsActiveGuardBreak(mob));
+        int syncs = host.syncs;
+        int events = host.events.size();
+        assertTrue(engine.ownsActiveGuardBreak(mob));
+        assertEquals(syncs, host.syncs);
+        assertEquals(events, host.events.size());
+        mob.blacklisted = true;
+        assertFalse(engine.ownsActiveGuardBreak(mob));
+        mob.blacklisted = false;
+        mob.alive = false;
+        assertFalse(engine.ownsActiveGuardBreak(mob));
+        mob.alive = true;
+        mob.neutralizeActive = false; // before next tick
+        assertFalse(engine.ownsActiveGuardBreak(mob));
+        tick(1);
+        mob.neutralizeActive = true; // unrelated native break during recovery
+        assertFalse(engine.ownsActiveGuardBreak(mob));
+        engine.forget(mob, false);
+        assertFalse(engine.ownsActiveGuardBreak(mob));
+    }
+
+    @Test
+    void externalExecutionArbitrationExcludesFailedBreakAndConfirmedExecution() {
+        mob.neutralizeSucceeds = false;
+        breakWithHits();
+        assertFalse(engine.ownsActiveGuardBreak(mob));
+        engine.forget(mob, false);
+        mob.neutralizeSucceeds = true;
+        breakWithHits();
+        assertTrue(engine.ownsActiveGuardBreak(mob));
+        engine.onExecutionConfirmed(mob);
+        assertFalse(engine.ownsActiveGuardBreak(mob));
+    }
+
+    @Test
     void attackReducesPostureAndSynchronizes() {
         engine.applyAttack(mob, 20.0F, 20.0F, 4.0F, 3.0F);
         assertNotNull(state());

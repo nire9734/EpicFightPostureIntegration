@@ -111,6 +111,19 @@ public final class PostureManager {
         }
     }
 
+    /** Logical-server-only arbitration for Resurrection's optional execution hook. */
+    public static boolean suppressResurrectionExecution(Player actor, Entity target) {
+        if (!(actor instanceof net.minecraft.server.level.ServerPlayer)
+                || !(target instanceof LivingEntity living) || actor == target
+                || !(actor.level() instanceof net.minecraft.server.level.ServerLevel level)
+                || living.level() != level || !level.getServer().isSameThread()
+                || living.isRemoved() || !PostureServerConfig.acceptedFlag("RESURRECTION_EXECUTION_COMPATIBILITY")) {
+            return false;
+        }
+        return living instanceof Player player ? PVP.ownsActiveGuardBreak(player)
+                : ENGINE.ownsActiveGuardBreak(living);
+    }
+
     public static EpicFightDefenseHooks defenseHooks() { return DEFENSE; }
 
     /** Successful parries are routed through the same shared defense adapter. */
@@ -391,6 +404,15 @@ public final class PostureManager {
             LivingEntityPatch<?> patch = getPatch(entity);
             return hasNeutralizeAnimation(patch) ? PostureExecutionEligibility.neutralizeSample(patch)
                     : NeutralizeWatchdog.Sample.inactive();
+        }
+
+        @Override
+        public boolean isNeutralizeActiveForOwnership(LivingEntity entity) {
+            // Ownership queries must not install or repair a datapack animation.
+            LivingEntityPatch<?> patch = getPatch(entity);
+            return patch != null && patch.isInitialized() && !(patch instanceof CEHumanoidPatch)
+                    && PostureExecutionEligibility.hasDistinctNeutralize(patch)
+                    && PostureExecutionEligibility.isGuardBreakActive(patch);
         }
 
         @Override

@@ -22,6 +22,30 @@ class PvpPostureEngineTest {
         public boolean isGuardBreakActive(Fighter p){return p.stunned;}
         public boolean isBeingExecuted(Fighter p){return p.executed;}
     }
+    @Test void externalExecutionArbitrationRequiresAdoptedActivePvpBreak(){
+        var h=new Host();var e=new PvpPostureEngine<Fighter>(h);var a=new Fighter();
+        a.stunned=true;assertFalse(e.ownsActiveGuardBreak(a));
+        a.stunned=false;a.stamina=.1F;e.onParried(a,1.8F,false);
+        assertFalse(e.ownsActiveGuardBreak(a)); // pending only
+        e.tick(a);assertTrue(e.ownsActiveGuardBreak(a));assertEquals(0F,a.stamina);
+        h.enabled=false;assertFalse(e.ownsActiveGuardBreak(a));h.enabled=true;
+        a.alive=false;assertFalse(e.ownsActiveGuardBreak(a));a.alive=true;
+        a.stunned=false;assertFalse(e.ownsActiveGuardBreak(a));
+        e.tick(a);a.stunned=true;assertFalse(e.ownsActiveGuardBreak(a));
+        e.forget(a);assertFalse(e.ownsActiveGuardBreak(a));
+    }
+    @Test void externalExecutionArbitrationExcludesPvpExecutionAndExpiredOwnership(){
+        var e=new PvpPostureEngine<Fighter>(new Host());var a=new Fighter();
+        a.stamina=.2F;e.afterGuardPayment(a,.2F,false,true);
+        a.stunned=true;assertFalse(e.ownsActiveGuardBreak(a)); // not yet adopted
+        e.tick(a);assertTrue(e.ownsActiveGuardBreak(a));
+        a.executed=true;assertFalse(e.ownsActiveGuardBreak(a));e.tick(a);
+        a.executed=false;assertFalse(e.ownsActiveGuardBreak(a));
+        var b=new Fighter();b.stamina=.1F;e.onParried(b,1.8F,false);e.tick(b);
+        assertTrue(e.ownsActiveGuardBreak(b));
+        for(int i=0;i<PvpPostureEngine.MAX_OWNED_BREAK_TICKS;i++)e.tick(b);
+        assertFalse(e.ownsActiveGuardBreak(b));
+    }
     @Test void readOnlySnapshotAndEligibilityNeverLockPveRecovery(){
         var e=new PvpPostureEngine<Fighter>(new Host());var a=new Fighter();
         assertTrue(e.accepts(a));e.snapshot(a);

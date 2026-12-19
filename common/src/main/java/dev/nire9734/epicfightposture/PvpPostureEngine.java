@@ -52,6 +52,13 @@ public final class PvpPostureEngine<P> {
                 && s.recoveryTicks <= 0))
                 && !host.isGuardBreakActive(p) && !host.isBeingExecuted(p);
     }
+    /** Only an adopted EFPI PvP break, not pending cost, native-only stun or wakeup. */
+    public boolean ownsActiveGuardBreak(P p) {
+        if (!eligible(p)) return false;
+        State s = states.get(p);
+        return s != null && s.ownsBreak && !s.executionSeen
+                && !host.isBeingExecuted(p) && host.isGuardBreakActive(p);
+    }
     public PostureEngine.SyncState snapshot(P p) {
         if (!eligible(p)) return null;
         State s = states.get(p);
