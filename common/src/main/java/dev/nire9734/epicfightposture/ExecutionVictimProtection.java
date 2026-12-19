@@ -4,6 +4,7 @@ import java.lang.ref.WeakReference;
 import java.util.Map;
 import java.util.WeakHashMap;
 import java.util.function.BooleanSupplier;
+import java.util.function.BiConsumer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
@@ -30,6 +31,15 @@ import org.slf4j.LoggerFactory;
 public final class ExecutionVictimProtection {
     private static final Logger LOGGER = LoggerFactory.getLogger("EFPI Execution Protection");
     private static volatile boolean armed;
+    private static BiConsumer<LivingEntity, Boolean> sync = (victim, active) -> {};
+
+    public static void installSync(BiConsumer<LivingEntity, Boolean> sink) {
+        sync = sink;
+    }
+
+    private static void publish(LivingEntity victim, boolean active) {
+        if (server(victim)) HookGuard.run("execution protection sync", () -> sync.accept(victim, active));
+    }
     private static final Map<LivingEntity, Lease> VICTIMS = new WeakHashMap<>();
     private static final Map<LivingEntity, Lease> EXECUTORS = new WeakHashMap<>();
     private record GoalFrame(Mob mob, GoalSelector selector) {}
@@ -42,6 +52,7 @@ public final class ExecutionVictimProtection {
         final String victimClip, executorClip;
         final ExecutionVictimWindow window;
         int reported;
+        long lastSync = Long.MIN_VALUE;
 
         Lease(ExecutionTask task, LivingEntity victim, LivingEntity executor,
                 String victimClip, String executorClip, int declaredTicks) {
@@ -77,13 +88,18 @@ public final class ExecutionVictimProtection {
             VICTIMS.put(victim, lease);
             EXECUTORS.put(executor, lease);
             armed = true;
+            lease.lastSync = victim.level().getGameTime();
+            publish(victim, true);
         });
     }
 
     private static void release(Lease lease) {
         if (lease == null) return;
         LivingEntity victim = lease.victim.get(), executor = lease.executor.get();
-        if (victim != null && VICTIMS.get(victim) == lease) VICTIMS.remove(victim);
+        if (victim != null && VICTIMS.get(victim) == lease) {
+            VICTIMS.remove(victim);
+            publish(victim, false);
+        }
         if (executor != null && EXECUTORS.get(executor) == lease) EXECUTORS.remove(executor);
         armed = !VICTIMS.isEmpty();
     }
@@ -136,10 +152,20 @@ public final class ExecutionVictimProtection {
                 action, mob.getType(), mob.getId(), mob.tickCount);
     }
 
+    static void reportIndependent(Mob mob, int flag, String action) {
+        reportOnce(mob, flag, action);
+    }
+
     /** Refresh expiry even when the target has no Posture state. */
     public static void tick(LivingEntity entity) {
         if (!armed || !server(entity) || !VICTIMS.containsKey(entity)) return;
-        active(entity);
+        if (!active(entity)) return;
+        Lease lease = VICTIMS.get(entity);
+        long now = entity.level().getGameTime();
+        if (lease != null && now - lease.lastSync >= 10) {
+            lease.lastSync = now;
+            publish(entity, true);
+        }
     }
 
     /** Attacker attribution is authoritative; only use a projectile owner as a fallback. */

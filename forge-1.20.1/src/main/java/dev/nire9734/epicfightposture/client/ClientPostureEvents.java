@@ -30,12 +30,14 @@ public final class ClientPostureEvents {
         }
         Entity entity = event.getEntity();
         ClientPostureStore.remove(entity.getId(), entity.getUUID());
+        ClientExecutionProtection.remove(entity.getId(), entity.getUUID());
     }
 
     @SubscribeEvent
     public static void onLevelUnload(LevelEvent.Unload event) {
         if (event.getLevel().isClientSide()) {
             ClientPostureStore.clear();
+            ClientExecutionProtection.clear();
         }
     }
 
@@ -47,6 +49,7 @@ public final class ClientPostureEvents {
     @SubscribeEvent
     public static void onLoggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
         ClientPostureStore.clear();
+        ClientExecutionProtection.clear();
         PostureServerConfig.clearRemoteSnapshot();
         ServerVersionNotice.clear();
     }

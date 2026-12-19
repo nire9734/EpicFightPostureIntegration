@@ -2,6 +2,8 @@ package dev.nire9734.epicfightposture.sync;
 
 import dev.nire9734.epicfightposture.EpicFightPostureIntegration;
 import dev.nire9734.epicfightposture.HookGuard;
+import dev.nire9734.epicfightposture.ExecutionVictimProtection;
+import dev.nire9734.epicfightposture.network.ExecutionProtectionPacket;
 import dev.nire9734.epicfightposture.PostureEngine;
 import dev.nire9734.epicfightposture.PostureManager;
 import dev.nire9734.epicfightposture.PostureTuning;
@@ -85,6 +87,8 @@ public final class PostureSyncEvents {
         // Initialize the client's HUD even before the first attack. The
         // pristine snapshot does not create a ticking server combat state.
         HookGuard.run("start tracking", () -> {
+            if (ExecutionVictimProtection.active(livingEntity))
+                BridgeNetwork.sendPlayer(player, new ExecutionProtectionPacket(livingEntity.getId(), livingEntity.getUUID(), true));
             Snapshot snapshot = snapshot(livingEntity, true);
             if (snapshot != null) {
                 BridgeNetwork.sendPlayer(player, packet(livingEntity, snapshot, true));

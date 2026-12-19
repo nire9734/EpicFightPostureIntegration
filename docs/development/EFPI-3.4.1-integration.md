@@ -83,3 +83,52 @@ ray distance/occlusion ordering tests. Live verification on both loaders:
 OP2 success, non-OP denial, player-only source, near/32/>32-block target,
 wall occlusion, two aligned mobs, unsupported/dead/executing/broken targets,
 zero HP loss, HUD synchronization and normal CE execution after the break.
+
+
+## EXEC.MOTION / EXEC.EFFECT — independent action boundary
+
+Baseline 35aeaa856132f6866b4252d79cef27608cdcbcfe. Live Forge 1.20.1
+integration.4: three CE executions confirmed for Possessed Paladin; user
+reports no HP loss, but native jump and sweep effects continued. No
+animation playback correction in this change.
+
+Static inspection Legendary Monsters 2.2.4: PossessedPaladinEntity.aiStep calls
+UpdateWithAttack on both sides. That method and jumpTowardsPosition use
+setDeltaMovement(Vec3/DDD); m_20256_/m_20334_ are the two setters, not push.
+createSweep and UpdateWithAttack call Level.addParticle with registered
+legendary_monsters:soul_sweep and soul_sweep_red. CE ExecutionTask inspected
+Forge 2.3.8.1 / NeoForge 2.3.8; do not intercept position, teleport, move or
+root motion. Both MC mappings expose Level.guardEntityTick, velocity setters,
+push, and particle methods.
+
+- Wrap the actual level tick dispatch, not a base Mob tick. Scope an exact
+  protected Mob and unwind even on throw; nested unprotected dispatch clears
+  the frame. Caller proof uses only a bounded class/method stack on matching
+  protected tick actions: direct mod entity hierarchy, vanilla entity tick
+  chain and level tick dispatch. Unknown helper/goal/event/animation callbacks
+  are deliberately not suppressed. No external forces or other actor writes.
+- Cancel only independent acceleration/redirect at velocity setters and
+  impulse APIs. Permit damping/stop; no velocity clearing, positional lock,
+  custom attack state writes, Goal changes or whole-tick cancellation. Existing
+  damage protection unchanged.
+- Direct owner-proven new Projectile addFreshEntity only, no generic custom
+  spell entity deletion. Exact audited attack particle IDs from bundled
+  efpi/attack_particles.txt; no Java dependency on Legendary Monsters and
+  no wildcard classification. Source-side only, never cancel received
+  particle packets or proximity-based effects. Unknown particle IDs remain.
+- Add separate server-confirmed protection message, entity ID + UUID,
+  immediate start/release, 10-server-tick heartbeat, start-tracking snapshot,
+  2-second client safety expiry, unload/leave/logout cleanup. No use of HUD
+  broken flag and no animation change. Protocol epoch advances to 3.4.1:
+  update server and client together; old 3.4.0–integration.4 network peers
+  incompatible. No saved-world format change.
+- Optional Mixin call sites require=0; actual application, runtime origin
+  proofs and visual results still require live verification. Logs report
+  server independent velocity/projectile/particle cancellation once per
+  lease. Client-only particle suppression reports once per local grant (side=client).
+- Validate Paladin and Cumulonimbus, normal AI and phase progression after
+  release, player/CE placement, third-party impacts, normal and force
+  execution, nonlethal tail, unrelated phase particles, new projectile
+  owner and unknown spell effects, same/different level, reentrant tick,
+  two clients (tracking joins), disconnect, and both loaders. Verify
+  old/new network mismatch cleanly, not world migration.

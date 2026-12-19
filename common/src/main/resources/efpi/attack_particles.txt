@@ -1,0 +1,4 @@
+# Audited attack-only sources. Unknown IDs intentionally remain visible.
+# Legendary Monsters 2.2.4, PossessedPaladinEntity.createSweep / UpdateWithAttack.
+legendary_monsters:soul_sweep
+legendary_monsters:soul_sweep_red

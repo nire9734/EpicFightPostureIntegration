@@ -14,6 +14,9 @@
     "ExecutionTaskStartMixin",
     "ResurrectionExecutionMixin",
     "ExecutionVictimAiMixin",
+    "ExecutionIndependentTickMixin",
+    "ExecutionIndependentVelocityMixin",
+    "ExecutionIndependentServerEffectsMixin",
     "ExecutionVictimGoalMixin",
     "ExecutionYawProtectionMixin"
   ],
@@ -21,6 +24,7 @@
     "defaultRequire": 1
   },
   "client": [
+    "ExecutionIndependentClientEffectsMixin",
     "NeoForgeHealthBarMixin",
     "NeoForgeComputeShaderProviderRuntimeMeshMixin",
     "NeoForgeEntityRenderDispatcherAccessor",

@@ -3,6 +3,8 @@ package dev.nire9734.epicfightposture.neoforge.network;
 import java.util.Map;
 import java.util.WeakHashMap;
 import dev.nire9734.epicfightposture.HookGuard;
+import dev.nire9734.epicfightposture.ExecutionVictimProtection;
+import dev.nire9734.epicfightposture.client.ClientExecutionProtection;
 import dev.nire9734.epicfightposture.NeoForgePostureServerEvents;
 import dev.nire9734.epicfightposture.PostureEngine;
 import dev.nire9734.epicfightposture.PostureTuning;
@@ -31,6 +33,8 @@ public final class NeoForgePostureSync {
     public static synchronized void register() {
         if (registered) return;
         registered = true;
+        ExecutionVictimProtection.installSync((victim, active) -> PacketDistributor.sendToPlayersTrackingEntityAndSelf(
+                victim, new ExecutionProtectionPayload(victim.getId(), victim.getUUID(), active)));
         NeoForge.EVENT_BUS.addListener(PlayerEvent.StartTracking.class,
                 event -> HookGuard.run("start tracking", () -> onStartTracking(event)));
         NeoForge.EVENT_BUS.addListener(NeoForgePostureSync::onLeave);
@@ -65,6 +69,8 @@ public final class NeoForgePostureSync {
     private static void onStartTracking(PlayerEvent.StartTracking event) {
         if (!(event.getEntity() instanceof ServerPlayer player) ||
                 !(event.getTarget() instanceof LivingEntity mob)) return;
+        if (ExecutionVictimProtection.active(mob))
+            PacketDistributor.sendToPlayer(player, new ExecutionProtectionPayload(mob.getId(), mob.getUUID(), true));
         PostureEngine.SyncState state = NeoForgePostureServerEvents.stateForTracking(mob);
         if (state != null) {
             Snapshot snapshot = new Snapshot(state.current(), state.max(), state.broken());
@@ -76,6 +82,7 @@ public final class NeoForgePostureSync {
         if (!(event.getEntity() instanceof LivingEntity mob)) return;
         if (event.getLevel().isClientSide()) {
             ClientPostureStore.remove(mob.getId(), mob.getUUID());
+            ClientExecutionProtection.remove(mob.getId(), mob.getUUID());
         } else {
             LAST.remove(mob);
             NeoForgePostureServerEvents.forget(mob);

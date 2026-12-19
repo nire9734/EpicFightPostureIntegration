@@ -1,6 +1,8 @@
 package dev.nire9734.epicfightposture.neoforge.client;
 
 import dev.nire9734.epicfightposture.client.ClientPostureStore;
+import dev.nire9734.epicfightposture.client.ClientExecutionProtection;
+import net.neoforged.neoforge.event.level.LevelEvent;
 import dev.nire9734.epicfightposture.client.ServerVersionNotice;
 import dev.nire9734.epicfightposture.neoforge.network.NeoForgeServerVersionPayload;
 import net.minecraft.ChatFormatting;
@@ -25,8 +27,14 @@ public final class NeoForgePostureClientEvents {
     @SubscribeEvent
     public static void onLogout(ClientPlayerNetworkEvent.LoggingOut event) {
         ClientPostureStore.clear();
+        ClientExecutionProtection.clear();
         NeoForgeServerSettings.clearRemoteSnapshot();
         ServerVersionNotice.clear();
+    }
+
+    @SubscribeEvent
+    public static void onLevelUnload(LevelEvent.Unload event) {
+        if (event.getLevel().isClientSide()) ClientExecutionProtection.clear();
     }
 
     /** Shows the one-line version notice once the chat is available after login. */

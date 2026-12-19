@@ -19,6 +19,9 @@
     "ExecutionTaskStartMixin",
     "ResurrectionExecutionMixin",
     "ExecutionVictimAiMixin",
+    "ExecutionIndependentTickMixin",
+    "ExecutionIndependentVelocityMixin",
+    "ExecutionIndependentServerEffectsMixin",
     "ExecutionVictimGoalMixin",
     "ExecutionYawProtectionMixin",
     "LivingEntityDamageObservationMixin",
@@ -26,6 +29,7 @@
     "HealthDataCommitMixin"
   ],
   "client": [
+    "client.ExecutionIndependentClientEffectsMixin",
     "client.BridgeHealthBarMixin",
     "client.ComputeShaderProviderRuntimeMeshMixin",
     "client.GeoArmorRendererInvoker",

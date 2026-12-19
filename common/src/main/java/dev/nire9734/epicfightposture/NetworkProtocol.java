@@ -8,7 +8,7 @@ package dev.nire9734.epicfightposture;
  * unchanged; the wording does not promise compatibility across future epochs.
  */
 public final class NetworkProtocol {
-    public static final String VERSION = "mod 3.4.0 or later";
+    public static final String VERSION = "mod 3.4.1 or later";
 
     private NetworkProtocol() {
     }
