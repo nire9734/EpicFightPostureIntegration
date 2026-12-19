@@ -55,6 +55,8 @@ sourceSets {
             include 'dev/nire9734/epicfightposture/GuardPosturePolicy.java'
             include 'dev/nire9734/epicfightposture/CompatibilityImpactPolicy.java'
             include 'dev/nire9734/epicfightposture/AutomaticPatchSafety.java'
+            include 'dev/nire9734/epicfightposture/MoreHitboxesMultipartCompatibility.java'
+            include 'dev/nire9734/epicfightposture/PatchAdmissionDiagnostics.java'
             include 'dev/nire9734/epicfightposture/PatchInitialization.java'
             include 'dev/nire9734/epicfightposture/PostureConfigEntries.java'
             include 'dev/nire9734/epicfightposture/ServerSettingsBudget.java'
