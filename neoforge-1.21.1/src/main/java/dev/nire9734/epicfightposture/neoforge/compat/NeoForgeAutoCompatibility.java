@@ -2,6 +2,7 @@ package dev.nire9734.epicfightposture.neoforge.compat;
 
 import com.mojang.logging.LogUtils;
 import dev.nire9734.epicfightposture.AutomaticPatchSafety;
+import dev.nire9734.epicfightposture.MoreHitboxesMultipartCompatibility;
 import dev.nire9734.epicfightposture.compat.humanoid.RendererDiscoveryRuntime;
 import dev.nire9734.epicfightposture.compat.humanoid.RendererDiscoveryStore;
 import dev.nire9734.epicfightposture.neoforge.NeoForgeServerSettings;
@@ -54,7 +55,7 @@ public final class NeoForgeAutoCompatibility {
     private static final Map<EntityType<?>, AssetAccessor<? extends Armature>> RUNTIME_ARMATURES = new IdentityHashMap<>();
     private static final ClassValue<Boolean> STRUCTURAL_MULTIPART = new ClassValue<>() {
         @Override protected Boolean computeValue(Class<?> type) {
-            return AutomaticPatchSafety.hasCustomMultipartContract(type, Entity.class);
+            return MoreHitboxesMultipartCompatibility.hasCustomMultipartContract(type, Entity.class, Mob.class);
         }
     };
     private static boolean subscribed;

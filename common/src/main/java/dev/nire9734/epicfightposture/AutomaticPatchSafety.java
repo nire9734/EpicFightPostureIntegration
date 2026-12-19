@@ -1,8 +1,9 @@
 package dev.nire9734.epicfightposture;
 
-import java.util.function.BooleanSupplier;
-import java.util.function.Supplier;
 import java.lang.reflect.Method;
+import java.util.function.BooleanSupplier;
+import java.util.function.Predicate;
+import java.util.function.Supplier;
 
 /**
  * Entity-instance safety gate shared by Forge and NeoForge automatic patches.
@@ -21,26 +22,47 @@ public final class AutomaticPatchSafety {
      * are assigned; overriding the contract is therefore a conservative veto.
      */
     public static boolean hasCustomMultipartContract(Class<?> entityClass, Class<?> baseEntityClass) {
+        return hasCustomMultipartContract(entityClass, baseEntityClass, null, null, null);
+    }
+
+    /**
+     * A verified shared-class bridge may install both methods on every mob
+     * even though only entities implementing its marker actually own parts.
+     * Accept that narrow case, not arbitrary overrides: the exact declaring
+     * class, both method origins and the marker contract must be known.
+     * A marker implementation is unsafe even when its parts are uninitialized.
+     */
+    static boolean hasCustomMultipartContract(Class<?> entityClass, Class<?> baseEntityClass,
+                                              Class<?> sharedOwner, Class<?> multipartMarker,
+                                              Predicate<Method> verifiedSharedMethod) {
         if (entityClass == null || baseEntityClass == null
                 || !baseEntityClass.isAssignableFrom(entityClass)) return true;
         try {
-            return overridesMethod(entityClass, baseEntityClass, "isMultipartEntity")
-                    || overridesMethod(entityClass, baseEntityClass, "getParts");
+            if (multipartMarker != null && multipartMarker.isAssignableFrom(entityClass)) return true;
+            Method multipart = publicMethod(entityClass, "isMultipartEntity");
+            Method parts = publicMethod(entityClass, "getParts");
+            boolean customMultipart = owner(multipart) != owner(publicMethod(baseEntityClass, "isMultipartEntity"));
+            boolean customParts = owner(parts) != owner(publicMethod(baseEntityClass, "getParts"));
+            if (!customMultipart && !customParts) return false;
+
+            return !(customMultipart && customParts
+                    && sharedOwner != null && owner(multipart) == sharedOwner && owner(parts) == sharedOwner
+                    && sharedOwner != baseEntityClass && baseEntityClass.isAssignableFrom(sharedOwner)
+                    && multipartMarker != null && multipartMarker.isInterface()
+                    && verifiedSharedMethod != null
+                    && verifiedSharedMethod.test(multipart) && verifiedSharedMethod.test(parts));
         } catch (RuntimeException | LinkageError failure) {
             return true;
         }
     }
 
-    private static boolean overridesMethod(Class<?> entityClass, Class<?> baseClass, String name) {
-        Class<?> baseOwner = ownerOfPublicMethod(baseClass, name);
-        Class<?> entityOwner = ownerOfPublicMethod(entityClass, name);
-        return entityOwner != baseOwner;
+    private static Class<?> owner(Method method) {
+        return method == null ? null : method.getDeclaringClass();
     }
 
-    private static Class<?> ownerOfPublicMethod(Class<?> type, String name) {
+    private static Method publicMethod(Class<?> type, String name) {
         try {
-            Method method = type.getMethod(name);
-            return method.getDeclaringClass();
+            return type.getMethod(name);
         } catch (NoSuchMethodException absent) {
             return null;
         }
