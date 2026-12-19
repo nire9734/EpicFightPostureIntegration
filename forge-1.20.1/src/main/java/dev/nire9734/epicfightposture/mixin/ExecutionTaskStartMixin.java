@@ -41,6 +41,7 @@ public abstract class ExecutionTaskStartMixin implements ExecutionTaskState.Task
                     ExecutionTaskState.trace(task, "CONFIRMED");
                     if (efpi$committed) return;
                     efpi$committed = true;
+                    ExecutionTaskState.rememberConfirmed(task);
                     ExecutionYawProtection.confirmed(target);
                     PostureManager.onExecutionConfirmed(target);
                 }),

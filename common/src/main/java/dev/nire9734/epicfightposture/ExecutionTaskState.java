@@ -7,6 +7,9 @@ import net.shelmarow.combat_evolution.execution.ExecutionTask;
 import net.shelmarow.combat_evolution.execution.ExecutionTypeManager;
 import net.shelmarow.combat_evolution.tickTask.TickTaskManager;
 import java.lang.reflect.Method;
+import java.lang.ref.WeakReference;
+import java.util.Map;
+import java.util.WeakHashMap;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -69,6 +72,87 @@ public final class ExecutionTaskState {
         }
     }
 
+    // Confirmed task playback identity outlives the native task registry entry.
+    // Both actor references are weak (the victim is the weak map key).
+    private static final Map<LivingEntity, PlaybackLease> PLAYBACK = new WeakHashMap<>();
+    private static final Map<LivingEntity, PlaybackLease> EXECUTOR_PLAYBACK = new WeakHashMap<>();
+
+    private static final class PlaybackLease {
+        final WeakReference<LivingEntity> executor;
+        final String expectedExecutor, expectedVictim;
+        boolean lastExecutor = true, lastVictim = true;
+        PlaybackLease(LivingEntity executor, String expectedExecutor, String expectedVictim) {
+            this.executor = new WeakReference<>(executor);
+            this.expectedExecutor = expectedExecutor;
+            this.expectedVictim = expectedVictim;
+        }
+    }
+
+    public static void rememberConfirmed(ExecutionTask task) {
+        HookGuard.run("confirmed execution playback identity", () -> {
+            if (!((Object) task instanceof TaskView view)) return;
+            LivingEntity target = view.efpi$target();
+            if (!(target.level() instanceof net.minecraft.server.level.ServerLevel)) return;
+            var type = view.efpi$executionType();
+            forgetPlayback(target);
+            LivingEntity executor = view.efpi$executor();
+            PlaybackLease lease = new PlaybackLease(executor,
+                    type.executionAnimation().registryName().toString(),
+                    type.executedAnimation().registryName().toString());
+            PLAYBACK.put(target, lease);
+            EXECUTOR_PLAYBACK.put(executor, lease);
+        });
+    }
+
+    /** Null means no confirmed task identity available; callers may use the legacy probe. */
+    public static Boolean expectedPlaybackActive(LivingEntity victim) {
+        PlaybackLease lease = PLAYBACK.get(victim);
+        if (lease == null) return null;
+        LivingEntity executor = lease.executor.get();
+        boolean executorActive = executor != null && executor.level() == victim.level()
+                && EXECUTOR_PLAYBACK.get(executor) == lease && matchesPlayback(executor, lease.expectedExecutor);
+        boolean victimActive = matchesPlayback(victim, lease.expectedVictim);
+        if (executorActive != lease.lastExecutor || victimActive != lease.lastVictim) {
+            lease.lastExecutor = executorActive;
+            lease.lastVictim = victimActive;
+            tracePosture(victim, "PLAYBACK_CHANGED");
+        }
+        return executorActive || victimActive;
+    }
+
+    private static boolean matchesPlayback(LivingEntity entity, String expected) {
+        if (entity == null || entity.isRemoved()) return false;
+        try {
+            var patch = EpicFightCapabilities.getEntityPatch(entity, LivingEntityPatch.class);
+            if (patch == null) return false;
+            var player = patch.getAnimator().getPlayerFor(null);
+            if (player == null || player.isEnd()) return false;
+            var real = player.getRealAnimation();
+            return real != null && !real.isEmpty() && expected.equals(real.registryName().toString());
+        } catch (RuntimeException | LinkageError failure) {
+            HookGuard.report("confirmed execution playback probe", failure);
+            return false;
+        }
+    }
+
+    public static void tracePosture(LivingEntity victim, String stage) {
+        HookGuard.run("execution posture trace", () -> {
+            PlaybackLease lease = PLAYBACK.get(victim);
+            LOGGER.info("EFPI EXEC POSTURE stage={} target={} targetId={} tick={} activeTask={} expectedExecutor={} expectedVictim={} executor={} victim={}",
+                    stage, victim.getType(), victim.getId(), victim.tickCount, hasActiveTask(victim),
+                    lease == null ? "none" : lease.expectedExecutor,
+                    lease == null ? "none" : lease.expectedVictim,
+                    lease == null ? "unknown" : playback(lease.executor.get()), playback(victim));
+        });
+    }
+
+    public static void forgetPlayback(LivingEntity victim) {
+        PlaybackLease lease = PLAYBACK.remove(victim);
+        if (lease == null) return;
+        LivingEntity executor = lease.executor.get();
+        if (executor != null && EXECUTOR_PLAYBACK.get(executor) == lease) EXECUTOR_PLAYBACK.remove(executor);
+    }
+
     public static boolean isExecutionDamage(DamageSource source) {
         try {
             return source != null && (source.is(CEDamageTypeTags.EXECUTION)
@@ -79,7 +163,7 @@ public final class ExecutionTaskState {
         }
     }
 
-    /** One line per lifecycle boundary; does not inspect player inventories or retain objects. */
+    /** One line per lifecycle boundary, including the held weapon's registry ID. */
     public static void trace(ExecutionTask task, String stage) {
         HookGuard.run("execution lifecycle trace", () -> {
             if (!((Object) task instanceof TaskView view)) {
@@ -89,9 +173,10 @@ public final class ExecutionTaskState {
             var executor = view.efpi$executor();
             var victim = view.efpi$target();
             var type = view.efpi$executionType();
-            LOGGER.info("EFPI EXEC TRACE stage={} target={} targetId={} adopted={} done={} ticks={} expectedExecutor={} expectedVictim={} executor={} victim={}",
+            LOGGER.info("EFPI EXEC TRACE stage={} target={} targetId={} adopted={} done={} ticks={} weapon={} expectedExecutor={} expectedVictim={} executor={} victim={}",
                     stage, victim.getType(), victim.getId(),
                     taskFor(victim.getUUID()) == task, task.isFinished(), type.totalTick(),
+                    net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(executor.getMainHandItem().getItem()),
                     type.executionAnimation().registryName(), type.executedAnimation().registryName(),
                     playback(executor), playback(victim));
         });
@@ -99,13 +184,15 @@ public final class ExecutionTaskState {
 
     private static String playback(LivingEntity entity) {
         try {
+            if (entity == null) return "no_entity";
             var patch = EpicFightCapabilities.getEntityPatch(entity, LivingEntityPatch.class);
             if (patch == null) return "no_patch";
             var player = patch.getAnimator().getPlayerFor(null);
             if (player == null) return "no_player";
             var real = player.getRealAnimation();
             return (real == null || real.isEmpty() ? "empty" : real.registryName().toString())
-                    + "[elapsed=" + player.getElapsedTime() + ",end=" + player.isEnd() + "]";
+                    + "[class=" + (real == null || real.isEmpty() ? "empty" : real.get().getClass().getName())
+                    + ",elapsed=" + player.getElapsedTime() + ",end=" + player.isEnd() + "]";
         } catch (RuntimeException | LinkageError failure) {
             return "probe_failed:" + failure.getClass().getSimpleName();
         }

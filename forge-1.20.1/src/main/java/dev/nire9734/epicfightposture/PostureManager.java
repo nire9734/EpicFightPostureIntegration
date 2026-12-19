@@ -425,6 +425,22 @@ public final class PostureManager {
         }
 
         @Override
+        public boolean isExecutionPlaybackActive(LivingEntity entity) {
+            Boolean expected = ExecutionTaskState.expectedPlaybackActive(entity);
+            return expected != null ? expected : isExecutionVictimAnimationActive(entity);
+        }
+
+        @Override
+        public void traceExecutionPosture(LivingEntity entity, String stage) {
+            ExecutionTaskState.tracePosture(entity, stage);
+        }
+
+        @Override
+        public void clearExecutionPlayback(LivingEntity entity) {
+            ExecutionTaskState.forgetPlayback(entity);
+        }
+
+        @Override
         public NeutralizeWatchdog.Sample neutralizeSample(LivingEntity entity) {
             LivingEntityPatch<?> patch = getPatch(entity);
             return hasNeutralizeAnimation(patch) ? PostureExecutionEligibility.neutralizeSample(patch)
@@ -454,6 +470,7 @@ public final class PostureManager {
         @Override
         public void observeGuardBreak(LivingEntity entity, boolean active, String failureReason) {
             ForgePostureCoverage.observeGuardBreak(entity, active, failureReason);
+            ExecutionTaskState.tracePosture(entity, active ? "GUARD_BREAK_CONFIRMED" : "GUARD_BREAK_REJECTED:" + failureReason);
         }
 
         @Override

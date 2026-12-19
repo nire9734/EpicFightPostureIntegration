@@ -28,6 +28,7 @@ class PostureEngineTest {
         boolean executing;
         boolean activeTask;
         boolean executionVictimAnimationActive;
+        boolean executionExecutorAnimationActive;
         boolean neutralizeSucceeds = true;
         boolean neutralizeActive;
         boolean neutralizeStalled;
@@ -54,6 +55,9 @@ class PostureEngineTest {
         @Override public boolean isExecuting(Mob m) { return m.executing; }
         @Override public boolean hasActiveExecutionTask(Mob m) { return m.activeTask; }
         @Override public boolean isExecutionVictimAnimationActive(Mob m) { return m.executionVictimAnimationActive; }
+        @Override public boolean isExecutionPlaybackActive(Mob m) {
+            return m.executionVictimAnimationActive || m.executionExecutorAnimationActive;
+        }
         @Override public PostureInputs liveInputs(Mob m) {
             return PostureInputs.of(m.maxHealth, 0.0F, 0.0F, PostureTuning.MINIMUM_POSTURE, true);
         }
@@ -297,6 +301,26 @@ class PostureEngineTest {
         assertFalse(engine.acceptsAttack(mob));
         assertTrue(engine.snapshot(mob, false).broken());
         mob.executionVictimAnimationActive = false;
+        tick(1);
+        assertThirtyTickRecovery();
+    }
+
+    @Test
+    void executorPlaybackOutlastingTaskAndVictimProtectsAgainstRepeatedBreak() {
+        breakWithHits();
+        engine.onExecutionConfirmed(mob);
+        mob.activeTask = true;
+        mob.executionExecutorAnimationActive = true;
+        tick(10);
+        mob.activeTask = false;
+        tick(35);
+        assertEquals(PostureState.EXECUTING, state().postureState);
+        assertFalse(engine.acceptsAttack(mob));
+        engine.applyAttack(mob, 100F, 100F, 99F, 100F);
+        engine.onParried(mob, false);
+        assertEquals(PostureState.EXECUTING, state().postureState);
+        assertEquals(0F, state().current);
+        mob.executionExecutorAnimationActive = false;
         tick(1);
         assertThirtyTickRecovery();
     }

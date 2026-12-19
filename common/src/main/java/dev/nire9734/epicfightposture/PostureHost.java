@@ -36,6 +36,13 @@ public interface PostureHost<E> {
     /** Whether a CE victim animation is still playing after a confirmed execution task. */
     boolean isExecutionVictimAnimationActive(E entity);
 
+    /** Confirmed executor/victim pair, with legacy victim-only fallback where unavailable. */
+    default boolean isExecutionPlaybackActive(E entity) { return isExecutionVictimAnimationActive(entity); }
+
+    /** Read-only diagnostics, not coverage counters. */
+    default void traceExecutionPosture(E entity, String stage) {}
+    default void clearExecutionPlayback(E entity) {}
+
     PostureInputs liveInputs(E entity);
 
     /** Effective health from the entity type's registered base attributes. */

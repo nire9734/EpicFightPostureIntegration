@@ -345,6 +345,22 @@ public final class NeoForgePostureServerEvents {
         }
 
         @Override
+        public boolean isExecutionPlaybackActive(LivingEntity mob) {
+            Boolean expected = ExecutionTaskState.expectedPlaybackActive(mob);
+            return expected != null ? expected : isExecutionVictimAnimationActive(mob);
+        }
+
+        @Override
+        public void traceExecutionPosture(LivingEntity mob, String stage) {
+            ExecutionTaskState.tracePosture(mob, stage);
+        }
+
+        @Override
+        public void clearExecutionPlayback(LivingEntity mob) {
+            ExecutionTaskState.forgetPlayback(mob);
+        }
+
+        @Override
         public NeutralizeWatchdog.Sample neutralizeSample(LivingEntity mob) {
             LivingEntityPatch<?> patch = getPatch(mob);
             return hasDistinctNeutralize(patch) ? PostureExecutionEligibility.neutralizeSample(patch)
@@ -374,6 +390,7 @@ public final class NeoForgePostureServerEvents {
         @Override
         public void observeGuardBreak(LivingEntity mob, boolean active, String failureReason) {
             NeoForgePostureCoverage.observeGuardBreak(mob, active, failureReason);
+            ExecutionTaskState.tracePosture(mob, active ? "GUARD_BREAK_CONFIRMED" : "GUARD_BREAK_REJECTED:" + failureReason);
         }
 
         @Override

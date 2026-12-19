@@ -132,6 +132,7 @@ public final class PostureEngine<E> {
 
     private boolean breakPosture(E entity, PostureRuntimeState state, PostureSettings settings) {
         if (!canCommitBreak(entity, state)) return false;
+        host.traceExecutionPosture(entity, "GUARD_BREAK_ATTEMPT");
         state.prepareBreak(settings.regenDelayTicks());
         host.stopUsingItem(entity);
         if (!canCommitBreak(entity, state)) return false;
@@ -246,12 +247,15 @@ public final class PostureEngine<E> {
     private void tickLocked(E entity, PostureRuntimeState state) {
         if (state.postureState == PostureState.EXECUTING) {
             // UUID is a continuation signal only, never a start confirmation.
+            boolean playbackActive = host.isExecutionPlaybackActive(entity);
             if (host.hasActiveExecutionTask(entity) || host.isExecuting(entity)) {
                 state.postExecutionAnimationWaitTicks = 0;
                 state.current = 0.0F;
                 return;
             }
-            if (host.isExecutionVictimAnimationActive(entity)) {
+            if (playbackActive) {
+                if (state.postExecutionAnimationWaitTicks == 0)
+                    host.traceExecutionPosture(entity, "POST_TASK_PLAYBACK_WAIT");
                 // CE can release its task before the nonlethal victim clip ends.
                 // A stalled or looping add-on animation must not lock Posture forever.
                 // Count only consecutive server ticks after the task has ended.
@@ -259,6 +263,8 @@ public final class PostureEngine<E> {
                         < PostureTuning.MAX_POST_EXECUTION_ANIMATION_WAIT_TICKS) return;
                 host.observeExecution(entity, "VICTIM_ANIMATION_TIMEOUT");
             }
+            host.traceExecutionPosture(entity, playbackActive ? "PLAYBACK_TIMEOUT_RECOVERY" : "PLAYBACK_ENDED_RECOVERY");
+            host.clearExecutionPlayback(entity);
             state.beginRecovery(PostureTuning.BREAK_RECOVERY_TICKS);
             host.syncNow(entity);
             return;
@@ -308,6 +314,9 @@ public final class PostureEngine<E> {
     public void forget(E entity, boolean notifyClients) {
         if (entity == null) return;
         PostureRuntimeState removed = states.remove(entity);
+        if (removed != null && removed.postureState == PostureState.EXECUTING)
+            host.traceExecutionPosture(entity, "EXECUTION_STATE_FORGOTTEN");
+        host.clearExecutionPlayback(entity);
         if (removed != null && notifyClients && host.isServerEntity(entity)) {
             host.syncRemove(entity);
         }
