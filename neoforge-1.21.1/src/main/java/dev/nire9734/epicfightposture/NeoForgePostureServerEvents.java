@@ -67,6 +67,8 @@ public final class NeoForgePostureServerEvents {
     private static void onDamage(LivingDamageEvent.Post event) {
         LivingEntity mob = event.getEntity();
         if (mob == null || !(mob.level() instanceof ServerLevel)) return;
+        if (!(mob instanceof Player) && (ExecutionTaskState.isExecutionDamage(event.getSource())
+                || ENGINE.isExecutionDamageProtected(mob))) return;
         Entity offender = GuardSkill.getOffender(event.getSource());
         if (!(offender instanceof Player) || offender == mob || !ExecutionRange.allowsExecution(offender, mob)) return;
         float loss = event.getNewDamage();
@@ -279,6 +281,11 @@ public final class NeoForgePostureServerEvents {
                 }
                 return false;
             }
+        }
+
+        @Override
+        public boolean hasActiveExecutionTask(LivingEntity entity) {
+            return ExecutionTaskState.hasActiveTask(entity);
         }
 
         @Override

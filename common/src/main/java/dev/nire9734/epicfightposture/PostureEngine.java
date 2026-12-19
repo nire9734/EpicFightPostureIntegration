@@ -35,13 +35,22 @@ public final class PostureEngine<E> {
      */
     public boolean acceptsAttack(E entity) {
         return entity != null && host.isServerEntity(entity) && canReceive(entity)
+                && !isExecutionDamageProtected(entity)
                 && host.isEligible(entity) && state(entity).acceptsPostureDamage();
+    }
+
+    /** Damage protection is independent of ownership/confirmation and never allocates state. */
+    public boolean isExecutionDamageProtected(E entity) {
+        if (entity == null || !host.isServerEntity(entity)) return false;
+        PostureRuntimeState state = states.get(entity);
+        return (state != null && state.postureState == PostureState.EXECUTING)
+                || host.hasActiveExecutionTask(entity);
     }
 
     /** Direct-hit pressure from HP actually lost. */
     public void applyAttack(E entity, float healthBefore, float maxHealth, float actualLoss, float impact) {
         if (entity == null || !host.isServerEntity(entity) || !canReceive(entity)
-                || !host.isEligible(entity)) {
+                || isExecutionDamageProtected(entity) || !host.isEligible(entity)) {
             return;
         }
         float damage = PostureBalance.attackPostureDamage(
@@ -73,7 +82,7 @@ public final class PostureEngine<E> {
     private boolean applyDefense(E attacker, float multiplier, PostureSettings settings) {
         if (!Float.isFinite(multiplier) || multiplier <= 0.0F) return false;
         if (attacker == null || !host.isServerEntity(attacker) || !canReceive(attacker)
-                || !host.isEligible(attacker)) {
+                || isExecutionDamageProtected(attacker) || !host.isEligible(attacker)) {
             return false;
         }
         PostureRuntimeState state = state(attacker);
@@ -94,32 +103,42 @@ public final class PostureEngine<E> {
     }
 
     private void damagePosture(E entity, float damage, PostureSettings settings) {
-        if (!canReceive(entity) || !Float.isFinite(damage) || damage <= 0.0F) return;
+        if (!canReceive(entity) || !Float.isFinite(damage) || damage <= 0.0F
+                || isExecutionDamageProtected(entity)) return;
         PostureRuntimeState state = state(entity);
         if (!state.acceptsPostureDamage()) return;
         reduce(entity, state, damage, settings);
     }
 
     private boolean reduce(E entity, PostureRuntimeState state, float damage, PostureSettings settings) {
+        if (isExecutionDamageProtected(entity) || !state.acceptsPostureDamage()) return false;
         float resistance = PostureBalance.breakResistanceMultiplier(
                 state.completedBreaks, settings.breakResistanceStep(), settings.breakResistanceMax());
         float previous = state.current;
+        int previousDelay = state.regenDelay;
         boolean broken = state.applyDamage(damage, resistance, settings.regenDelayTicks());
         if (!(state.current < previous)) return false;
         boolean confirmed = broken && breakPosture(entity, state, settings);
+        // An external callback may start a task without confirming EFPI's own
+        // state. Do not leave a zero NORMAL bar for a rejected pending break.
+        if (broken && !confirmed && states.get(entity) == state
+                && state.acceptsPostureDamage() && isExecutionDamageProtected(entity)) {
+            state.current = previous;
+            state.regenDelay = previousDelay;
+        }
         host.syncNow(entity);
         return confirmed;
     }
 
     private boolean breakPosture(E entity, PostureRuntimeState state, PostureSettings settings) {
-        if (!canReceive(entity) || !state.acceptsPostureDamage()) return false;
+        if (!canCommitBreak(entity, state)) return false;
         state.prepareBreak(settings.regenDelayTicks());
         host.stopUsingItem(entity);
+        if (!canCommitBreak(entity, state)) return false;
 
         PostureHost.NeutralizeResult result = host.applyNeutralize(entity);
+        if (!canCommitBreak(entity, state)) return false;
         boolean active = result != null && result.active();
-        host.observeGuardBreak(entity, active,
-                active ? "none" : result == null ? "UNKNOWN" : result.failureReason());
         if (active) {
             // Combat Evolution checks the NEUTRALIZE animation identity.
             state.confirmBreak();
@@ -127,7 +146,14 @@ public final class PostureEngine<E> {
             // A rejected stun does not justify dropping Posture tracking.
             state.beginRecovery(PostureTuning.BREAK_RECOVERY_TICKS);
         }
+        host.observeGuardBreak(entity, active,
+                active ? "none" : result == null ? "UNKNOWN" : result.failureReason());
         return active;
+    }
+
+    private boolean canCommitBreak(E entity, PostureRuntimeState state) {
+        return canReceive(entity) && states.get(entity) == state
+                && state.acceptsPostureDamage() && !isExecutionDamageProtected(entity);
     }
 
     /** Read-only revalidation, never adopts a native break or allocates state. */
@@ -136,7 +162,8 @@ public final class PostureEngine<E> {
                 || host.isBlacklisted(entity)) return false;
         PostureRuntimeState state = states.get(entity);
         return state != null && state.postureState == PostureState.BROKEN
-                && !host.isExecuting(entity) && host.isNeutralizeActive(entity);
+                && !host.isExecuting(entity) && !host.hasActiveExecutionTask(entity)
+                && host.isNeutralizeActive(entity);
     }
 
     // ---- executions ------------------------------------------------------
@@ -149,8 +176,8 @@ public final class PostureEngine<E> {
         }
         // An assassination can start before the target ever took Posture damage.
         PostureRuntimeState state = state(target);
-        host.stopUsingItem(target);
         state.startExecution();
+        host.stopUsingItem(target);
         host.observeExecution(target, "STARTED");
         host.observeExecution(target, "CONFIRMED");
         host.syncNow(target);
@@ -219,7 +246,7 @@ public final class PostureEngine<E> {
     private void tickLocked(E entity, PostureRuntimeState state) {
         if (state.postureState == PostureState.EXECUTING) {
             // UUID is a continuation signal only, never a start confirmation.
-            if (host.isExecuting(entity)) {
+            if (host.hasActiveExecutionTask(entity) || host.isExecuting(entity)) {
                 state.postExecutionAnimationWaitTicks = 0;
                 state.current = 0.0F;
                 return;
@@ -236,6 +263,10 @@ public final class PostureEngine<E> {
             host.syncNow(entity);
             return;
         }
+
+        // A real CE task may be active even when start confirmation was lost.
+        // Retain the existing break/render grant without adopting that task.
+        if (host.hasActiveExecutionTask(entity)) return;
 
         // A confirmed execution changes state synchronously, before this
         // ordinary-break watchdog can act. Never infer adoption from UUID alone.

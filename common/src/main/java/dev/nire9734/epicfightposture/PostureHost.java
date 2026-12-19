@@ -30,6 +30,9 @@ public interface PostureHost<E> {
     /** Whether Combat Evolution is currently executing this entity. */
     boolean isExecuting(E entity);
 
+    /** An actual, unfinished CE task owns this exact target. Not a UUID-only signal. */
+    default boolean hasActiveExecutionTask(E entity) { return false; }
+
     /** Whether a CE victim animation is still playing after a confirmed execution task. */
     boolean isExecutionVictimAnimationActive(E entity);
 

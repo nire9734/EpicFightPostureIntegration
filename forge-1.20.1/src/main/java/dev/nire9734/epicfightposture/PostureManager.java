@@ -49,6 +49,8 @@ public final class PostureManager {
     private static final EpicFightDefenseHooks DEFENSE = new EpicFightDefenseHooks(ENGINE, PVP, CompatibilityDamage::calculateBaseImpact);
     /** Immutable completed losses, in observation order, without source/entity references in values. */
     private static final Map<LivingEntity, ArrayDeque<PendingAttack>> PENDING_ATTACKS = new WeakHashMap<>();
+    /** Identity token changes on a confirmed start; values do not retain entities or tasks. */
+    private static final Map<LivingEntity, Object> EXECUTION_EPOCHS = new WeakHashMap<>();
 
     // Verify virtual dispatch before attributing a standard setter commit.
     // Forge's SRG name is resolved by its runtime mapping service.
@@ -74,18 +76,27 @@ public final class PostureManager {
             nativeWrite.run();
             return;
         }
+        Object epoch = target instanceof Player ? null : EXECUTION_EPOCHS.get(target);
+        boolean protectedBefore = !(target instanceof Player)
+                && ENGINE.isExecutionDamageProtected(target);
         ForgeDamageObservation.Loss loss = ForgeDamageObservation.measure(target, source,
                 STANDARD_HEALTH_SETTER.get(target.getClass()), nativeWrite);
         if (loss == null) return;
         HookGuard.run("capture actual damage", () -> {
+            if (!(target instanceof Player) && (protectedBefore
+                    || ExecutionTaskState.isExecutionDamage(source)
+                    || epoch != EXECUTION_EPOCHS.get(target)
+                    || ENGINE.isExecutionDamageProtected(target))) return;
             Entity offender = GuardSkill.getOffender(source);
             if (!(offender instanceof Player) || offender == target
                     || !ExecutionRange.allowsExecution(offender, target)) return;
             float impact = CompatibilityDamage.calculateBaseImpact(source, loss.amount());
             if (!Float.isFinite(impact) || impact <= 0F) return;
-            PendingAttack pending = new PendingAttack(loss.before(), loss.max(), loss.amount(), impact);
+            PendingAttack pending = new PendingAttack(loss.before(), loss.max(), loss.amount(), impact, epoch);
             ForgeDamageObservation.publishAfterHurt(target, () -> HookGuard.run("queue actual damage", () -> {
-                if (RuntimeAccess.isServerEntity(target) && !target.isRemoved() && canReceivePosture(target)) {
+                if (RuntimeAccess.isServerEntity(target) && !target.isRemoved() && canReceivePosture(target)
+                        && (target instanceof Player || (epoch == EXECUTION_EPOCHS.get(target)
+                                && !ENGINE.isExecutionDamageProtected(target)))) {
                     PENDING_ATTACKS.computeIfAbsent(target, ignored -> new ArrayDeque<>()).addLast(pending);
                 }
             }));
@@ -106,6 +117,7 @@ public final class PostureManager {
             if (target instanceof Player defender) {
                 PVP.onHit(defender, pending.healthBefore(), pending.maxHealth(), pending.actualLoss(), pending.impact());
             } else {
+                if (pending.executionEpoch() != EXECUTION_EPOCHS.get(target)) continue;
                 ENGINE.applyAttack(target, pending.healthBefore(), pending.maxHealth(), pending.actualLoss(), pending.impact());
             }
         }
@@ -165,7 +177,12 @@ public final class PostureManager {
 
     /** Called only after an adopted CE task's synchronous start completed. */
     public static void onExecutionConfirmed(LivingEntity target) {
-        if (target != null && !target.isRemoved()) ENGINE.onExecutionConfirmed(target);
+        if (target == null || target.isRemoved()) return;
+        if (!(target instanceof Player) && RuntimeAccess.isServerEntity(target)) {
+            EXECUTION_EPOCHS.put(target, new Object());
+            PENDING_ATTACKS.remove(target);
+        }
+        ENGINE.onExecutionConfirmed(target);
     }
 
     /** Snapshot for the network synchronizer; see {@link PostureEngine#snapshot}. */
@@ -178,6 +195,7 @@ public final class PostureManager {
             return;
         }
         PENDING_ATTACKS.remove(entity);
+        EXECUTION_EPOCHS.remove(entity);
         if (entity instanceof Player player) {
             PVP.forget(player);
             return;
@@ -265,7 +283,7 @@ public final class PostureManager {
         return attribute == null ? 0D : attribute.getValue();
     }
 
-    private record PendingAttack(float healthBefore, float maxHealth, float actualLoss, float impact) {
+    private record PendingAttack(float healthBefore, float maxHealth, float actualLoss, float impact, Object executionEpoch) {
     }
 
     /** Forge 1.20.1, Epic Fight and Combat Evolution access for the shared engine. */
@@ -339,6 +357,11 @@ public final class PostureManager {
                 }
                 return false;
             }
+        }
+
+        @Override
+        public boolean hasActiveExecutionTask(LivingEntity entity) {
+            return ExecutionTaskState.hasActiveTask(entity);
         }
 
         @Override

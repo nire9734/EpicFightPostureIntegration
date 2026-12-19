@@ -3,6 +3,7 @@ package dev.nire9734.epicfightposture.neoforge.mixin;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import dev.nire9734.epicfightposture.ExecutionStartObservation;
+import dev.nire9734.epicfightposture.ExecutionTaskState;
 import dev.nire9734.epicfightposture.ExecutionYawProtection;
 import dev.nire9734.epicfightposture.HookGuard;
 import dev.nire9734.epicfightposture.NeoForgePostureServerEvents;
@@ -23,15 +24,33 @@ public abstract class ExecutionTaskStartMixin {
 
     @WrapMethod(method = "onStart")
     private void efpi$observeStart(Operation<Void> original) {
-        ExecutionStartObservation.start(this, () -> original.call(),
+        ExecutionTask task = (ExecutionTask) (Object) this;
+        ExecutionTaskState.trace(task, "START_ENTER");
+        ExecutionStartObservation.start(this, () -> {
+                    original.call();
+                    ExecutionTaskState.trace(task, "START_RETURN");
+                },
                 () -> HookGuard.run("confirmed execution start", () -> {
+                    ExecutionTaskState.trace(task, "CONFIRMED");
                     if (efpi$committed) return;
                     efpi$committed = true;
                     ExecutionYawProtection.confirmed(target);
                     NeoForgePostureServerEvents.onExecutionConfirmed(target);
                 }),
-                () -> HookGuard.run("failed execution start",
-                        () -> NeoForgePostureServerEvents.onExecutionStartFailed(target)));
+                () -> HookGuard.run("failed execution start", () -> {
+                    ExecutionTaskState.trace(task, "START_FAILED");
+                    NeoForgePostureServerEvents.onExecutionStartFailed(target);
+                }));
+    }
+
+    @Inject(method = "onFinish", at = @At("HEAD"))
+    private void efpi$traceFinish(CallbackInfo ci) {
+        ExecutionTaskState.trace((ExecutionTask) (Object) this, "FINISH_ENTER");
+    }
+
+    @Inject(method = "onFinish", at = @At("RETURN"))
+    private void efpi$traceFinishReturn(CallbackInfo ci) {
+        ExecutionTaskState.trace((ExecutionTask) (Object) this, "FINISH_RETURN");
     }
 
     // The audited CE variants invoke these in executor/victim order. Use the

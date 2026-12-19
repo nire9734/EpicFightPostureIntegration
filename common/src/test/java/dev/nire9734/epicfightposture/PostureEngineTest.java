@@ -26,6 +26,7 @@ class PostureEngineTest {
         boolean retainConfirmed;
         boolean eligible = true;
         boolean executing;
+        boolean activeTask;
         boolean executionVictimAnimationActive;
         boolean neutralizeSucceeds = true;
         boolean neutralizeActive;
@@ -35,9 +36,12 @@ class PostureEngineTest {
 
     static final class FakeHost implements PostureHost<Mob> {
         PostureSettings settings = DEFAULTS;
+        float attackMultiplier = 1.0F;
         final List<String> events = new ArrayList<>();
         int syncs;
         int removals;
+        Runnable stopCallback;
+        Runnable neutralizeCallback;
 
         @Override public boolean isServerEntity(Mob m) { return true; }
         @Override public boolean isAlive(Mob m) { return m.alive; }
@@ -48,6 +52,7 @@ class PostureEngineTest {
         @Override public boolean retainConfirmedExecutionWhileExcluded(Mob m) { return m.retainConfirmed; }
         @Override public boolean isEligible(Mob m) { return m.eligible && !m.blacklisted && m.alive; }
         @Override public boolean isExecuting(Mob m) { return m.executing; }
+        @Override public boolean hasActiveExecutionTask(Mob m) { return m.activeTask; }
         @Override public boolean isExecutionVictimAnimationActive(Mob m) { return m.executionVictimAnimationActive; }
         @Override public PostureInputs liveInputs(Mob m) {
             return PostureInputs.of(m.maxHealth, 0.0F, 0.0F, PostureTuning.MINIMUM_POSTURE, true);
@@ -55,8 +60,14 @@ class PostureEngineTest {
         @Override public float innateEffectiveHealth(Mob m) {
             return PostureBalance.referenceEffectiveHealth(m.maxHealth, 0.0F, 0.0F);
         }
-        @Override public void stopUsingItem(Mob m) { m.usingItem = false; }
+        @Override public void stopUsingItem(Mob m) {
+            m.usingItem = false;
+            Runnable callback = stopCallback; stopCallback = null;
+            if (callback != null) callback.run();
+        }
         @Override public NeutralizeResult applyNeutralize(Mob m) {
+            Runnable callback = neutralizeCallback; neutralizeCallback = null;
+            if (callback != null) callback.run();
             m.neutralizeActive = m.neutralizeSucceeds;
             return m.neutralizeSucceeds ? NeutralizeResult.success() : NeutralizeResult.failure("STUN_NOT_APPLIED");
         }
@@ -72,7 +83,7 @@ class PostureEngineTest {
             events.add("break:" + active + ":" + reason);
         }
         @Override public PostureSettings settings() { return settings; }
-        @Override public float attackCoefficient(Mob m) { return PostureTuning.BASE_ATTACK_POSTURE_COEFFICIENT; }
+        @Override public float attackCoefficient(Mob m) { return PostureTuning.BASE_ATTACK_POSTURE_COEFFICIENT * attackMultiplier; }
         @Override public float parryMultiplier(Mob m) { return 1.0F; }
     }
 
@@ -125,6 +136,61 @@ class PostureEngineTest {
         assertEquals(PostureState.NORMAL, state().postureState);
         assertEquals(state().max, state().current, 1.0E-5F);
         assertTrue(engine.acceptsAttack(mob));
+    }
+
+    @Test
+    void activeTaskSuppressesAllMobPressureWithoutAdoptingOrAllocating() {
+        mob.activeTask = true;
+        host.attackMultiplier = 100.0F;
+        assertFalse(engine.acceptsAttack(mob));
+        engine.applyAttack(mob, 20F, 20F, 20F, 100F);
+        engine.onParried(mob, false);
+        engine.onGuarded(mob, false);
+        assertNull(state());
+        assertTrue(mob.usingItem);
+        assertFalse(host.events.contains("execution:CONFIRMED"));
+        mob.activeTask = false;
+        breakWithHits();
+        assertEquals(PostureState.BROKEN, state().postureState);
+        assertEquals(1, state().completedBreaks);
+    }
+
+    @Test
+    void realTaskKeepsExistingBrokenRenderGrantWithoutConfirming() {
+        breakWithHits();
+        mob.activeTask = true;
+        mob.neutralizeActive = false;
+        tick(200);
+        assertEquals(PostureState.BROKEN, state().postureState);
+        assertFalse(engine.hasActiveConfirmedBreak(mob));
+        assertFalse(host.events.contains("execution:CONFIRMED"));
+        mob.activeTask = false;
+        tick(1);
+        assertThirtyTickRecovery();
+    }
+
+    @Test
+    void executionConfirmationInsideBreakCallbacksCannotBeOverwritten() {
+        host.stopCallback = () -> engine.onExecutionConfirmed(mob);
+        breakWithHits();
+        assertEquals(PostureState.EXECUTING, state().postureState);
+        assertEquals(0, state().completedBreaks);
+        assertFalse(mob.neutralizeActive);
+        mob = new Mob();
+        host.neutralizeCallback = () -> engine.onExecutionConfirmed(mob);
+        breakWithHits();
+        assertEquals(PostureState.EXECUTING, state().postureState);
+        assertEquals(0, state().completedBreaks);
+    }
+
+    @Test
+    void taskStartingDuringBreakRestoresUnconfirmedNormalBar() {
+        host.stopCallback = () -> mob.activeTask = true;
+        breakWithHits();
+        assertEquals(PostureState.NORMAL, state().postureState);
+        assertTrue(state().current > 0F);
+        assertEquals(0, state().completedBreaks);
+        assertFalse(mob.neutralizeActive);
     }
 
     @Test
