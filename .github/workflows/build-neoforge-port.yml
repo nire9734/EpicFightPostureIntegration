@@ -10,6 +10,7 @@ on:
       - 'integration/3.4.0-execution-yaw'
       - 'fix/3.4.1-ignis-compatibility'
       - 'fix/3.4.1-execution-state'
+      - 'fix/3.4.1-resurrection-compatibility'
   pull_request:
   workflow_dispatch:
 

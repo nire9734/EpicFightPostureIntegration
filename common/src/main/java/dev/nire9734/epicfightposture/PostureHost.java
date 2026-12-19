@@ -65,6 +65,9 @@ public interface PostureHost<E> {
     /** Whether the NEUTRALIZE animation is still the entity's current animation. */
     boolean isNeutralizeActive(E entity);
 
+    /** Read-only break check for external execution arbitration; must not repair a patch. */
+    default boolean isNeutralizeActiveForOwnership(E entity) { return isNeutralizeActive(entity); }
+
     /** Read-only playback sample for an EFPI-owned ordinary guard break. */
     default NeutralizeWatchdog.Sample neutralizeSample(E entity) {
         return isNeutralizeActive(entity) ? NeutralizeWatchdog.Sample.unknown()

@@ -179,6 +179,7 @@ To capture a new model, start the client with `-Defpi.rigFixtureDirectory=<folde
 | `entities.parry_posture_damage_multipliers` | `[]` | Per-mob parry multipliers |
 | `entities.entity_blacklist` | `[]` | Mob types excluded from Posture and automatic patches |
 | `compatibility.automatic_compatibility` | true | Automatic support for compatible mobs |
+| `compatibility.resurrection_execution_compatibility` | true | Forge only: suppress Resurrection's execution entry point during confirmed, still-active EFPI-owned mob/PvP guard breaks; no effect on native-only breaks |
 | `compatibility.mod_allowlist` | `[]` | Only these mods get automatic support (`[]` = all) |
 | `compatibility.mod_denylist` | `[]` | These mods never get automatic support |
 

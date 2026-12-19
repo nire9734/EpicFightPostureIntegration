@@ -34,6 +34,7 @@ class PostureEngineTest {
         boolean neutralizeSucceeds = true;
         boolean neutralizeActive;
         boolean neutralizeStalled;
+        boolean neutralizeEnded;
         boolean usingItem = true;
     }
 
@@ -83,6 +84,9 @@ class PostureEngineTest {
             return m.neutralizeSucceeds ? NeutralizeResult.success() : NeutralizeResult.failure("STUN_NOT_APPLIED");
         }
         @Override public boolean isNeutralizeActive(Mob m) { return m.neutralizeActive; }
+        @Override public boolean isNeutralizeActiveForOwnership(Mob m) {
+            return m.neutralizeActive && !m.neutralizeEnded;
+        }
         @Override public NeutralizeWatchdog.Sample neutralizeSample(Mob m) {
             return m.neutralizeActive ? new NeutralizeWatchdog.Sample(true, false, "clip",
                     m.neutralizeStalled ? 0F : m.tick * .01F, 1000F, false) : NeutralizeWatchdog.Sample.inactive();
@@ -202,6 +206,66 @@ class PostureEngineTest {
         assertTrue(state().current > 0F);
         assertEquals(0, state().completedBreaks);
         assertFalse(mob.neutralizeActive);
+    }
+
+    @Test
+    void externalExecutionArbitrationRequiresConfirmedActiveOwnedBreak() {
+        assertFalse(engine.ownsActiveGuardBreak(null));
+        mob.neutralizeActive = true; // native break with no EFPI state
+        assertFalse(engine.ownsActiveGuardBreak(mob));
+        assertFalse(engine.hasState(mob));
+        mob.neutralizeActive = false;
+        engine.applyAttack(mob, 20F, 20F, 1F, 3F);
+        mob.neutralizeActive = true; // native break with ordinary posture damage
+        assertFalse(engine.ownsActiveGuardBreak(mob));
+        mob.neutralizeActive = false;
+        breakWithHits();
+        assertTrue(engine.ownsActiveGuardBreak(mob));
+        // Execution-state branch may retain BROKEN for the render grant.
+        // That must not count as an active EFPI guard-break window.
+        mob.activeTask = true;
+        assertFalse(engine.ownsActiveGuardBreak(mob));
+        mob.activeTask = false;
+        mob.independentExecutionPlayback = true;
+        assertFalse(engine.ownsActiveGuardBreak(mob));
+        mob.independentExecutionPlayback = false;
+        mob.executing = true;
+        assertFalse(engine.ownsActiveGuardBreak(mob));
+        mob.executing = false;
+        int syncs = host.syncs;
+        int events = host.events.size();
+        assertTrue(engine.ownsActiveGuardBreak(mob));
+        assertEquals(syncs, host.syncs);
+        assertEquals(events, host.events.size());
+        mob.blacklisted = true;
+        assertFalse(engine.ownsActiveGuardBreak(mob));
+        mob.blacklisted = false;
+        mob.alive = false;
+        assertFalse(engine.ownsActiveGuardBreak(mob));
+        mob.alive = true;
+        mob.neutralizeEnded = true; // current animation reference may still identify a break
+        assertFalse(engine.ownsActiveGuardBreak(mob));
+        mob.neutralizeEnded = false;
+        mob.neutralizeActive = false; // before next tick
+        assertFalse(engine.ownsActiveGuardBreak(mob));
+        tick(1);
+        mob.neutralizeActive = true; // unrelated native break during recovery
+        assertFalse(engine.ownsActiveGuardBreak(mob));
+        engine.forget(mob, false);
+        assertFalse(engine.ownsActiveGuardBreak(mob));
+    }
+
+    @Test
+    void externalExecutionArbitrationExcludesFailedBreakAndConfirmedExecution() {
+        mob.neutralizeSucceeds = false;
+        breakWithHits();
+        assertFalse(engine.ownsActiveGuardBreak(mob));
+        engine.forget(mob, false);
+        mob.neutralizeSucceeds = true;
+        breakWithHits();
+        assertTrue(engine.ownsActiveGuardBreak(mob));
+        engine.onExecutionConfirmed(mob);
+        assertFalse(engine.ownsActiveGuardBreak(mob));
     }
 
     @Test

@@ -2,6 +2,10 @@
 
 Each release lists **Added**, **Changed**, **Fixed** and **Removed** items. A **Note** marks anything that requires action when updating.
 
+## Unreleased (3.4.1 candidate)
+
+- Forge: optional Resurrection execution arbitration for confirmed active EFPI-owned guard breaks (PvE and PvP). Preserves the right-click event, CE/MEA execution selection, native-only guard breaks and Resurrection's own settings. Disable with `compatibility.resurrection_execution_compatibility = false`. The Forge 0.20.12.2 method signature has been inspected; runtime verification and the NeoForge Resurrection port are pending.
+
 ## 3.4.0
 
 **Note:** Existing PvP settings are preserved. To adopt the new balance, set `hit_coefficient = 0.5`, `impact_attacker = 2`, `impact_defender = 4`, `parry_attacker = 3`, `armor_divisor = 30` and `regen_delay = 3` under `[pvp]`. The new `guard_armor_max_reduction` option defaults to 0.40 and is added automatically. Forge requires Combat Evolution 2.3.6 or later within the 2.3 series; NeoForge's dependency range is unchanged. Update the server and every client to 3.4.0 together. EFPI's packet layout is unchanged, but Epic Fight's animation registry is not compatible with 3.3.0; the network compatibility identifier has been advanced to reject mixed-version connections.

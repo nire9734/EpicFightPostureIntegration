@@ -169,6 +169,20 @@ public final class PostureEngine<E> {
                 && host.isNeutralizeActive(entity);
     }
 
+    /**
+     * External execution arbitration: only a confirmed and still-active EFPI
+     * break owns this window. Never allocate a state or use the HUD's broader
+     * broken flag (which also covers executions).
+     */
+    public boolean ownsActiveGuardBreak(E entity) {
+        if (entity == null || !host.isServerEntity(entity) || !canReceive(entity)) return false;
+        PostureRuntimeState state = states.get(entity);
+        return state != null && state.postureState == PostureState.BROKEN
+                && !host.isBlacklisted(entity) && !host.isExecuting(entity)
+                && !host.hasActiveExecutionTask(entity) && !host.hasIndependentExecutionPlayback(entity)
+                && host.isNeutralizeActiveForOwnership(entity);
+    }
+
     // ---- executions ------------------------------------------------------
 
     /** An adopted CE task returned normally after both synchronous playback calls. */

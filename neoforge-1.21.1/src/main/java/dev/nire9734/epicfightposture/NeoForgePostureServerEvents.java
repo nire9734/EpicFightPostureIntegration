@@ -380,6 +380,15 @@ public final class NeoForgePostureServerEvents {
         }
 
         @Override
+        public boolean isNeutralizeActiveForOwnership(LivingEntity mob) {
+            // Ownership queries must not install or repair a datapack animation.
+            LivingEntityPatch<?> patch = getPatch(mob);
+            return patch != null && !patch.uninitialized() && !(patch instanceof CEHumanoidPatch)
+                    && PostureExecutionEligibility.hasDistinctNeutralize(patch)
+                    && PostureExecutionEligibility.isGuardBreakPlaying(patch);
+        }
+
+        @Override
         public boolean isNeutralizeActive(LivingEntity mob) {
             return isActiveNeutralize(getPatch(mob));
         }

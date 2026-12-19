@@ -73,6 +73,8 @@ public final class PostureConfigDescriptions {
                     + " Clients also apply it before server settings arrive.";
     public static final String ENTITY_BLACKLIST_EXAMPLE =
             "Example: [\"craft_of_the_wild:stone_talus\"]";
+    public static final String RESURRECTION_EXECUTION_COMPATIBILITY =
+            "Suppress Resurrection execution only during a confirmed, active EFPI-owned guard break. Other Resurrection abilities and native guard breaks are unchanged.";
     public static final String AUTOMATIC_COMPATIBILITY =
             "Automatically add Posture support to compatible mobs."
                     + " false on a client disables it there even if the server enables it.";

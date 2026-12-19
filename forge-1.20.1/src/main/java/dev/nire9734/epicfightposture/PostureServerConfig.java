@@ -66,6 +66,7 @@ public final class PostureServerConfig {
     public static final ForgeConfigSpec.ConfigValue<List<? extends String>> PARRY_POSTURE_DAMAGE_MULTIPLIERS;
     public static final ForgeConfigSpec.ConfigValue<List<? extends String>> ENTITY_BLACKLIST;
     public static final ForgeConfigSpec.BooleanValue AUTOMATIC_COMPATIBILITY;
+    public static final ForgeConfigSpec.BooleanValue RESURRECTION_EXECUTION_COMPATIBILITY;
     public static final ForgeConfigSpec.ConfigValue<List<? extends String>> MOD_ALLOWLIST;
     public static final ForgeConfigSpec.ConfigValue<List<? extends String>> MOD_DENYLIST;
     public static final ForgeConfigSpec SPEC;
@@ -114,6 +115,7 @@ public final class PostureServerConfig {
                 Map.entry("PVP_PROJECTILE_MULTIPLIER", 0D)),
             Map.ofEntries(
                 Map.entry("AUTOMATIC_COMPATIBILITY", false),
+                Map.entry("RESURRECTION_EXECUTION_COMPATIBILITY", false),
                 Map.entry("EXECUTION_RANGE_SCALING_ENABLED", false),
                 Map.entry("PVP_POSTURE_ENABLED", false),
                 Map.entry("PVP_ASSASSINATION_ENABLED", false),
@@ -207,6 +209,9 @@ public final class PostureServerConfig {
         BUILDER.pop();
 
         BUILDER.push("compatibility");
+        RESURRECTION_EXECUTION_COMPATIBILITY = BUILDER
+                .comment(PostureConfigDescriptions.RESURRECTION_EXECUTION_COMPATIBILITY)
+                .define("resurrection_execution_compatibility", true);
         AUTOMATIC_COMPATIBILITY = BUILDER
                 .comment(PostureConfigDescriptions.AUTOMATIC_COMPATIBILITY)
                 .define("automatic_compatibility", true);
@@ -524,6 +529,7 @@ public final class PostureServerConfig {
             ServerSettingsBudget.finite("PVP_PROJECTILE_MULTIPLIER", numbers.get("PVP_PROJECTILE_MULTIPLIER"), 0D, 100D);
             var switches = Map.ofEntries(
                 Map.entry("AUTOMATIC_COMPATIBILITY", AUTOMATIC_COMPATIBILITY.get()),
+                Map.entry("RESURRECTION_EXECUTION_COMPATIBILITY", RESURRECTION_EXECUTION_COMPATIBILITY.get()),
                 Map.entry("EXECUTION_RANGE_SCALING_ENABLED", EXECUTION_RANGE_SCALING_ENABLED.get()),
                 Map.entry("PVP_POSTURE_ENABLED", PVP_POSTURE_ENABLED.get()),
                 Map.entry("PVP_ASSASSINATION_ENABLED", PVP_ASSASSINATION_ENABLED.get()),
