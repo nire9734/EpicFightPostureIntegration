@@ -98,6 +98,12 @@ public final class NeoForgePostureServerEvents {
         }
     }
 
+    /** Delegate the optional Resurrection hook to the shared server policy. */
+    public static boolean suppressResurrectionExecution(Player actor, Entity target) {
+        return ResurrectionExecutionArbitration.shouldSuppress(actor, target,
+                () -> NeoForgeServerSettings.acceptedFlag(ResurrectionExecutionArbitration.CONFIG_KEY), ENGINE, PVP);
+    }
+
     public static EpicFightDefenseHooks defenseHooks() { return DEFENSE; }
 
     /** Successful parries are routed through the same shared defense adapter. */

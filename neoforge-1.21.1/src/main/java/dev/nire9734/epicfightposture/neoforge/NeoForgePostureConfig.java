@@ -5,6 +5,7 @@ import dev.nire9734.epicfightposture.ExecutionRangePolicy;
 
 import dev.nire9734.epicfightposture.ExecutionRangePolicy;
 import dev.nire9734.epicfightposture.PostureConfigDescriptions;
+import dev.nire9734.epicfightposture.ResurrectionExecutionArbitration;
 import java.util.List;
 import net.neoforged.neoforge.common.ModConfigSpec;
 
@@ -46,6 +47,7 @@ public final class NeoForgePostureConfig {
     public static final ModConfigSpec.ConfigValue<List<? extends String>> PARRY_POSTURE_DAMAGE_MULTIPLIERS;
     public static final ModConfigSpec.ConfigValue<List<? extends String>> ENTITY_BLACKLIST;
     public static final ModConfigSpec.BooleanValue AUTOMATIC_COMPATIBILITY;
+    public static final ModConfigSpec.BooleanValue RESURRECTION_EXECUTION_COMPATIBILITY;
     public static final ModConfigSpec.ConfigValue<List<? extends String>> MOD_ALLOWLIST;
     public static final ModConfigSpec.ConfigValue<List<? extends String>> MOD_DENYLIST;
 
@@ -136,6 +138,9 @@ public final class NeoForgePostureConfig {
         AUTOMATIC_COMPATIBILITY = builder
                 .comment(PostureConfigDescriptions.AUTOMATIC_COMPATIBILITY)
                 .define("automatic_compatibility", true);
+        RESURRECTION_EXECUTION_COMPATIBILITY = builder
+                .comment(PostureConfigDescriptions.RESURRECTION_EXECUTION_COMPATIBILITY)
+                .define(ResurrectionExecutionArbitration.CONFIG_PATH, true);
         MOD_ALLOWLIST = builder
                 .comment(PostureConfigDescriptions.MOD_ALLOWLIST)
                 .defineListAllowEmpty("mod_allowlist", List.of(), () -> "", value -> value instanceof String);

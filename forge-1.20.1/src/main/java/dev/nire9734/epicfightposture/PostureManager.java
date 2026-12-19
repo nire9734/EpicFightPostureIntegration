@@ -123,17 +123,10 @@ public final class PostureManager {
         }
     }
 
-    /** Logical-server-only arbitration for Resurrection's optional execution hook. */
+    /** Delegate the optional Resurrection hook to the shared server policy. */
     public static boolean suppressResurrectionExecution(Player actor, Entity target) {
-        if (!(actor instanceof net.minecraft.server.level.ServerPlayer)
-                || !(target instanceof LivingEntity living) || actor == target
-                || !(actor.level() instanceof net.minecraft.server.level.ServerLevel level)
-                || living.level() != level || !level.getServer().isSameThread()
-                || living.isRemoved() || !PostureServerConfig.acceptedFlag("RESURRECTION_EXECUTION_COMPATIBILITY")) {
-            return false;
-        }
-        return living instanceof Player player ? PVP.ownsActiveGuardBreak(player)
-                : ENGINE.ownsActiveGuardBreak(living);
+        return ResurrectionExecutionArbitration.shouldSuppress(actor, target,
+                () -> PostureServerConfig.acceptedFlag(ResurrectionExecutionArbitration.CONFIG_KEY), ENGINE, PVP);
     }
 
     public static EpicFightDefenseHooks defenseHooks() { return DEFENSE; }

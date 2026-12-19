@@ -12,6 +12,7 @@
     "PvpStaminaRegenerationMixin",
     "ExecutionTaskRegistrationMixin",
     "ExecutionTaskStartMixin",
+    "ResurrectionExecutionMixin",
     "ExecutionYawProtectionMixin"
   ],
   "injectors": {

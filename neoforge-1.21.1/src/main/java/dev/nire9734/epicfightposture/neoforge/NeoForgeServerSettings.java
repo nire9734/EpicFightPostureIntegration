@@ -6,6 +6,7 @@ import dev.nire9734.epicfightposture.ServerSettingsBudget;
 import dev.nire9734.epicfightposture.ExecutionRange;
 import net.neoforged.neoforge.server.ServerLifecycleHooks;
 import dev.nire9734.epicfightposture.PostureConfigPolicy;
+import dev.nire9734.epicfightposture.ResurrectionExecutionArbitration;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -93,6 +94,7 @@ public final class NeoForgeServerSettings {
                 Map.entry("PVP_PROJECTILE_MULTIPLIER", 0D)),
             Map.ofEntries(
                 Map.entry("AUTOMATIC_COMPATIBILITY", false),
+                Map.entry(ResurrectionExecutionArbitration.CONFIG_KEY, false),
                 Map.entry("EXECUTION_RANGE_SCALING_ENABLED", false),
                 Map.entry("PVP_POSTURE_ENABLED", false),
                 Map.entry("PVP_ASSASSINATION_ENABLED", false),
@@ -169,6 +171,8 @@ public final class NeoForgeServerSettings {
             ServerSettingsBudget.finite("PVP_PROJECTILE_MULTIPLIER", numbers.get("PVP_PROJECTILE_MULTIPLIER"), 0D, 100D);
             var switches = Map.ofEntries(
                 Map.entry("AUTOMATIC_COMPATIBILITY", NeoForgePostureConfig.AUTOMATIC_COMPATIBILITY.get()),
+                Map.entry(ResurrectionExecutionArbitration.CONFIG_KEY,
+                        NeoForgePostureConfig.RESURRECTION_EXECUTION_COMPATIBILITY.get()),
                 Map.entry("EXECUTION_RANGE_SCALING_ENABLED", NeoForgePostureConfig.EXECUTION_RANGE_SCALING_ENABLED.get()),
                 Map.entry("PVP_POSTURE_ENABLED", NeoForgePostureConfig.PVP_POSTURE_ENABLED.get()),
                 Map.entry("PVP_ASSASSINATION_ENABLED", NeoForgePostureConfig.PVP_ASSASSINATION_ENABLED.get()),
