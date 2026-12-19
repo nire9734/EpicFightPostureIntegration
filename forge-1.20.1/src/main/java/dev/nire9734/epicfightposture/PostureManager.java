@@ -191,6 +191,10 @@ public final class PostureManager {
         ENGINE.onExecutionConfirmed(target);
     }
 
+    static PostureEngine.DebugBreakResult debugBreak(LivingEntity entity) {
+        return ENGINE.debugBreak(entity);
+    }
+
     /** Snapshot for the network synchronizer; see {@link PostureEngine#snapshot}. */
     public static PostureEngine.SyncState syncState(LivingEntity entity, boolean includePristine) {
         return entity instanceof Player player ? PVP.snapshot(player) : ENGINE.snapshot(entity, includePristine);

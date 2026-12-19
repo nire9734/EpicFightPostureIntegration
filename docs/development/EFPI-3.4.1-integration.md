@@ -57,3 +57,29 @@ sources. No Legendary Monsters class is linked or modified.
   Cumulonimbus and Possessed Paladin including phase transitions and spells,
   no-Resurrection and CE+MEA+Resurrection coexistence. Verify movement relative to
   actual animation and CE placement, never infer full AI freeze from damage gate.
+
+
+## DEBUG.BREAK — operator posture command
+
+`/efpi posture break` (permission level 2; player execution source; Forge and
+NeoForge). The existing OP4 `/efpi_reports` command is unchanged. Raycast from
+the player's eyes along their view vector for at most 32 blocks, against actual
+Mob bounding boxes, choosing the nearest Mob strictly before solid block
+collision. Unsupported/dead targets are not skipped in favor of farther Mobs.
+A missing target (including occlusion) reports failure. The command does not
+run during normal ticks.
+
+The shared engine invokes the same native guard-break transaction as ordinary
+attacks/parries, without an HP hit or a pressure coefficient. It refuses
+unsupported/dead/executing/already-broken/recovering targets, including active
+execution task or playback and the victim protection lease. Native refusal
+uses the normal recovery path; only confirmed NEUTRALIZE reports command
+success. The command returns 1 on success and 0 on failure. Existing break
+resistance bookkeeping and client synchronization remain intact.
+
+Validation: shared engine tests for success, repeated command, recovery,
+eligibility, task/playback protection, native rejection and interrupted break;
+ray distance/occlusion ordering tests. Live verification on both loaders:
+OP2 success, non-OP denial, player-only source, near/32/>32-block target,
+wall occlusion, two aligned mobs, unsupported/dead/executing/broken targets,
+zero HP loss, HUD synchronization and normal CE execution after the break.

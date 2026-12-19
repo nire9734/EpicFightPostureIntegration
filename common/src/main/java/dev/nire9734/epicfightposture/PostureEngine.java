@@ -27,6 +27,44 @@ public final class PostureEngine<E> {
     public record SyncState(float current, float max, boolean broken) {
     }
 
+    /** Operator command outcome; never reports success for an unconfirmed stun. */
+    public enum DebugBreakResult {
+        SUCCESS, NOT_ALIVE, UNSUPPORTED, EXECUTING, ALREADY_BROKEN, RECOVERING, BREAK_REJECTED
+    }
+
+    /**
+     * Deliberately exhaust Posture without a combat hit. The same native break
+     * transaction used by attacks and parries sets zero, confirms NEUTRALIZE,
+     * records resistance and handles rejected stuns. No HP or damage event.
+     */
+    public DebugBreakResult debugBreak(E entity) {
+        if (entity == null || !host.isServerEntity(entity) || !canReceive(entity))
+            return DebugBreakResult.NOT_ALIVE;
+        if (isExecutionDamageProtected(entity) || host.isExecuting(entity)
+                || host.isExecutionPlaybackActive(entity))
+            return DebugBreakResult.EXECUTING;
+        if (!host.isEligible(entity)) return DebugBreakResult.UNSUPPORTED;
+        PostureRuntimeState existing = states.get(entity);
+        if ((existing != null && existing.postureState == PostureState.BROKEN)
+                || host.isNeutralizeActiveForOwnership(entity))
+            return DebugBreakResult.ALREADY_BROKEN;
+        if (existing != null && !existing.acceptsPostureDamage())
+            return DebugBreakResult.RECOVERING;
+
+        PostureRuntimeState state = state(entity);
+        float previous = state.current;
+        int previousDelay = state.regenDelay;
+        boolean confirmed = breakPosture(entity, state, host.settings());
+        // As with reduce(), do not retain a zero NORMAL bar if ownership
+        // changed during stopUsingItem or the native stun callback.
+        if (!confirmed && states.get(entity) == state && state.acceptsPostureDamage()) {
+            state.current = previous;
+            state.regenDelay = previousDelay;
+        }
+        host.syncNow(entity);
+        return confirmed ? DebugBreakResult.SUCCESS : DebugBreakResult.BREAK_REJECTED;
+    }
+
     // ---- damage ----------------------------------------------------------
 
     /**

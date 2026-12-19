@@ -751,6 +751,84 @@ class PostureEngineTest {
     }
 
     @Test
+    void debugBreakUsesNormalGuardBreakWithoutHealthLossOrAttackDamage() {
+        host.attackMultiplier = 0.0F;
+        assertEquals(PostureEngine.DebugBreakResult.SUCCESS, engine.debugBreak(mob));
+        assertEquals(20.0F, mob.health);
+        assertFalse(mob.usingItem);
+        assertEquals(0.0F, state().current);
+        assertEquals(PostureState.BROKEN, state().postureState);
+        assertEquals(1, state().completedBreaks);
+        assertTrue(engine.hasActiveConfirmedBreak(mob));
+        assertEquals(List.of("break:true:none"), host.events);
+        assertEquals(1, host.syncs);
+        assertEquals(PostureEngine.DebugBreakResult.ALREADY_BROKEN, engine.debugBreak(mob));
+        assertEquals(1, state().completedBreaks);
+        assertEquals(1, host.syncs);
+        mob.neutralizeActive = false;
+        tick(1);
+        assertEquals(PostureEngine.DebugBreakResult.RECOVERING, engine.debugBreak(mob));
+        tick(30);
+        assertEquals(PostureEngine.DebugBreakResult.SUCCESS, engine.debugBreak(mob));
+        assertEquals(2, state().completedBreaks);
+    }
+
+    @Test
+    void debugBreakRefusesInvalidAndExternallyOwnedTargetsWithoutState() {
+        mob.alive = false;
+        assertEquals(PostureEngine.DebugBreakResult.NOT_ALIVE, engine.debugBreak(mob));
+        mob.alive = true;
+        mob.health = 0;
+        assertEquals(PostureEngine.DebugBreakResult.NOT_ALIVE, engine.debugBreak(mob));
+        mob.health = 20;
+        mob.eligible = false;
+        assertEquals(PostureEngine.DebugBreakResult.UNSUPPORTED, engine.debugBreak(mob));
+        mob.eligible = true;
+        mob.blacklisted = true;
+        assertEquals(PostureEngine.DebugBreakResult.UNSUPPORTED, engine.debugBreak(mob));
+        mob.blacklisted = false;
+        mob.executing = true;
+        assertEquals(PostureEngine.DebugBreakResult.EXECUTING, engine.debugBreak(mob));
+        mob.executing = false;
+        mob.activeTask = true;
+        assertEquals(PostureEngine.DebugBreakResult.EXECUTING, engine.debugBreak(mob));
+        mob.activeTask = false;
+        mob.independentExecutionPlayback = true;
+        assertEquals(PostureEngine.DebugBreakResult.EXECUTING, engine.debugBreak(mob));
+        mob.independentExecutionPlayback = false;
+        mob.executionVictimAnimationActive = true;
+        assertEquals(PostureEngine.DebugBreakResult.EXECUTING, engine.debugBreak(mob));
+        mob.executionVictimAnimationActive = false;
+        mob.neutralizeActive = true;
+        assertEquals(PostureEngine.DebugBreakResult.ALREADY_BROKEN, engine.debugBreak(mob));
+        assertFalse(engine.hasState(mob));
+        assertTrue(mob.usingItem);
+        assertEquals(0, host.syncs);
+        assertTrue(host.events.isEmpty());
+    }
+
+    @Test
+    void debugBreakNativeFailureUsesRecoveryAndDoesNotReportSuccess() {
+        mob.neutralizeSucceeds = false;
+        assertEquals(PostureEngine.DebugBreakResult.BREAK_REJECTED, engine.debugBreak(mob));
+        assertEquals(PostureState.RECOVERING, state().postureState);
+        assertEquals(0, state().completedBreaks);
+        assertEquals(List.of("break:false:STUN_NOT_APPLIED"), host.events);
+        assertFalse(engine.hasActiveConfirmedBreak(mob));
+        assertEquals(20.0F, mob.health);
+    }
+
+    @Test
+    void debugBreakInterruptedByExecutionRestoresNormalPool() {
+        host.stopCallback = () -> mob.activeTask = true;
+        assertEquals(PostureEngine.DebugBreakResult.BREAK_REJECTED, engine.debugBreak(mob));
+        assertEquals(PostureState.NORMAL, state().postureState);
+        assertEquals(state().max, state().current);
+        assertEquals(0, state().regenDelay);
+        assertFalse(mob.neutralizeActive);
+    }
+
+    @Test
     void acceptsAttackOnlyForUnlockedEligibleEntities() {
         assertTrue(engine.acceptsAttack(mob));
         breakWithHits();

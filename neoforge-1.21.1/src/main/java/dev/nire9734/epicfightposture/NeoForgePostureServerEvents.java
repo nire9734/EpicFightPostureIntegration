@@ -24,6 +24,7 @@ import net.minecraft.world.entity.ai.attributes.DefaultAttributes;
 import net.minecraft.world.entity.player.Player;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
+import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import net.neoforged.neoforge.event.tick.EntityTickEvent;
 import net.shelmarow.combat_evolution.ai.CEHumanoidPatch;
 import net.shelmarow.combat_evolution.ai.iml.CustomExecuteEntity;
@@ -59,6 +60,8 @@ public final class NeoForgePostureServerEvents {
                 event -> HookGuard.run("damage", () -> onDamage(event)));
         NeoForge.EVENT_BUS.addListener(EntityTickEvent.Post.class,
                 event -> HookGuard.run("tick", () -> onTick(event)));
+        NeoForge.EVENT_BUS.addListener(RegisterCommandsEvent.class,
+                event -> PostureDebugCommands.register(event.getDispatcher(), ENGINE::debugBreak));
         NeoForgePostureSync.register();
         NeoForgePostureCoverage.register();
     }

@@ -3,6 +3,7 @@ package dev.nire9734.epicfightposture;
 import dev.nire9734.epicfightposture.sync.PostureSyncEvents;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraftforge.event.entity.living.LivingDamageEvent;
+import net.minecraftforge.event.RegisterCommandsEvent;
 import net.minecraftforge.event.entity.living.LivingAttackEvent;
 import net.minecraftforge.event.entity.EntityJoinLevelEvent;
 import net.minecraftforge.event.entity.EntityLeaveLevelEvent;
@@ -50,6 +51,11 @@ public final class CommonEvents {
                 PostureSyncEvents.syncPeriodic(entity);
             }
         });
+    }
+
+    @SubscribeEvent
+    public static void onRegisterCommands(RegisterCommandsEvent event) {
+        PostureDebugCommands.register(event.getDispatcher(), PostureManager::debugBreak);
     }
 
     private CommonEvents() {
