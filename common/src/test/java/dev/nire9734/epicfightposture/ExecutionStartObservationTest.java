@@ -27,6 +27,18 @@ class ExecutionStartObservationTest {
         });
     }
 
+    @Test void nativeLookupDoesNotDependOnConfirmationAndTracksRemovalAndDuplicates() {
+        Object first = new Object(), duplicate = new Object();
+        // Simulate the native insertion hook without the wrapping start frame.
+        insert("target", first);
+        assertSame(first, ExecutionStartObservation.observedTask("target"));
+        insert("target", duplicate);
+        assertSame(first, ExecutionStartObservation.observedTask("target"));
+        assertEquals(0, effects.get());
+        tasks.remove("target");
+        assertNull(ExecutionStartObservation.observedTask("target"));
+    }
+
     @Test void commitsOnceOnlyAfterBothCallsAndRegistrationReturn() {
         Object task = new Object();
         ExecutionStartObservation.register(task, () -> {

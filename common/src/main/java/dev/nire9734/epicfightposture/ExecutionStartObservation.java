@@ -1,5 +1,6 @@
 package dev.nire9734.epicfightposture;
 
+import java.lang.ref.WeakReference;
 import java.util.Map;
 
 /**
@@ -10,6 +11,18 @@ import java.util.Map;
 public final class ExecutionStartObservation {
     private static final ThreadLocal<Registration> REGISTRATION = new ThreadLocal<>();
     private static final ThreadLocal<Start> START = new ThreadLocal<>();
+    // CE owns this map. Never copy its entries or keep it alive after CE releases it.
+    private static volatile WeakReference<Map<?, ?>> nativeTasks = new WeakReference<>(null);
+
+    /** The map is observed at CE's native putIfAbsent, even outside a confirmation frame. */
+    public static boolean hasObservedTaskRegistry() {
+        return nativeTasks.get() != null;
+    }
+
+    public static Object observedTask(Object key) {
+        Map<?, ?> map = nativeTasks.get();
+        return map == null ? null : map.get(key);
+    }
 
     private static final class Registration {
         final Object task;
@@ -52,6 +65,9 @@ public final class ExecutionStartObservation {
 
     /** Observe the result of CE's original putIfAbsent, not a replacement. */
     public static void registered(Map<?, ?> map, Object key, Object value, Object previous) {
+        // This is the actual native registry, not a copy maintained by EFPI.
+        // Record it independently of whether the start observation was adopted.
+        if (nativeTasks.get() != map) nativeTasks = new WeakReference<>(map);
         Registration frame = REGISTRATION.get();
         if (frame != null && frame.task == value && previous == null
                 && map.get(key) == value && frame.map == null) {
