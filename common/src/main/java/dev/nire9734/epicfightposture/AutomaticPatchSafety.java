@@ -70,14 +70,25 @@ public final class AutomaticPatchSafety {
 
     public static boolean canAttach(boolean isLivingEntity, boolean hasMultipartContract,
                                     BooleanSupplier multipartCheck) {
-        if (!isLivingEntity || hasMultipartContract || multipartCheck == null) return false;
-        // Factories run during Entity's superclass constructor. A mod's
-        // isMultipartEntity override may touch fields not initialized yet.
-        // An unsafe/failed inspection must never abort entity construction.
+        return attachmentDecision(isLivingEntity, hasMultipartContract, multipartCheck)
+                == AttachmentDecision.ALLOWED;
+    }
+
+    public enum AttachmentDecision {
+        ALLOWED, NOT_LIVING, STRUCTURAL_MULTIPART, MISSING_PROBE, RUNTIME_MULTIPART, PROBE_FAILED
+    }
+
+    /** Same admission policy, with the reason exposed to diagnostic builds. */
+    public static AttachmentDecision attachmentDecision(boolean isLivingEntity, boolean hasMultipartContract,
+                                                        BooleanSupplier multipartCheck) {
+        if (!isLivingEntity) return AttachmentDecision.NOT_LIVING;
+        if (hasMultipartContract) return AttachmentDecision.STRUCTURAL_MULTIPART;
+        if (multipartCheck == null) return AttachmentDecision.MISSING_PROBE;
+        // Do not invoke a possibly uninitialized subclass contract twice.
         try {
-            return !multipartCheck.getAsBoolean();
+            return multipartCheck.getAsBoolean() ? AttachmentDecision.RUNTIME_MULTIPART : AttachmentDecision.ALLOWED;
         } catch (RuntimeException | LinkageError ignored) {
-            return false;
+            return AttachmentDecision.PROBE_FAILED;
         }
     }
 

@@ -3,6 +3,7 @@ package dev.nire9734.epicfightposture.compat.humanoid;
 import com.mojang.logging.LogUtils;
 import dev.nire9734.epicfightposture.AutomaticPatchSafety;
 import dev.nire9734.epicfightposture.MoreHitboxesMultipartCompatibility;
+import dev.nire9734.epicfightposture.PatchAdmissionDiagnostics;
 import dev.nire9734.epicfightposture.EpicFightPostureIntegration;
 import dev.nire9734.epicfightposture.PostureServerConfig;
 import dev.nire9734.epicfightposture.compat.spider.LightweightSpiderPatch;
@@ -236,10 +237,12 @@ public final class VanillaHumanoidCompat {
         // decide whether the lightweight patch is allowed to act after login.
         if (id == null || !PostureServerConfig.mayPrepareAutomaticCompatibility(id)
                 || isLocallyExcluded(id) || externallyPatched.contains(id)) {
+            traceRegistry(id, "POLICY_OR_EXTERNAL", kind);
             return false;
         }
 
         EpicFightPatchOwnership.State state = EpicFightPatchOwnership.state(entityType);
+        traceRegistry(id, "BEFORE_" + state.name(), kind);
         if (state == EpicFightPatchOwnership.State.UNKNOWN) {
             return false;
         }
@@ -265,6 +268,7 @@ public final class VanillaHumanoidCompat {
             if (state == EpicFightPatchOwnership.State.MISSING) {
                 registerRuntime(entityType, kind, armatureOverride);
                 if (!EpicFightPatchOwnership.recordRuntimeRegistration(entityType)) {
+                    traceRegistry(id, "OWNERSHIP_RECORD_FAILED", kind);
                     runtimeRejected.add(id);
                     return false;
                 }
@@ -290,6 +294,7 @@ public final class VanillaHumanoidCompat {
                         id, previousDetected, kind);
             }
             cachedDetected = Map.copyOf(updated);
+            traceRegistry(id, "REGISTERED", kind);
             return true;
         } catch (Throwable throwable) {
             LOGGER.warn("Failed to install runtime automatic compatibility patch for {}", id, throwable);
@@ -520,10 +525,49 @@ public final class VanillaHumanoidCompat {
     }
 
     private static boolean canPreparePatch(Entity entity) {
-        return entity instanceof LivingEntity
-                && AutomaticPatchSafety.canAttach(true, STRUCTURAL_MULTIPART.get(entity.getClass()),
-                        entity::isMultipartEntity)
+        if (!(entity instanceof LivingEntity)) {
+            traceFactory(entity, AutomaticPatchSafety.AttachmentDecision.NOT_LIVING, false);
+            return false;
+        }
+        AutomaticPatchSafety.AttachmentDecision decision = AutomaticPatchSafety.attachmentDecision(
+                true, STRUCTURAL_MULTIPART.get(entity.getClass()), entity::isMultipartEntity);
+        boolean allowed = decision == AutomaticPatchSafety.AttachmentDecision.ALLOWED
                 && PostureServerConfig.canPrepareAutomaticPatch(EntityType.getKey(entity.getType()));
+        traceFactory(entity, decision, allowed);
+        return allowed;
+    }
+
+    private static void traceRegistry(ResourceLocation id, String stage, CompatibilityKind kind) {
+        try {
+            if (PatchAdmissionDiagnostics.first("forge registry " + id + " " + stage + " " + kind))
+                LOGGER.info("EFPI PATCH TRACE forge registry id={} stage={} kind={}", id, stage, kind);
+        } catch (RuntimeException | LinkageError ignored) {}
+    }
+
+    private static void traceFactory(Entity entity, AutomaticPatchSafety.AttachmentDecision decision, boolean allowed) {
+        if (entity == null) return;
+        try {
+            ResourceLocation id = EntityType.getKey(entity.getType());
+            String cls = entity.getClass().getName();
+            if (PatchAdmissionDiagnostics.first("forge factory " + id + " " + cls + " " + decision + " " + allowed + " " + Thread.currentThread().getName())) {
+                LOGGER.info("EFPI PATCH TRACE forge factory id={} class={} safety={} allowed={} {}",
+                        id, cls, decision, allowed, MoreHitboxesMultipartCompatibility.describe(
+                                entity.getClass(), Entity.class, Mob.class));
+            }
+        } catch (RuntimeException | LinkageError ignored) {}
+    }
+
+    /** Observe a missing capability even when the provider factory was never called. */
+    public static void traceMissingPatch(LivingEntity entity) {
+        try {
+            ResourceLocation id = EntityType.getKey(entity.getType());
+            String cls = entity.getClass().getName();
+            if (!PatchAdmissionDiagnostics.first("forge missing " + id + " " + cls)) return;
+            LOGGER.info("EFPI PATCH TRACE forge missing id={} class={} provider={} tracked={} enabled={} {}",
+                    id, cls, EpicFightPatchOwnership.state(entity.getType()), isRegisteredByEfpi(id),
+                    isCompatibilityEnabled(id), MoreHitboxesMultipartCompatibility.describe(
+                            entity.getClass(), Entity.class, Mob.class));
+        } catch (RuntimeException | LinkageError ignored) {}
     }
 
     private static boolean isLocallyExcluded(ResourceLocation id) {

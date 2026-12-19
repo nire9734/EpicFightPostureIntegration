@@ -6,6 +6,7 @@ import dev.nire9734.epicfightposture.PostureCoverageReport;
 import dev.nire9734.epicfightposture.PostureExecutionEligibility;
 import dev.nire9734.epicfightposture.PostureClientConfig;
 import dev.nire9734.epicfightposture.compat.humanoid.RendererDiscoveryReportProcessor;
+import dev.nire9734.epicfightposture.compat.humanoid.VanillaHumanoidCompat;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.server.ServerStartedEvent;
@@ -37,6 +38,9 @@ public final class ForgePostureCoverage {
         REPORT.observe(entity.getType().builtInRegistryHolder().key().location().toString(),
                 result.status().name(), result.reason().name(),
                 patch == null ? "none" : patch.getClass().getName());
+        if (patch == null && result.reason() == PostureExecutionEligibility.Reason.MISSING_PATCH) {
+            VanillaHumanoidCompat.traceMissingPatch(entity);
+        }
     }
 
     public static void observeGuardBreak(LivingEntity entity, boolean confirmed, String reason) {

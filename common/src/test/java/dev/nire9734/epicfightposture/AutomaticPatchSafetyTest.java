@@ -14,6 +14,30 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class AutomaticPatchSafetyTest {
     @Test
+    void diagnosticDecisionPreservesShortCircuitAndReportsFailure() {
+        AtomicInteger probes = new AtomicInteger();
+        assertEquals(AutomaticPatchSafety.AttachmentDecision.STRUCTURAL_MULTIPART,
+                AutomaticPatchSafety.attachmentDecision(true, true, () -> {
+                    probes.incrementAndGet(); return false;
+                }));
+        assertEquals(0, probes.get());
+        assertEquals(AutomaticPatchSafety.AttachmentDecision.RUNTIME_MULTIPART,
+                AutomaticPatchSafety.attachmentDecision(true, false, () -> {
+                    probes.incrementAndGet(); return true;
+                }));
+        assertEquals(1, probes.get());
+        assertEquals(AutomaticPatchSafety.AttachmentDecision.PROBE_FAILED,
+                AutomaticPatchSafety.attachmentDecision(true, false, () -> {
+                    throw new NullPointerException();
+                }));
+        String evidence = MoreHitboxesMultipartCompatibility.describe(
+                OrdinaryBridgeMob.class, BaseEntity.class, SharedBridgeMob.class);
+        assertTrue(evidence.contains("implementsMarker=false"));
+        assertTrue(evidence.contains("isMultipart=" + SharedBridgeMob.class.getName()));
+        assertTrue(evidence.contains("mixin=absent,verified=false"));
+    }
+
+    @Test
     void ordinaryLivingEntityIsEligible() {
         assertTrue(AutomaticPatchSafety.canAttach(true, false, () -> false));
     }

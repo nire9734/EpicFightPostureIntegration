@@ -4,7 +4,6 @@ import java.lang.annotation.Annotation;
 import java.lang.annotation.AnnotationFormatError;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
-import java.util.Optional;
 
 /**
  * Optional More Hitboxes bridge for Forge and NeoForge.
@@ -19,22 +18,73 @@ public final class MoreHitboxesMultipartCompatibility {
     private static final String MIXIN_MERGED = "org.spongepowered.asm.mixin.transformer.meta.MixinMerged";
     // No hard dependency or class initialization. Cache absence as well, per
     // shared Mob class, so ordinary spawns never repeat optional class loading.
-    private static final ClassValue<Optional<Class<?>>> MARKERS = new ClassValue<>() {
-        @Override protected Optional<Class<?>> computeValue(Class<?> mobClass) {
-            try {
-                Class<?> marker = Class.forName(MARKER, false, mobClass.getClassLoader());
-                return marker.isInterface() ? Optional.of(marker) : Optional.empty();
-            } catch (ClassNotFoundException | RuntimeException | LinkageError failure) {
-                return Optional.empty();
-            }
+    private record MarkerLookup(Class<?> marker, String status) {}
+    private static final ClassValue<MarkerLookup> MARKERS = new ClassValue<>() {
+        @Override protected MarkerLookup computeValue(Class<?> mobClass) {
+            return lookupMarker(mobClass.getClassLoader());
         }
     };
+
+    private static MarkerLookup lookupMarker(ClassLoader loader) {
+        try {
+            Class<?> marker = Class.forName(MARKER, false, loader);
+            return marker.isInterface() ? new MarkerLookup(marker, "FOUND")
+                    : new MarkerLookup(null, "NOT_INTERFACE");
+        } catch (ClassNotFoundException | RuntimeException | LinkageError failure) {
+            return new MarkerLookup(null, failure.getClass().getName());
+        }
+    }
 
     public static boolean hasCustomMultipartContract(Class<?> entityClass, Class<?> baseEntityClass,
                                                      Class<?> mobClass) {
         if (mobClass == null) return AutomaticPatchSafety.hasCustomMultipartContract(entityClass, baseEntityClass);
         return AutomaticPatchSafety.hasCustomMultipartContract(entityClass, baseEntityClass, mobClass,
-                MARKERS.get(mobClass).orElse(null), MoreHitboxesMultipartCompatibility::isVerifiedSharedMethod);
+                MARKERS.get(mobClass).marker(), MoreHitboxesMultipartCompatibility::isVerifiedSharedMethod);
+    }
+
+    /** Read-only trace of the exact structural evidence; never invokes an entity method. */
+    public static String describe(Class<?> entityClass, Class<?> baseEntityClass, Class<?> mobClass) {
+        try {
+            MarkerLookup lookup = MARKERS.get(mobClass);
+            String alternate = lookup.marker() != null ? "" :
+                    " markerViaEntityLoader=" + lookupMarker(entityClass.getClassLoader()).status()
+                    + " markerViaEfpiLoader=" + lookupMarker(
+                            MoreHitboxesMultipartCompatibility.class.getClassLoader()).status();
+            return "marker=" + lookup.status() + alternate
+                    + " implementsMarker=" + (lookup.marker() != null && lookup.marker().isAssignableFrom(entityClass))
+                    + " mobLoader=" + loaderName(mobClass)
+                    + " entityLoader=" + loaderName(entityClass)
+                    + " baseIsMultipart=" + describeMethod(baseEntityClass, "isMultipartEntity")
+                    + " baseGetParts=" + describeMethod(baseEntityClass, "getParts")
+                    + " isMultipart=" + describeMethod(entityClass, "isMultipartEntity")
+                    + " getParts=" + describeMethod(entityClass, "getParts");
+        } catch (RuntimeException | LinkageError | AnnotationFormatError failure) {
+            return "describeFailed=" + failure.getClass().getName();
+        }
+    }
+
+    private static String loaderName(Class<?> type) {
+        ClassLoader loader = type.getClassLoader();
+        return loader == null ? "bootstrap" : loader.getClass().getName();
+    }
+
+    private static String describeMethod(Class<?> type, String name) {
+        try {
+            Method method = type.getMethod(name);
+            String origin = "absent";
+            for (Annotation annotation : method.getDeclaredAnnotations()) {
+                Class<? extends Annotation> annotationType = annotation.annotationType();
+                if (MIXIN_MERGED.equals(annotationType.getName())) {
+                    Object value = readMixinOrigin(annotation, annotationType.getMethod("mixin"));
+                    origin = value == null ? "unreadable" : String.valueOf(value);
+                    break;
+                }
+            }
+            return method.getDeclaringClass().getName() + "[mixin=" + origin + ",verified="
+                    + isVerifiedSharedMethod(method) + "]";
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError | AnnotationFormatError failure) {
+            return "inspectionFailed=" + failure.getClass().getName();
+        }
     }
 
     private static boolean isVerifiedSharedMethod(Method method) {

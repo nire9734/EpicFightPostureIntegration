@@ -3,6 +3,7 @@ package dev.nire9734.epicfightposture.neoforge.compat;
 import com.mojang.logging.LogUtils;
 import dev.nire9734.epicfightposture.AutomaticPatchSafety;
 import dev.nire9734.epicfightposture.MoreHitboxesMultipartCompatibility;
+import dev.nire9734.epicfightposture.PatchAdmissionDiagnostics;
 import dev.nire9734.epicfightposture.compat.humanoid.RendererDiscoveryRuntime;
 import dev.nire9734.epicfightposture.compat.humanoid.RendererDiscoveryStore;
 import dev.nire9734.epicfightposture.neoforge.NeoForgeServerSettings;
@@ -553,10 +554,20 @@ public final class NeoForgeAutoCompatibility {
     }
 
     private static boolean isSafePatchTarget(LivingEntity entity) {
-        return AutomaticPatchSafety.canAttach(true, STRUCTURAL_MULTIPART.get(entity.getClass()),
-                        entity::isMultipartEntity)
+        AutomaticPatchSafety.AttachmentDecision decision = AutomaticPatchSafety.attachmentDecision(
+                true, STRUCTURAL_MULTIPART.get(entity.getClass()), entity::isMultipartEntity);
+        boolean allowed = decision == AutomaticPatchSafety.AttachmentDecision.ALLOWED
                 && NeoForgeServerSettings.canPrepareAutomaticPatch(
                         BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()));
+        try {
+            ResourceLocation id = BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType());
+            String cls = entity.getClass().getName();
+            if (PatchAdmissionDiagnostics.first("neo factory " + id + " " + cls + " " + decision + " " + allowed + " " + Thread.currentThread().getName()))
+                LOGGER.info("EFPI PATCH TRACE neoforge factory id={} class={} safety={} allowed={} {}",
+                        id, cls, decision, allowed, MoreHitboxesMultipartCompatibility.describe(
+                                entity.getClass(), Entity.class, Mob.class));
+        } catch (RuntimeException | LinkageError ignored) {}
+        return allowed;
     }
 
     private static final Map<String, Field> PROVIDER_FIELDS = new HashMap<>();
