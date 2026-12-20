@@ -51,6 +51,7 @@ public final class ExecutionVictimProtection {
         final WeakReference<LivingEntity> victim, executor;
         final String victimClip, executorClip;
         final ExecutionVictimWindow window;
+        final ExecutionEffectTrace effectTrace;
         int reported;
         long lastSync = Long.MIN_VALUE;
 
@@ -61,6 +62,7 @@ public final class ExecutionVictimProtection {
             this.executor = new WeakReference<>(executor);
             this.victimClip = victimClip;
             this.executorClip = executorClip;
+            this.effectTrace = new ExecutionEffectTrace(Integer.toString(System.identityHashCode(task)));
             this.window = new ExecutionVictimWindow(victim.level().getGameTime(), declaredTicks);
         }
     }
@@ -150,6 +152,13 @@ public final class ExecutionVictimProtection {
         lease.reported |= flag;
         LOGGER.info("EFPI EXEC PROTECTION action={} target={} targetId={} tick={}",
                 action, mob.getType(), mob.getId(), mob.tickCount);
+    }
+
+    // Only read the existing lease; diagnostics must not refresh or release it.
+    static ExecutionEffectTrace effectTrace(Mob mob) {
+        if (!armed || !server(mob)) return null;
+        Lease lease = VICTIMS.get(mob);
+        return lease != null && lease.victim.get() == mob ? lease.effectTrace : null;
     }
 
     static void reportIndependent(Mob mob, int flag, String action) {

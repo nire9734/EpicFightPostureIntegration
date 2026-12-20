@@ -42,6 +42,8 @@ public final class ExecutionIndependentActions {
                 .toList()));
     }
 
+    static Mob diagnosticTickActor() { return TICK.owner(); }
+
     public static boolean scoped(Entity entity) {
         return entity != null && TICK.owner() == entity;
     }

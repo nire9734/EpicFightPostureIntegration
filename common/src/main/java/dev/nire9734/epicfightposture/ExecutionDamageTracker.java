@@ -126,6 +126,14 @@ public final class ExecutionDamageTracker {
 
     public static boolean observing() { return currentFrame() != null; }
 
+    // Diagnostic-only context. No authorizing or revalidation side effects.
+    static net.minecraft.world.entity.Mob nativeEffectVictim() {
+        Invocation context = ACTIVE.get();
+        Frame frame = context == null ? null : context.frame();
+        return frame != null && !context.nested() && !frame.ambiguous && frame.nativeDepth == 1
+                && frame.nativeCalls == 1 && frame.victim instanceof net.minecraft.world.entity.Mob mob ? mob : null;
+    }
+
     /**
      * Necessary authorization for an audited adapter at its exact native
      * defense predicate. This is NOT sufficient proof of adapter compatibility

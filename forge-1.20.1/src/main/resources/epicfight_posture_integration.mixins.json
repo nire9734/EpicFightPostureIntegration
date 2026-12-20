@@ -29,6 +29,9 @@
     "ExecutionIndependentTickMixin",
     "ExecutionIndependentVelocityMixin",
     "ExecutionIndependentServerEffectsMixin",
+    "CataclysmScyllaDamageProbeMixin",
+    "ExecutionEffectSoundEntityMixin",
+    "ExecutionEffectSoundLevelMixin",
     "ExecutionVictimGoalMixin",
     "ExecutionYawProtectionMixin",
     "LivingEntityDamageObservationMixin",
@@ -36,6 +39,7 @@
     "HealthDataCommitMixin"
   ],
   "client": [
+    "client.ExecutionEffectClientEventMixin",
     "client.ExecutionIndependentClientEffectsMixin",
     "client.BridgeHealthBarMixin",
     "client.ComputeShaderProviderRuntimeMeshMixin",

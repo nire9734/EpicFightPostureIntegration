@@ -1,6 +1,7 @@
 package dev.nire9734.epicfightposture.client;
 
 import java.util.UUID;
+import dev.nire9734.epicfightposture.ExecutionEffectTrace;
 import java.util.concurrent.ConcurrentHashMap;
 
 /** Server-confirmed visual/motion grant, independent of HUD broken state.
@@ -10,7 +11,7 @@ public final class ClientExecutionProtection {
     static final long TTL_NANOS = 2_000_000_000L;
     private static final int MAX_ENTRIES = 1024;
     private static final ConcurrentHashMap<Integer, Entry> ACTIVE = new ConcurrentHashMap<>();
-    private record Entry(UUID uuid, long received, int reported) {}
+    private record Entry(UUID uuid, long received, int reported, ExecutionEffectTrace trace) {}
 
     public static void receive(int id, UUID uuid, boolean active) {
         receive(id, uuid, active, System.nanoTime());
@@ -24,8 +25,9 @@ public final class ClientExecutionProtection {
             if (ACTIVE.size() >= MAX_ENTRIES && !ACTIVE.containsKey(id)) return;
         }
         Entry old = ACTIVE.get(id);
-        int reported = old != null && old.uuid().equals(uuid) && !elapsed(old, now) ? old.reported() : 0;
-        ACTIVE.put(id, new Entry(uuid, now, reported));
+        boolean retained = old != null && old.uuid().equals(uuid) && !elapsed(old, now);
+        int reported = retained ? old.reported() : 0;
+        ACTIVE.put(id, new Entry(uuid, now, reported, retained ? old.trace() : new ExecutionEffectTrace("client-unlinked")));
     }
 
     public static boolean active(int id, UUID uuid) {
@@ -50,7 +52,12 @@ public final class ClientExecutionProtection {
     public static boolean markReported(int id, UUID uuid, int flag) {
         Entry entry = ACTIVE.get(id);
         return entry != null && entry.uuid().equals(uuid) && (entry.reported() & flag) == 0
-                && ACTIVE.replace(id, entry, new Entry(uuid, entry.received(), entry.reported() | flag));
+                && ACTIVE.replace(id, entry, new Entry(uuid, entry.received(), entry.reported() | flag, entry.trace()));
+    }
+
+    public static ExecutionEffectTrace effectTrace(int id, UUID uuid) {
+        Entry entry = ACTIVE.get(id);
+        return entry != null && entry.uuid().equals(uuid) && !elapsed(entry, System.nanoTime()) ? entry.trace() : null;
     }
 
     public static boolean hasAny() { return !ACTIVE.isEmpty(); }

@@ -544,3 +544,48 @@ environment. No broad exception or blacklist change. Separate admission
 investigation should prove the independent part lifecycle and retarget
 safety before allowing even an audited exception. Do not classify this as
 a parry adapter failure. Sound/particle generalization remains separate.
+
+
+## CAT.DAMAGE.3a / EFFECT.2a — diagnostic-only extension
+
+User live Forge report: Ignis damage/effects appeared normal; Hippocamtus
+was not posture-managed. latest(8).log: Scylla 12 tasks, 32 native strikes,
+28 HP_APPLIED, three PRE_EVENT_REJECTED across two tasks, one accepted
+terminal hit with zero HP and unresolved commit attribution. Ignis 13 tasks,
+34 strikes, 33 HP_APPLIED and one accepted terminal hit; no native denial.
+No Ignis or Hippocamtus adapter, no admission changes.
+
+Optional Scylla return probes (both loader configs, no cancellation) record
+six ordinal sites. Audited class resource SHA-256 labels:
+- CAT_SCYLLA_331_HURT: b3f6ab7f051a8f8a8772177d59678e956d9098fd747e2091172f02bf115bd72b
+- CAT_SCYLLA_333_HURT: 19586f14c26adf078b0312a05133c2999cdbccd82f449521e36d7bace89f0b48
+
+For these exact artifacts, ordinal 0 = accumulated parry,
+1 = chance/cooldown parry, 2 = attack-state 19 parry window, 3 =
+attack states 21/22, 4 = sleep, 5 = parent result. Unknown bytes are
+labeled UNVERIFIED; ordinal alone never authorizes a bypass.
+
+Generic EFPI EXEC EFFECT lines observe victim tick, exact nonnested native
+hurt, or client event dispatch during the existing execution protection
+lease/grant. Fields include side, target ID/UUID, gameTime, candidate scope,
+channel, effect registry ID (or entity event byte), existing particle/spawn
+filter disposition, subject/owner relationship and bounded stack origin.
+Entity/Level sound and broadcast/client packet event hooks are observational,
+optional; no new sounds, particles, event or spawn cancellations.
+A scope is correlation, not proof that an effect is an attack. PASSED means
+the existing EFPI source filter did not cancel this call, not guaranteed
+render/network success. Client task identity is unlinked: correlate UUID,
+side and game time, not the server task hash. Server/client messages may be
+related rather than duplicate; sound overloads can record a single downstream
+action at multiple boundaries.
+
+Sampling once per scope/channel/effect/disposition/relation per game tick,
+up to 256 samples and 48 unique traces per execution/grant; LIMIT means
+coverage is truncated. The first path of a repeated same-key tick may hide
+other paths. Diagnostics enabled by default for test builds; JVM property
+-Defpi.executionEffectDiagnostics=false disables effect tracing (not damage
+return probes or existing protections). No global sound/particle filters,
+no suppression policy expansion. Renderer-only trails, asynchronous effects,
+unobserved overloads and missing optional hooks are not guaranteed captured.
+Official CI and live logs must establish actual hooks and origins before
+any Scylla bypass or universal suppression policy.
