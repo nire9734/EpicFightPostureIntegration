@@ -4,7 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 
-/** Pure shadow decision; never grants cancellation authority. */
+/** Pure exact-source decision, shared by diagnostics and live effect gates. */
 final class ExecutionEffectPolicy {
     enum Decision {
         WOULD_SUPPRESS, OUTSIDE_PROTECTED_TICK, UNPROVEN_OWNER, UNSUPPORTED_CHANNEL,
@@ -12,7 +12,13 @@ final class ExecutionEffectPolicy {
     }
 
     record Frame(String owner, String method, int bci, boolean hierarchy) {}
-    record Rule(String channel, String id, String actor, String fingerprint, String method, int bci) {}
+    record Site(String method, int bci) {}
+    record Rule(String channel, String id, String actor, String fingerprint, String method, int bci, List<Site> callers) {
+        Rule(String channel, String id, String actor, String fingerprint, String method, int bci) {
+            this(channel, id, actor, fingerprint, method, bci, List.of());
+        }
+        Rule { callers = List.copyOf(callers); }
+    }
     record Input(boolean protectedTick, String channel, String id, String relation,
                  String actor, String fingerprint, List<Frame> frames) {}
 
@@ -30,9 +36,11 @@ final class ExecutionEffectPolicy {
     static Decision evaluate(List<Rule> rules, Input in) {
         if (!in.protectedTick) return Decision.OUTSIDE_PROTECTED_TICK;
         if (!CHANNELS.contains(in.channel)) return Decision.UNSUPPORTED_CHANNEL;
-        // Coordinate-only sounds, nonstandard casters and ambiguous subjects must not qualify.
+        // Coordinate-only sounds and unverified/ambiguous owners must not qualify.
         if ("ENTITY_SOUND".equals(in.channel) && !"SAME_ENTITY".equals(in.relation)
-                || "ENTITY_SPAWN".equals(in.channel) && !"PROJECTILE_OWNER".equals(in.relation))
+                || "ENTITY_SPAWN".equals(in.channel) && !"PROJECTILE_OWNER".equals(in.relation)
+                        && !"AUDITED_CASTER".equals(in.relation)
+                || "PARTICLE".equals(in.channel) && !"SCOPED_CANDIDATE".equals(in.relation))
             return Decision.UNPROVEN_OWNER;
         List<Rule> candidates = new ArrayList<>();
         for (Rule r : rules)
@@ -40,26 +48,40 @@ final class ExecutionEffectPolicy {
         if (candidates.isEmpty()) return Decision.UNCLASSIFIED_EFFECT;
         if (candidates.stream().noneMatch(r -> r.fingerprint.equals(in.fingerprint)))
             return Decision.UNVERIFIED_VERSION;
-        Frame origin = directOrigin(in.frames, in.actor);
-        if (origin == null) return Decision.UNPROVEN_ORIGIN;
+        List<Frame> path = directOrigin(in.frames, in.actor);
+        if (path == null) return Decision.UNPROVEN_ORIGIN;
+        Frame origin = path.get(0);
         for (Rule r : candidates)
-            if (r.fingerprint.equals(in.fingerprint) && r.method.equals(origin.method) && r.bci == origin.bci)
+            if (r.fingerprint.equals(in.fingerprint) && r.method.equals(origin.method) && r.bci == origin.bci
+                    && matchesCallers(r, path))
                 return Decision.WOULD_SUPPRESS;
         return Decision.UNCLASSIFIED_SITE;
     }
 
     /** Independent of the existing movement/particle/projectile suppression predicate. */
-    private static Frame directOrigin(List<Frame> frames, String actor) {
-        Frame origin = null;
+    private static boolean matchesCallers(Rule rule, List<Frame> path) {
+        if (path.size() <= rule.callers.size()) return false;
+        for (int i = 0; i < rule.callers.size(); i++) {
+            Site site = rule.callers.get(i);
+            Frame actual = path.get(i + 1);
+            if (!actual.owner.equals(rule.actor) || !actual.method.equals(site.method)
+                    || actual.bci != site.bci) return false;
+        }
+        return true;
+    }
+
+    private static List<Frame> directOrigin(List<Frame> frames, String actor) {
+        List<Frame> path = new ArrayList<>();
         for (Frame f : frames) {
-            if (origin == null) {
+            if (path.isEmpty()) {
                 if (effectHook(f)) continue;
                 if (!f.hierarchy || !f.owner.equals(actor)) return null;
-                origin = f;
+                path.add(f);
             } else {
-                if (dispatch(f)) return origin;
+                if (dispatch(f)) return path;
                 if (!f.hierarchy || f.method.contains("handler$") || f.method.contains("wrapOperation$")
                         || f.method.contains("redirect$") || f.method.contains("mixinextras$")) return null;
+                path.add(f);
             }
         }
         return null;
@@ -67,7 +89,8 @@ final class ExecutionEffectPolicy {
 
     private static boolean effectHook(Frame f) {
         String owner = f.owner, method = f.method;
-        if (owner.equals(PACKAGE + "ExecutionEffectDiagnostics")) return true;
+        if (owner.equals(PACKAGE + "ExecutionEffectDiagnostics")
+                || owner.equals(PACKAGE + "ExecutionIndependentActions")) return true;
         if (owner.equals(PACKAGE + "HookGuard"))
             return method.equals("run");
         if (owner.equals(ENTITY)) {
@@ -90,3 +113,4 @@ final class ExecutionEffectPolicy {
 
     private ExecutionEffectPolicy() {}
 }
+

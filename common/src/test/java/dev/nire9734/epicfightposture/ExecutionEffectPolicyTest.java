@@ -100,7 +100,43 @@ class ExecutionEffectPolicyTest {
         assertTrue(ExecutionEffectPolicy.needsFingerprint(List.of(RULE), "ENTITY_SOUND", ID, ACTOR));
         assertFalse(ExecutionEffectPolicy.needsFingerprint(List.of(RULE), "PARTICLE", ID, ACTOR));
         assertFalse(ExecutionEffectPolicy.needsFingerprint(List.of(RULE), "ENTITY_SOUND", ID, ACTOR + "Subclass"));
-        assertEquals(14, ExecutionEffectRules.rules().size());
+        assertEquals(147, ExecutionEffectRules.rules().size());
         assertEquals("", ExecutionEffectRules.fingerprint("ENTITY_SOUND", ID, getClass()));
     }
+
+    @Test void helperPathRequiresExactContiguousCallersAndOffsets() {
+        var rule = new ExecutionEffectPolicy.Rule("PARTICLE", ID, ACTOR, HASH, "helper", 7,
+                List.of(new ExecutionEffectPolicy.Site("aiStep", 101)));
+        var helper = f(ACTOR, "helper", 7, true);
+        var hook = f("net.minecraft.client.multiplayer.ClientLevel", "handler$efpi$independentParticles", 0, false);
+        var stack = List.of(f("dev.nire9734.epicfightposture.ExecutionIndependentActions", "auditedEffect", 0, false),
+                hook, helper, ORIGIN, TICK, SERVER);
+        assertEquals(ExecutionEffectPolicy.Decision.WOULD_SUPPRESS, ExecutionEffectPolicy.evaluate(List.of(rule),
+                new ExecutionEffectPolicy.Input(true, "PARTICLE", ID, "SCOPED_CANDIDATE", ACTOR, HASH, stack)));
+        for (var wrong : List.of(List.of(hook, helper, f(ACTOR, "aiStep", 102, true), TICK, SERVER),
+                List.of(hook, helper, f(ACTOR, "phaseChange", 101, true), TICK, SERVER),
+                List.of(hook, helper, f("example.Other", "aiStep", 101, false), TICK, SERVER))) {
+            assertFalse(ExecutionEffectPolicy.evaluate(List.of(rule), new ExecutionEffectPolicy.Input(true,
+                    "PARTICLE", ID, "SCOPED_CANDIDATE", ACTOR, HASH, wrong))
+                    == ExecutionEffectPolicy.Decision.WOULD_SUPPRESS);
+        }
+        assertEquals(ExecutionEffectPolicy.Decision.UNPROVEN_OWNER, ExecutionEffectPolicy.evaluate(List.of(rule),
+                new ExecutionEffectPolicy.Input(true, "PARTICLE", ID, "FOREIGN", ACTOR, HASH, stack)));
+    }
+
+    @Test void nonstandardSpawnNeedsAuditedOwnerAndTwoCallerSites() throws Exception {
+        var rule = new ExecutionEffectPolicy.Rule("ENTITY_SPAWN", ID, ACTOR, HASH, "spawn", 7,
+                List.of(new ExecutionEffectPolicy.Site("attack", 12), new ExecutionEffectPolicy.Site("aiStep", 101)));
+        var stack = List.of(f("net.minecraft.server.level.ServerLevel", "handler$efpi$independentProjectile", 0, false),
+                f(ACTOR, "spawn", 7, true), f(ACTOR, "attack", 12, true), ORIGIN, TICK, SERVER);
+        assertEquals(ExecutionEffectPolicy.Decision.WOULD_SUPPRESS, ExecutionEffectPolicy.evaluate(List.of(rule),
+                new ExecutionEffectPolicy.Input(true, "ENTITY_SPAWN", ID, "AUDITED_CASTER", ACTOR, HASH, stack)));
+        assertEquals(ExecutionEffectPolicy.Decision.UNPROVEN_OWNER, ExecutionEffectPolicy.evaluate(List.of(rule),
+                new ExecutionEffectPolicy.Input(true, "ENTITY_SPAWN", ID, "SCOPED_CANDIDATE", ACTOR, HASH, stack)));
+        var row = "ENTITY_SPAWN " + ID + " " + ACTOR + " " + HASH + " spawn 7 attack:12,aiStep:101";
+        assertEquals(List.of(rule), ExecutionEffectRules.parse(new StringReader(row)));
+        assertTrue(ExecutionEffectRules.parse(new StringReader(row + ",bad")).isEmpty());
+        assertTrue(ExecutionEffectRules.parse(new StringReader(row.replace("attack:12", "attack:65536"))).isEmpty());
+    }
 }
+

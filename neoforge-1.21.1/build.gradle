@@ -64,6 +64,7 @@ sourceSets {
             include 'dev/nire9734/epicfightposture/ExecutionEffectTrace.java'
             include 'dev/nire9734/epicfightposture/ExecutionEffectPolicy.java'
             include 'dev/nire9734/epicfightposture/ExecutionEffectRules.java'
+            include 'dev/nire9734/epicfightposture/ExecutionAttackSpawnOwner.java'
             include 'dev/nire9734/epicfightposture/CataclysmDamageProbeVersion.java'
             include 'dev/nire9734/epicfightposture/CataclysmParryCompatibility.java'
             include 'dev/nire9734/epicfightposture/ExecutionDefenseAuthorization.java'

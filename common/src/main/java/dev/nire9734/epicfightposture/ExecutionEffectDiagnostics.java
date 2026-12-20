@@ -21,6 +21,7 @@ public final class ExecutionEffectDiagnostics {
             System.getProperty("efpi.executionEffectDiagnostics", "true"));
     private static final StackWalker WALKER = StackWalker.getInstance(StackWalker.Option.RETAIN_CLASS_REFERENCE);
     private static final ExecutionNativeAiScope<Mob> CLIENT_EVENT = new ExecutionNativeAiScope<>();
+    static boolean clientEventActive() { return CLIENT_EVENT.owner() != null; }
     private record Context(Mob actor, String scope, ExecutionEffectTrace trace) {}
 
     private static Context context(Level level) {
@@ -92,14 +93,19 @@ public final class ExecutionEffectDiagnostics {
         HookGuard.run("execution spawn diagnostic", () -> observe(c, "ENTITY_SPAWN",
                 String.valueOf(BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType())),
                 blocked ? "BLOCKED" : "PASSED",
-                entity instanceof Projectile p && p.getOwner() == c.actor() ? "PROJECTILE_OWNER" : "SCOPED_CANDIDATE"));
+                entity instanceof Projectile p && p.getOwner() == c.actor() ? "PROJECTILE_OWNER"
+                        : ExecutionAttackSpawnOwner.matches(entity, c.actor()) ? "AUDITED_CASTER" : "SCOPED_CANDIDATE"));
     }
 
     public static void sound(Level level, Entity emitter, SoundEvent sound, String channel) {
+        sound(level, emitter, sound, channel, false);
+    }
+
+    public static void sound(Level level, Entity emitter, SoundEvent sound, String channel, boolean blocked) {
         Context c = context(level);
         if (c == null || sound == null) return;
         HookGuard.run("execution sound diagnostic", () -> observe(c, channel,
-                String.valueOf(BuiltInRegistries.SOUND_EVENT.getKey(sound)), "OBSERVED",
+                String.valueOf(BuiltInRegistries.SOUND_EVENT.getKey(sound)), blocked ? "BLOCKED" : "OBSERVED",
                 emitter == c.actor() ? "SAME_ENTITY" : "SCOPED_CANDIDATE"));
     }
 
@@ -121,7 +127,6 @@ public final class ExecutionEffectDiagnostics {
     }
 
     private static Mob clientEventActor(Entity entity) {
-        if (!ENABLED) return null;
         try {
             return entity instanceof Mob mob && mob.level().isClientSide()
                     && ClientExecutionProtection.effectTrace(mob.getId(), mob.getUUID()) != null ? mob : null;
@@ -133,3 +138,4 @@ public final class ExecutionEffectDiagnostics {
 
     private ExecutionEffectDiagnostics() {}
 }
+

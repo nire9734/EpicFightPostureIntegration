@@ -12,7 +12,7 @@ import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.List;
 
-/** Bundled, exact audited shadow rules. Reject malformed or oversized rule sets. */
+/** Bundled, exact audited attack rules. Reject malformed or oversized rule sets. */
 final class ExecutionEffectRules {
     private static final String RESOURCE = "/efpi/attack_effect_candidates.txt";
     private static final int MAX_BYTES = 512 * 1024;
@@ -38,6 +38,8 @@ final class ExecutionEffectRules {
                 ? FINGERPRINT.get(actor) : "";
     }
 
+    static String rawFingerprint(Class<?> type) { return FINGERPRINT.get(type); }
+
     private static List<ExecutionEffectPolicy.Rule> load() {
         try (InputStream stream = ExecutionEffectRules.class.getResourceAsStream(RESOURCE)) {
             if (stream == null) return List.of();
@@ -57,7 +59,7 @@ final class ExecutionEffectRules {
             line = line.strip();
             if (line.isEmpty() || line.startsWith("#")) continue;
             String[] p = line.split("\\s+");
-            if (p.length != 6 || rows.size() >= 1024
+            if ((p.length != 6 && p.length != 7) || rows.size() >= 1024
                     || !p[0].matches("ENTITY_SOUND|PARTICLE|ENTITY_SPAWN")
                     || !p[1].matches("[a-z0-9_.-]+:[a-z0-9_./-]+")
                     || !p[2].matches("[a-zA-Z_$][a-zA-Z0-9_$.]+")
@@ -66,7 +68,20 @@ final class ExecutionEffectRules {
                     || !p[5].matches("[0-9]{1,5}")) return List.of();
             int bci = Integer.parseInt(p[5]);
             if (bci > 65535) return List.of();
-            var rule = new ExecutionEffectPolicy.Rule(p[0], p[1], p[2], p[3], p[4], bci);
+            var callers = new ArrayList<ExecutionEffectPolicy.Site>();
+            if (p.length == 7) {
+                String[] sites = p[6].split(",", -1);
+                if (sites.length > 4) return List.of();
+                for (String site : sites) {
+                    String[] fields = site.split(":", -1);
+                    if (fields.length != 2 || !fields[0].matches("[a-zA-Z_$][a-zA-Z0-9_$]*")
+                            || !fields[1].matches("[0-9]{1,5}")) return List.of();
+                    int offset = Integer.parseInt(fields[1]);
+                    if (offset > 65535) return List.of();
+                    callers.add(new ExecutionEffectPolicy.Site(fields[0], offset));
+                }
+            }
+            var rule = new ExecutionEffectPolicy.Rule(p[0], p[1], p[2], p[3], p[4], bci, callers);
             if (!seen.add(rule)) return List.of();
             rows.add(rule);
         }
@@ -75,3 +90,4 @@ final class ExecutionEffectRules {
 
     private ExecutionEffectRules() {}
 }
+

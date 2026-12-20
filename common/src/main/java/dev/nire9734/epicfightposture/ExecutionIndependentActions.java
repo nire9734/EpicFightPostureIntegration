@@ -2,6 +2,7 @@ package dev.nire9734.epicfightposture;
 
 import dev.nire9734.epicfightposture.client.ClientExecutionProtection;
 import net.minecraft.core.particles.ParticleOptions;
+import net.minecraft.sounds.SoundEvent;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.entity.projectile.Projectile;
@@ -83,13 +84,46 @@ public final class ExecutionIndependentActions {
         }
     }
 
+    /** Exact rule lookup before stack walking. Live authorization is independent
+     * of diagnostic sampling or logging configuration. */
+    private static boolean auditedEffect(Mob mob, String channel, String id, String relation) {
+        if (ExecutionDamageTracker.diagnosticInvocationActive()
+                || ExecutionEffectDiagnostics.clientEventActive()) return false;
+        String hash = ExecutionEffectRules.fingerprint(channel, id, mob.getClass());
+        if (hash.isEmpty()) return false;
+        var frames = WALKER.walk(stack -> stack.limit(48)
+                .map(f -> new ExecutionEffectPolicy.Frame(f.getClassName(), f.getMethodName(),
+                        f.getByteCodeIndex(), f.getDeclaringClass().isAssignableFrom(mob.getClass())))
+                .toList());
+        boolean allowed = ExecutionEffectPolicy.evaluate(ExecutionEffectRules.rules(),
+                new ExecutionEffectPolicy.Input(true, channel, id, relation, mob.getClass().getName(), hash, frames))
+                == ExecutionEffectPolicy.Decision.WOULD_SUPPRESS;
+        return allowed && protectedNow(mob);
+    }
+
+    public static boolean suppressSound(Entity emitter, SoundEvent sound) {
+        Mob mob = TICK.owner();
+        if (mob == null || emitter != mob || sound == null) return false;
+        try {
+            var id = BuiltInRegistries.SOUND_EVENT.getKey(sound);
+            if (id == null || !auditedEffect(mob, "ENTITY_SOUND", id.toString(), "SAME_ENTITY")) return false;
+            report(mob, 256, "INDEPENDENT_ATTACK_SOUND_BLOCKED");
+            return true;
+        } catch (RuntimeException | LinkageError failure) {
+            HookGuard.report("execution independent sound", failure);
+            return false;
+        }
+    }
+
     /** Source suppression only; never filters a packet/particle by spatial proximity. */
     public static boolean suppressParticle(Level level, ParticleOptions particle) {
         Mob mob = TICK.owner();
         if (mob == null || mob.level() != level || particle == null || !protectedNow(mob)) return false;
         try {
             var id = BuiltInRegistries.PARTICLE_TYPE.getKey(particle.getType());
-            if (id == null || !ExecutionAttackParticles.matches(id.toString()) || !ownAction(mob)) return false;
+            if (id == null) return false;
+            boolean existing = ExecutionAttackParticles.matches(id.toString()) && ownAction(mob);
+            if (!existing && !auditedEffect(mob, "PARTICLE", id.toString(), "SCOPED_CANDIDATE")) return false;
             report(mob, 64, "INDEPENDENT_ATTACK_PARTICLE_BLOCKED");
             return true;
         } catch (RuntimeException | LinkageError failure) {
@@ -102,9 +136,15 @@ public final class ExecutionIndependentActions {
     public static boolean suppressProjectile(Level level, Entity entity) {
         Mob mob = TICK.owner();
         if (mob == null || mob.level() != level || level.isClientSide()
-                || !(entity instanceof Projectile projectile) || !protectedNow(mob)) return false;
+                || entity == null || entity.level() != level || !protectedNow(mob)) return false;
         try {
-            if (projectile.getOwner() != mob || !ownAction(mob)) return false;
+            if (entity instanceof Projectile projectile) {
+                if (projectile.getOwner() != mob || !ownAction(mob)) return false;
+            } else {
+                var id = BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType());
+                if (id == null || !ExecutionAttackSpawnOwner.matches(entity, mob)
+                        || !auditedEffect(mob, "ENTITY_SPAWN", id.toString(), "AUDITED_CASTER")) return false;
+            }
             ExecutionVictimProtection.reportIndependent(mob, 128, "INDEPENDENT_PROJECTILE_BLOCKED");
             return true;
         } catch (RuntimeException | LinkageError failure) {
@@ -115,3 +155,4 @@ public final class ExecutionIndependentActions {
 
     private ExecutionIndependentActions() {}
 }
+

@@ -1,0 +1,49 @@
+package dev.nire9734.epicfightposture;
+
+import java.lang.reflect.Field;
+import java.util.Optional;
+import java.util.Set;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+
+/** Exact, version-pinned read-only owner access for audited disposable attack entities.
+ * No method-name heuristics, lazy caster lookup, optional class linkage or mutations.
+ */
+final class ExecutionAttackSpawnOwner {
+    private record Rule(String name, String field, Set<String> hashes) {}
+    private static final Rule[] RULES = {
+        new Rule("com.github.L_Ender.cataclysm.entity.effect.Lightning_Storm_Entity", "owner", Set.of(
+                "8706e44ed885a4a13ac0f95bc9eefd569358a4e830128a5cb4c4285311649cfa",
+                "380b9e349f0a4571f7f0f792b05a01496d087202cd6d12fca53e7bf10e6261c6")),
+        new Rule("com.github.L_Ender.cataclysm.entity.projectile.Phantom_Halberd_Entity", "caster", Set.of(
+                "c9d6770fdd0365e16d966a683226ce9c9a4fdd6017348290bcfbeecdf817666a",
+                "92ddd3692eee61ab0b599028d16dd6ef91a7be4fad8d0877c4a4938e936826bd"))
+    };
+    private static final ClassValue<Optional<Field>> OWNERS = new ClassValue<>() {
+        @Override protected Optional<Field> computeValue(Class<?> type) {
+            for (Rule rule : RULES) {
+                if (!rule.name.equals(type.getName())) continue;
+                try {
+                    if (!rule.hashes.contains(ExecutionEffectRules.rawFingerprint(type))) return Optional.empty();
+                    Field field = type.getDeclaredField(rule.field);
+                    if (field.getType() != LivingEntity.class || java.lang.reflect.Modifier.isStatic(field.getModifiers())
+                            || !field.trySetAccessible()) return Optional.empty();
+                    return Optional.of(field);
+                } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
+                    return Optional.empty();
+                }
+            }
+            return Optional.empty();
+        }
+    };
+    static boolean matches(Entity entity, LivingEntity owner) {
+        if (entity == null || owner == null || entity.level() != owner.level()) return false;
+        try {
+            Field field = OWNERS.get(entity.getClass()).orElse(null);
+            return field != null && field.get(entity) == owner;
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
+            return false;
+        }
+    }
+    private ExecutionAttackSpawnOwner() {}
+}

@@ -1030,3 +1030,74 @@ CONTROL.1 design complete; no source/test or packet revisions yet.
   direct assassination, Maledictus grab timing, Scylla/Paladin, and mod-absent
   regression. Unknown sound/particle rules remain shadow-only; DAMAGE.9 and
   EFFECT.4 require follow-up after control validation.
+
+
+### DAMAGE.9 — narrow Scylla combat-parry adapter
+
+Baseline CONTROL.2/3 commit 1f5339e; CI 50605627335 passed. The original
+Forge 3.31 and NeoForge 3.33 Scylla hurt bytecode has identical
+decision offsets through the combat parry, phase and sleep gates.
+Sites 0/1 are controlled by CanParryState; site 2 is state 19 with
+1 < attackTicks < 11. Both loader optional mixins use the existing
+shared native-defense authorization and direct native-hurt origin check,
+with exact audited class fingerprint. The state-19 adapter substitutes
+only the first attackTicks comparison operand when within that window;
+no field, attack state, HP, damage tag or phase/sleep immunity is changed.
+The previous site-0 observation justifies the adapter; site-2 semantics
+are independently statically proven but not yet reproduced live.
+Unknown version, unrelated strike, nested invocation, missing adapter
+and ordinary parry preserve native decisions. Maledictus grab immunity
+and Ignis phase immunity remain native. Maledictus new grab contact is
+addressed by CONTROL.3; an already established grab is not reset.
+Paladin native acceptance remains as previously observed; exact health
+commit attribution is not claimed resolved.
+
+### EFFECT.4 / EFFECT.5 — audited source-side attack effects
+
+The previously shadow-only exact rule model is now consumed by the
+live, separately authorized effect gate. It requires a still-current
+controlled Mob tick and no nested damage or client-event scope, exact
+registry ID/type and actor, raw class SHA-256, direct own-class origin
+and exact invocation BCI, including contiguous exact same-actor caller
+sites for helper methods. Unknown/foreign/missing/oversized/ambiguous
+rules and origin mismatches leave gameplay native. No StackWalker
+for unrelated unprotected effects or absent rule IDs. Diagnostics do not
+authorize or limit cancellation; the old diagnostic field is retained
+for comparison and actual blocked disposition is recorded separately.
+
+147 data rules classified for the audited versions: Scylla/Maledictus
+Cataclysm 3.31/3.33; Possessed Paladin LM 2.2.4 Forge. Scylla swing
+sound and particle, spin storm, Maledictus direct mace/axe sounds,
+attack afterimage/impact ring/dust/wing flame and Paladin exact attack
+sound sites. All 147 origin and caller offsets were compared against
+the actual javap dump of the exact original classes; no mismatches.
+Unobserved but source-proven entries are not equivalent to a live test.
+
+New non-Projectile admission gate: only audited Lightning_Storm_Entity
+and Phantom_Halberd_Entity versions, matching level and owner, and
+the rule-proven direct attack helper chain. Cached, exact class and
+field/type read-only owner access avoids arbitrary getCaster reflection
+and its potential lazy mutation. Their audited insertion discards the
+native boolean return; the actor holds no persistent controller reference
+from these calls. No entity removal, damage replay or phase mutation.
+Retain previous standard projectile and LM particle gates independently.
+Goal-origin projectiles, Storm Serpent, stateful anchor, phase summons,
+loot, screen-shake, renderer-only trails, coordinate-only sounds, unknown
+particle sites and independent client event packets remain unmodified;
+these are not automatically safe to suppress. No blanket entity or
+packet cancellation. EFFECT.6 remains bounded by provenance, not a
+guarantee of universal effect coverage.
+
+### Cumulative verification
+
+Integration.12 includes all CONTROL/DAMAGE/EFFECT changes. Portable
+local harness (actual common pure classes with assertion shim): 98/98
+tests passed, including guard lifecycle, task registration, ray/PvP,
+native-defense decision, exact effect rule parsing and helper paths.
+This is not an actual loader build or runtime test. Full CI and
+cumulative Forge/NeoForge gameplay verification are required. Prioritize
+Maledictus grab after break, Scylla combat parry vs phase/sleep, Paladin
+normal parry and sound, Scylla/Maledictus attack spawns and visuals,
+guard-only/transition/after-recovery damage, direct assassination,
+unrelated actors, no optional mods and previous Iron Golem/Ignis
+regression. Preserve case logs before deciding further adapters.
