@@ -27,5 +27,7 @@ public final class CataclysmDamageProbeVersion {
         }
     };
     public static String boundary(Class<?> type) { return VERSION.get(type); }
+    public static boolean auditedScylla(Class<?> type) { return !UNKNOWN.equals(boundary(type)); }
     private CataclysmDamageProbeVersion() {}
 }
+
