@@ -806,3 +806,178 @@ bundled resource size. Both loader builds include the new common classes,
 resources and test; full CI and actual runtime mapping verification
 remain pending. No changes to DAMAGE behavior or existing cancellation
 hooks. Existing integration.9 remains appropriate for ongoing DAMAGE.8.
+
+
+## CONTROL.1 — managed combat-control lifecycle design (approved investigation)
+
+Baseline f61cd62706dcf62ba3acefae5fe888e6a1f42d48 (integration.10).
+CI 50595009882 passed Forge, NeoForge and Windows jobs. No gameplay
+code changes at this design checkpoint.
+
+### Live evidence requiring scope revision
+
+Forge 47.4.28 / Epic Fight 20.15.4 / Cataclysm 3.31 / LM 2.2.4,
+latest(20261220-084636).log: 42 confirmed executions, 122 native strikes,
+115 accepted and 7 pre-event rejected. Scylla 14/40 (2 rejected),
+Maledictus 10/30 (3), Ignis 12/36 (2), Paladin 6/16 (0).
+- Scylla task 571037856 tick 2233: audited site 3, state 22; preserve
+  phase immunity. Task 596576144 tick 2892: audited site 0
+  (accumulated parry), native event 11, unchanged HP; later hits
+  accepted. Reopens the narrow combat-defense compatibility issue;
+  do not bypass phase/sleep or entire hurt method. Evaluate the
+  CanParryState branch (site 0/1) separately from state-19 window
+  (site 2) under existing exact strike authorization in DAMAGE.9.
+- Maledictus task 466938199: state event -31 at 2965 before first
+  rejected strike at 2977; -32 at 3027 before second rejected strike
+  at 3031; third rejected at 3053, -33 at 3096. HP 14.348705
+  unchanged for all three. User observed a grab after guard break and
+  execution. The inspected native Grab method sets grab=true upon
+  successful hurt, may dismount the target from another vehicle, then
+  starts riding the boss and sends camera update. Goal stop transitions
+  grab into state 31; hurt rejects states 31/32/33. Evidence establishes
+  overlap; exact contact timing/return value relative to protection
+  is not proven. Direct mount-cancellation alone is unsafe because
+  flags and camera calls can run independently of boarding success.
+  Prefer preventing new hostile contact before a successful native
+  hit/side-effect sequence, not blanket invulnerability bypass,
+  forced dismount, state reset or phase/Goal cancellation.
+- Ignis tasks 2021289855 and 2069307718: native rejection coincides
+  with threshold crossing and PHASE_2/PHASE_3 flame-burst call
+  sites 1652/1844 respectively. Strong indirect evidence; preserve phase
+  immunity. No new Ignis adapter justified.
+- Paladin all 16 native hits accepted with sampled HP decrease, including
+  one explicit COMBAT_PARRY BYPASSED (task 1019829580 tick 674,
+  344->340). All 16 committedLoss=0/UNRESOLVED: direct per-strike health
+  commit attribution remains unresolved even though native acceptance/HP
+  decrease are observed. User switched to creative between executions;
+  inter-task HP recovery is expected to be possible and must not be
+  counted as rejected execution damage. Do not infer cause of per-strike
+  attribution discrepancy from between-task mode changes. Keep normal
+  outside-execution parry, no-LM startup and NeoForge live gates open.
+- EFFECT.3 shadow: 50 Scylla direct strongswing candidates (25 server,
+  25 client, not 50 independent sound events). Maledictus 42
+  UNCLASSIFIED_SITE samples at 2469/2523/2588/2642/2943/2996,
+  none at the exact initial seed sites. Other unknown effects correctly
+  remain unclassified; actual suppression not yet enabled.
+  Existing integration.10 log can be used for both DAMAGE and EFFECT
+  evidence; formal DAMAGE closure is reopened/pending.
+
+### Lifecycle and authority design
+
+Current common ExecutionVictimProtection acquires a victim/executor pair
+only after an adopted ExecutionTask confirmation; release clears a
+per-victim client grant. PostureEngine.breakPosture independently confirms
+BROKEN after successful native NEUTRALIZE, ownsActiveGuardBreak is a
+read-only ownership query, and tickLocked/NeutralizeWatchdog controls
+existing guard-break ownership. Both loader hosts currently observe
+GUARD_BREAK_CONFIRMED but do not grant outgoing suppression. Both
+ExecutionTaskStartMixin wrappers confirm the protection before invoking
+the Posture engine execution callback. Thus the ordinary guard-break
+interval has no protection lease, and a naive two-map/tick-only extension
+would risk handoff gaps or stale suppression.
+
+Proposed implementation (CONTROL.2/3):
+- A single shared controlled-victim registry with distinct GUARD_BREAK
+  and EXECUTION ownership variants (existing ExecutionVictimProtection
+  facade retained for hook/API compatibility). Common subject identity,
+  level/server-thread validation, trace and visual grant; only execution
+  has executor/task inverse mapping and its existing ExecutionVictimWindow.
+  No second independent registry/lifetime authority and no inference
+  from HUD broken flag, native stun alone, mere UUID or any arbitrary clip.
+- GUARD_BREAK acquisition explicitly from the successful PostureEngine
+  commit, synchronously after state.confirmBreak() with read-only
+  native playback/eligibility revalidation, before returning control to
+  combat. Introduce explicit lifecycle callback on PostureHost (both
+  hosts), not reuse observational coverage callback as authority.
+  Track exact entity object and an opaque per-break token/generation,
+  level, distinct neutralize playback evidence. Use existing engine
+  owner/watchdog transitions; avoid a duplicate advancing watchdog.
+  End on engine recovery/forget, playback replaced/ended, invalid owner,
+  removal/death/level change, or defensive one-way finite expiry.
+  Read-only ownership check at attack time; no ordinary per-entity
+  allocation/stack walk, no native animation repair during queries.
+  A new same-name independent clip cannot revive an expired grant.
+  CONTROL.2 must inspect playback identity/link continuity and specify
+  a finite ceiling derived from existing watchdog/valid clip bounds
+  before changing behavior. Unknown/stalled state fails open.
+- EXECUTION acquisition from existing verified synchronous adopted CE
+  callback; assassination/forced execution can enter directly without a
+  prior break. CONTROL.3 must keep the existing start success contract,
+  atomically upgrade exact victim grant without false/true client packets
+  or two independent active states. Existing start wrapper must provide
+  bounded same-thread exact-task handoff only if a valid guard-break
+  grant exists before entry; validate task target/registration and do
+  not adopt on entry. If native start fails, revalidate the prior break;
+  preserve it only if still owned, otherwise release; no revived old
+  lease or grants for UUID-only/external execution. Do not use the render
+  grant retained for unknown independent playback as combat authority.
+  Preserve original execution tail matching and timeout, inverse map and
+  executor uniqueness. Old release callback must not revoke a replacement.
+- Reuse current ordered entity ID+UUID visual grant / 10-tick heartbeat
+  / 2s fail-open TTL in initial implementation; no protocol break. For
+  a continuous handoff publish active without a transient removal;
+  server diagnostic phase/token separated, client unlinked trace may
+  span the handoff within its existing budget. Never derive server
+  control from a client packet, client mode, HUD, or client animation.
+  Clear on leave/level change; player PvP targets remain excluded.
+- Shared outgoing damage, native movement, standard attack Goals,
+  scoped projectile/particle and future effect policy consume a single
+  active-controlled-victim predicate. Only exact attributed controlled
+  attacker is suppressed; other mobs, environmental damage, incoming
+  player attacks, self damage and unrelated projectiles remain unchanged.
+  Preserve existing scope/owner/Goal/phase safety constraints. Existing
+  execution-damage behavior and exact strike adapter authorization remain
+  separate from this control capability. A guard break never grants
+  execution multipliers, raw HP writes, tag bypass or blanket defense
+  suppression. Review tag-only outgoing exemption for new GUARD_BREAK
+  kind separately; do not broaden it or rewrite DAMAGE semantics.
+- Need specific grab/contact safety verification: damage event cancellation
+  is not evidence that arbitrary hurt overrides return false or skip
+  independent side effects. Inspect earliest actual attributed attack
+  return path and diagnose contact/boarding requests scoped to the actor,
+  without unconditional cancel of Entity.startRiding or forced release.
+  Existing completed rides, boss phase/anchor/summon and camera state
+  cannot be undone blindly. If a grab was already committed before
+  acquisition, preserve its owned lifecycle; consider verified
+  conflict/eligibility deferral separately rather than claiming
+  retroactive protection. Validate before authorizing any optional
+  grab adapter. Existing projectiles follow attributed outgoing damage
+  policy while control is active, not wholesale deletion or permanent
+  tagging. Post-release delayed attacks need their own audited policy.
+
+### Gates and ordering
+
+CONTROL.2 (guard-break protection) and CONTROL.3 (atomic handoff) share
+portable lifecycle policy/tests, thin loader hooks. During CONTROL.2
+development do not publish a partial behavior change with a known handoff
+gap; integrate/test together before game artifacts. Then DAMAGE.9
+reopens Scylla parry and investigates Maledictus overlap/commit diagnostics;
+resume EFFECT.4a/4b after the common control boundary and damage source
+separation are verified. No broad boss-specific hardcoded state writes.
+Independent CI and representative gameplay on both loaders.
+
+Required regression matrix:
+- Break success without executing; native attack begins before break,
+  subsequent contact blocked, ordinary incoming damage still valid;
+  rejected/pending/unowned/external break never acquires; no passive
+  control during RECOVERING/NORMAL; no PvP behavior change.
+- Break -> confirmed normal execution, no gap or stale release packet;
+  failed start before/after playback replacement, nested callback,
+  different victim/task, repeated guard break, assassination, forced
+  execution, another mod's execution without EFPI adoption.
+- Stale watchdog, looping/replaced clip, finite deadline, death/removal,
+  dimension transfer, entity ID reuse, disconnect, old generation
+  release; no ordinary overhead beyond empty-registry check; no
+  destructive AI or phase mutation.
+- Maledictus attack start before break vs already successful grab:
+  damage, passenger/camera, native grab phase and natural recovery;
+  normal outside control preserved. No claim that mount cancellation
+  alone is sufficient. Scylla native parry vs phase transition tests,
+  Paladin strike/native defense evidence with per-task HP observation
+  and normal out-of-control combat. Existing execution diagnostics
+  continue to distinguish HP delta from authoritative commit.
+- Existing CE/EF sounds/particles, legitimate phase/hurt/death/loot,
+  unrelated mob effects, no LM/Cataclysm installations, both loaders'
+  CI and actual live grant/identity/transition checks.
+
+CONTROL.1 design complete; no source/test or packet revisions yet.
