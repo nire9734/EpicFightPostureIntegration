@@ -667,3 +667,101 @@ represent multiple overloads. Preserve legitimate phase effects,
 death/hurt effects, and CE execution events; attack-only suppression
 will be assessed separately. No behavior or test source changes in
 this checkpoint.
+
+
+## EFFECT.2b — source audit and staged suppression proposal (approval pending)
+
+DAMAGE.8 gameplay validation may run independently on integration.9.
+No runtime policy, build or test changes are made at this checkpoint.
+
+Read current ExecutionIndependentActions, ExecutionActionOrigin,
+ExecutionAttackParticles, ExecutionEffectDiagnostics, the Forge/NeoForge
+effect hooks and latest(9/10).log. The present design tracks an exact
+protected Mob for the dynamic extent of both server/client entity ticks.
+It suppresses only exact listed particle IDs (LM soul_sweep/soul_sweep_red)
+and direct standard Projectile spawns with matching owner and entity-class
+stack proof. Sound hooks only observe. ExecutionActionOrigin deliberately
+rejects non-entity callback/Goal/helper frames; broadening it globally would
+also broaden velocity suppression and is not proposed.
+
+Observed Forge scoped samples (not unique spawned/rendered effects):
+- Scylla: 32 strongswing entity sound, 22 scylla_swing particle,
+  15 storm particle, 28 screen_shake spawn, 7 lightning_storm spawn,
+  3 scylla_ceraunus spawn, two each water_spear and lightning_spear,
+  one storm_serpent. Existing spark suppression also observed.
+- Maledictus: 70 maledictus_mace_swing sounds, 25 phantom_wing_flame
+  particles, 15 after_image particles, 14 phantom_halberd and four
+  phantom_arrow spawns, 11 screen_shake spawns. Ignis: 50 strongswing
+  sounds, 17 cm_falling_block and four screen_shake spawn samples;
+  three ignis_fireball samples already blocked. Ambient, step, hurt,
+  loot and phase-transition effects occur in the very same victim tick
+  scope; scope alone is not evidence of attack semantics.
+- Scylla water_spear/lightning_spear have matching standard projectile
+  owner in diagnostics but originate in ThunderCloud Goal frames;
+  Scylla_Ceraunus has same owner but originates in Scylla_Flying Goal.
+  Maledictus phantom_arrow likewise has Goal-origin spawn sites.
+  A Goal is not part of the Mob superclass hierarchy and the existing
+  strict origin predicate rejects that path. Do not globally allow
+  arbitrary Goal methods: Scylla's flying anchor spawn sets anchor UUID
+  and controller/hook state before world admission, and later logic
+  looks the anchor up. Preventing insertion could break the boss.
+  Explicitly exclude this unverified stateful spawn from expansion.
+- Forge 3.31 and NeoForge 3.33 class inspection confirms that
+  Phantom_Halberd_Entity, Lightning_Storm_Entity and Storm_Serpent_Entity
+  extend Entity (not Projectile) and implement their own setCaster/getCaster
+  methods. Their damage can be emitted in subsequent ticks. Owner proof
+  alone still does not prove an entity is safe to suppress. No blind
+  reflective invocation of getCaster/getOwner by method name.
+- Paladin 2.2.4 has its own swing/stab/dagger/particle calls from native
+  attack update. Existing particle ID rules remain; sound IDs must use
+  actual registry spellings and be audited, not guessed from Java names.
+  Cataclysm source also demonstrates shared visual IDs used across actions:
+  generic smoke/flame, roar, wing flame, screen shake, falling blocks,
+  and phase-transition effects need action-level distinction.
+
+Proposed implementation order, subject to user approval:
+1. EFFECT.3: shared effect-specific policy (separate from velocity/origin
+   behavior), with exact actor lease, level/side, identity, independent
+   attack origin and verified attack-only classification as conjunctive
+   gates. The rule model is class/registry-data driven where possible,
+   no per-Mob gameplay branches. Unknown, missing, ambiguous, foreign,
+   nested native hurt, CE/EF/EFPI, client event without proven semantics,
+   or expired lease = pass. No unconditional namespace/name/position
+   heuristics or post-generation global renderer filters. Add bounded
+   dry-run diagnostics with explicit allow/reject/unknown reasons;
+   compare existing trace and representative gameplay before enabling
+   new decisions. Do not reuse StackWalker on unrelated normal ticks;
+   cheap scope/ID checks precede provenance and cached optional adapters.
+2. EFFECT.4: source-side sound cancellation first at exact protected
+   entity's playSound, using audited sound IDs and independent attack
+   origin. Existing Level sound hooks stay observational initially;
+   no cancellation of coordinate-only/anonymous sounds. Preserve
+   legitimate phase, death, hurt, ambient, footsteps, execution audio.
+   Expand particle rule format to support audited call-path classification
+   where an ID is shared between attacks and legitimate effects.
+   Forge/NeoForge thin hook layers; shared policy/test logic.
+3. EFFECT.5: extend only attack-spawn policy. Standard owner API plus
+   proven same actor Goal context and approved disposable attack class/
+   call-path semantics; retain original direct-projectile behavior.
+   Add optional typed, version-checked owner/caster adapter for confirmed
+   non-Projectile damage entities, not arbitrary reflection; share adapter
+   mechanics across mods and cache validated metadata. Initial candidates
+   phantom halberd, lightning storm, storm serpent; first audit lifecycle,
+   caller side effects and actual ownership. Stateful Scylla anchor,
+   passengers, minion/phase summons, loot, existing projectiles and
+   ordinary entity creation are out of scope. No blanket refusal of new
+   entities, removal of existing entities, or delayed-damage policy changes.
+4. EFFECT.6: screen shake, renderer-only trails, client event effects and
+   coordinate-only paths remain explicit follow-up; only add suppression
+   when attack-specific origin is demonstrated. Do not cancel event
+   packets wholesale (could break boss state/animation synchronization).
+5. EFFECT.7: automated and live regression on both loaders, compare normal
+   combat vs protected execution; preserve executor/victim damage and
+   CE/EF effects, health/phase transitions, animation, ambient/death,
+   legitimate summon and stateful anchor lifecycle. Negative tests:
+   another nearby mob, wrong owner, nested callbacks, unrecognized
+   version or rule, no optional mods, after lease, exception cleanup.
+   Finite samples are evidence, not a guarantee of all external mods.
+
+No new live test required before approval of this proposal. Preserve
+DAMAGE decisions and its separate final regression gates.
