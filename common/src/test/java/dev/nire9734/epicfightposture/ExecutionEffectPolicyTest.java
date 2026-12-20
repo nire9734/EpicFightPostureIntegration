@@ -100,7 +100,7 @@ class ExecutionEffectPolicyTest {
         assertTrue(ExecutionEffectPolicy.needsFingerprint(List.of(RULE), "ENTITY_SOUND", ID, ACTOR));
         assertFalse(ExecutionEffectPolicy.needsFingerprint(List.of(RULE), "PARTICLE", ID, ACTOR));
         assertFalse(ExecutionEffectPolicy.needsFingerprint(List.of(RULE), "ENTITY_SOUND", ID, ACTOR + "Subclass"));
-        assertEquals(313, ExecutionEffectRules.rules().size());
+        assertEquals(446, ExecutionEffectRules.rules().size());
         assertEquals("", ExecutionEffectRules.fingerprint("ENTITY_SOUND", ID, getClass()));
     }
 
@@ -184,8 +184,8 @@ class ExecutionEffectPolicyTest {
             assertTrue(ExecutionVisualSpawnRules.parse(new StringReader(malformed)).isEmpty());
         }
         var bundled = ExecutionVisualSpawnRules.rules();
-        assertEquals(60, bundled.size());
-        assertEquals(60, bundled.stream().distinct().count());
+        assertEquals(69, bundled.size());
+        assertEquals(69, bundled.stream().distinct().count());
         assertTrue(bundled.stream().allMatch(r -> r.id().equals("cataclysm:screen_shake")
                 || r.id().equals("legendary_monsters:camera_shake") || r.id().equals("cataclysm:cm_falling_block")));
     }
@@ -321,7 +321,7 @@ class ExecutionEffectPolicyTest {
         var late = ExecutionVisualSpawnRules.lateOwnerRules();
         var helper = ExecutionVisualSpawnRules.helperParticleRules();
         assertEquals(5, late.size());
-        assertEquals(1, helper.size());
+        assertEquals(20, helper.size());
         assertTrue(late.stream().allMatch(r -> r.id().equals("legendary_monsters:cloud")
                 && r.entity().endsWith(".CloudEntity") && r.actor().endsWith(".Cloud_GolemEntity")
                 && r.helper().equals(r.actor())));
@@ -343,5 +343,44 @@ class ExecutionEffectPolicyTest {
                     r.actor(), "b".repeat(64)).isEmpty());
         }
     }
-}
 
+    @Test void cloudSecondFormAttackSpawnsRequireCasterAndExactCallers() {
+        var rules = ExecutionEffectRules.rules();
+        var lightning = rules.stream().filter(r -> r.id().equals("legendary_monsters:lightning_strike")
+                && r.callers().size() == 2).findFirst().orElseThrow();
+        var actor = lightning.actor();
+        var hash = lightning.fingerprint();
+        var stack = List.of(SPAWN, f(actor, "spawnThunder", 184, true),
+                f(actor, lightning.callers().get(0).method(), lightning.callers().get(0).bci(), true),
+                f(actor, "updateWithAttack", 1325, true), TICK, SERVER);
+        assertEquals(ExecutionEffectPolicy.Decision.WOULD_SUPPRESS, ExecutionEffectPolicy.evaluate(rules,
+                new ExecutionEffectPolicy.Input(true, "ENTITY_SPAWN", lightning.id(), "AUDITED_CASTER", actor, hash, stack)));
+        assertEquals(ExecutionEffectPolicy.Decision.UNPROVEN_OWNER, ExecutionEffectPolicy.evaluate(rules,
+                new ExecutionEffectPolicy.Input(true, "ENTITY_SPAWN", lightning.id(), "SCOPED_CANDIDATE", actor, hash, stack)));
+        assertEquals(ExecutionEffectPolicy.Decision.UNVERIFIED_VERSION, ExecutionEffectPolicy.evaluate(rules,
+                new ExecutionEffectPolicy.Input(true, "ENTITY_SPAWN", lightning.id(), "AUDITED_CASTER", actor, "0".repeat(64), stack)));
+        assertEquals(ExecutionEffectPolicy.Decision.UNCLASSIFIED_SITE, ExecutionEffectPolicy.evaluate(rules,
+                new ExecutionEffectPolicy.Input(true, "ENTITY_SPAWN", lightning.id(), "AUDITED_CASTER", actor, hash,
+                        List.of(SPAWN, f(actor, "spawnThunder", 184, true),
+                                f(actor, "spawnDoubleThunder", 216, true), f(actor, "updateWithAttack", 4105, true), TICK, SERVER))));
+        for (var r : rules.stream().filter(r -> r.actor().equals(actor)
+                && (r.id().equals("legendary_monsters:energy_beam") || r.id().equals("legendary_monsters:electric_burst"))).toList()) {
+            var exact = List.of(SPAWN, f(actor, r.method(), r.bci(), true), TICK, SERVER);
+            assertEquals(ExecutionEffectPolicy.Decision.WOULD_SUPPRESS, ExecutionEffectPolicy.evaluate(rules,
+                    new ExecutionEffectPolicy.Input(true, r.channel(), r.id(), "AUDITED_CASTER", actor, hash, exact)));
+            assertEquals(ExecutionEffectPolicy.Decision.OUTSIDE_PROTECTED_TICK, ExecutionEffectPolicy.evaluate(rules,
+                    new ExecutionEffectPolicy.Input(false, r.channel(), r.id(), "AUDITED_CASTER", actor, hash, exact)));
+        }
+    }
+
+    @Test void cloudAmbientAndPhaseEffectsRemainNative() {
+        var rules = ExecutionEffectRules.rules();
+        var actor = rules.stream().filter(r -> r.actor().endsWith(".Cloud_GolemEntity")).findFirst().orElseThrow().actor();
+        assertFalse(rules.stream().anyMatch(r -> r.actor().equals(actor) && (
+                r.method().equals("m_8107_") && (r.bci() == 218 || r.bci() == 283)
+                || r.method().equals("updateWithAttack") && (r.bci() == 4009 || r.bci() == 4091 || r.bci() == 4130 || r.bci() == 92)
+                || r.id().equals("minecraft:lightning_bolt"))));
+        assertFalse(ExecutionVisualSpawnRules.rules().stream().anyMatch(r -> r.actor().equals(actor)
+                && r.callerBci() >= 3790 && r.callerBci() < 4223));
+    }
+}

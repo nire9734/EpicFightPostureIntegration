@@ -21,6 +21,12 @@ final class ExecutionAttackSpawnOwner {
         new Rule("com.github.L_Ender.cataclysm.entity.projectile.Storm_Serpent_Entity", "caster", Set.of(
                 "eae2c327c08f35df1c4a5849b75c2b8a954e525221a89d75ff85dba14e5e2293",
                 "8a95a32d64654bf408b4a9f297a092d57b7f5ff62ca56744bd3eb525f60f439a")),
+        new Rule("net.miauczel.legendary_monsters.entity.AnimatedMonster.Projectile.LightningBoltEntity", "caster", Set.of(
+                "e39c163cd6686d3359f1bb5f0ba76c226fc272bb57b08369fd9d54eabc1c394c")),
+        new Rule("net.miauczel.legendary_monsters.entity.AnimatedMonster.Projectile.ElectricityEntity", "caster", Set.of(
+                "81242d1e333db8081b2e6953f967590d84389550980c72450bd0c3468a14f169")),
+        new Rule("net.miauczel.legendary_monsters.entity.AnimatedMonster.Projectile.EnergyBeamEntity", "caster", Set.of(
+                "8d70314daa7ec8c724b9169a5ea3812e9b977cf5cebbb8a2fc2d70a98cc59314")),
         new Rule("net.miauczel.legendary_monsters.entity.AnimatedMonster.Projectile.Tornado", "caster", Set.of(
                 "465d00e01ab78af5ce590d17eef82f83cf7ffbc9bf30e15b6e41068c710ab77c")),
         new Rule("net.miauczel.legendary_monsters.entity.AnimatedMonster.Projectile.SoulPillarEntity", "caster", Set.of(

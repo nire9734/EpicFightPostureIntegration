@@ -1335,3 +1335,59 @@ necessary. Verify three strike phases per nonlethal confirmed Endersent
 execution and INDEPENDENT_TELEPORT_BLOCKED; verify normal movement and
 attacks resume after guard break/execution. Follow with FINAL.2 audit
 rather than another blanket effect expansion.
+
+### FINAL.1i–l — limited Cataclysm/Legendary Monsters effect tuning (integration.17)
+
+Approved after integration.16 runtime feedback: first-form Cloud Golem
+improved but second-form lightning and beam remained conspicuous;
+Endersent movement and damage delivery improved. No additional damage
+override, movement hook, goal lifecycle control, or animation changes.
+
+Cloud Golem LM Forge 2.2.4: inspect both forms' updateWithAttack,
+attackParticle and helper paths. Add three exact raw-class SHA-256
+read-only LivingEntity caster adapters (LightningBoltEntity,
+ElectricityEntity, EnergyBeamEntity). Constructors set caster before
+insertion; the insertion result is discarded. Six lightning call paths
+include the exact nested spawnDoubleThunder caller, six Electric Burst
+sites, one Energy Beam site and two additional Tornado sites. Require
+the same protected actor tick, actor class fingerprint, registry ID,
+exact source path, same level and actual caster identity. No cancellation
+of existing independent entities. The Beam ambient particle at aiStep
+283 and first-form cloud ambient particle at 218 are not attack-specific.
+State 21 phase transition (Tornado 4009/4091, summonBolt 4105 and
+trident thunder 4130), state 32 death and ordinary vanilla lightning
+remain native. Add attack-only sounds, particles, camera shake and the
+two terminal dust helper sites (same exact helper bytes).
+
+Paladin: additional ordinary swing particles, attack sounds, visual
+camera shake and dust call sites, excluding unclassified state 25 and
+other phase/controller paths. Endersent: no new rule or behavior change;
+direct attack sound/shake paths already covered, death/portal ambient
+remain native.
+
+Cataclysm 3.31 Forge / 3.33 NeoForge: independently audit mapped
+aiStep offsets and registry IDs (not asset sound names). Additional
+Scylla ordinary attack sound/particle calls, Maledictus weapon/attack
+sounds and ring particles, Ignis ordinary weapon/attack sounds.
+Scylla phase 21/22, Maledictus grab continuation, Ignis PHASE_2/PHASE_3
+and ambiguous calls are not admitted by this expansion. Scope is the
+six previously tested addon mobs, not all mobs of either mod. No new
+generic suppression heuristics, namespace-wide exclusion or third-party
+state mutation. Changed or absent addon classes fail open. LM byte
+fingerprints only cover Forge 2.2.4; common infrastructure is shared.
+
+133 new direct rules, nine visual rules, 19 helper rules and three
+caster descriptors. Direct/visual/helper totals 446/69/20; late-owner
+rules unchanged. Portable common policy tests 112/112 (including two
+new exact bundled lightning/caster and phase/ambient exclusions).
+Historical diagnostic replay of 6670 records (including integration.16):
+312 additional matching, previously passed candidates, of which 258
+are from integration.16, zero lost prior matches. Owner identity was
+inferred for newly audited caster candidates only; replay is not a
+runtime test or a count of actual particles emitted. Energy beam is
+statically audited but not observed as an entity spawn in these logs.
+Already-created attack entities, ambiguous client renderer effects,
+and unverified paths remain limitations. No early attack termination.
+Both loader CI and runtime checks required; on success proceed to
+FINAL.2 runtime review and FINAL.3 final audit, restricting further
+fixes to verified release-blocking regressions.
