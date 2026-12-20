@@ -82,6 +82,7 @@ public final class PostureManager {
         ForgeDamageObservation.Loss loss = ForgeDamageObservation.measure(target, source,
                 STANDARD_HEALTH_SETTER.get(target.getClass()), nativeWrite);
         if (loss == null) return;
+        ExecutionDamageTracker.committed(target, source, loss.amount());
         HookGuard.run("capture actual damage", () -> {
             if (!(target instanceof Player) && (protectedBefore
                     || ExecutionTaskState.isExecutionDamage(source)

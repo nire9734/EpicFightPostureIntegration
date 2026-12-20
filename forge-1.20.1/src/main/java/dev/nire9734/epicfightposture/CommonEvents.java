@@ -14,6 +14,21 @@ import net.minecraftforge.fml.common.Mod;
 
 @Mod.EventBusSubscriber(modid = EpicFightPostureIntegration.MODID, bus = Mod.EventBusSubscriber.Bus.FORGE)
 public final class CommonEvents {
+    @SubscribeEvent(priority = EventPriority.HIGHEST, receiveCanceled = true)
+    public static void onExecutionDamageIncoming(LivingAttackEvent event) {
+        ExecutionDamageTracker.incoming(event.getEntity(), event.getSource());
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST, receiveCanceled = true)
+    public static void onExecutionDamageIncomingEnd(LivingAttackEvent event) {
+        ExecutionDamageTracker.incomingEnd(event.getEntity(), event.getSource(), event.isCanceled());
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST, receiveCanceled = true)
+    public static void onExecutionDamageAmount(LivingDamageEvent event) {
+        ExecutionDamageTracker.damageEvent(event.getEntity(), event.getSource(), event.getAmount(), event.isCanceled());
+    }
+
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void onVictimAttack(LivingAttackEvent event) {
         HookGuard.run("execution victim damage gate", () -> {

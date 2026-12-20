@@ -74,6 +74,21 @@ public final class ExecutionTaskState {
         }
     }
 
+    /** Strict pair and animation identity for a synchronous execution strike observation. */
+    static ExecutionTask confirmedDamageTask(LivingEntity executor, LivingEntity victim,
+            yesman.epicfight.world.damagesource.EpicFightDamageSource source) {
+        if (executor == victim || executor.level() != victim.level() || victim.isRemoved()
+                || !victim.isAlive() || !(victim.level() instanceof net.minecraft.server.level.ServerLevel)
+                || source.getEntity() != executor || !isExecutionDamage(source)) return null;
+        Object candidate = taskFor(victim.getUUID());
+        if (!(candidate instanceof ExecutionTask task) || !((Object) task instanceof TaskView view)
+                || task.isFinished() || view.efpi$target() != victim || view.efpi$executor() != executor)
+            return null;
+        var animation = source.getAnimation();
+        return animation != null && animation.registryName().equals(view.efpi$executionType()
+                .executionAnimation().registryName()) ? task : null;
+    }
+
     // Confirmed task playback identity outlives the native task registry entry.
     // Both actor references are weak (the victim is the weak map key).
     private static final Map<LivingEntity, PlaybackLease> PLAYBACK = new WeakHashMap<>();

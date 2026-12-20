@@ -1,0 +1,149 @@
+package dev.nire9734.epicfightposture;
+
+import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.damagesource.DamageSource;
+import net.shelmarow.combat_evolution.ai.iml.IDamageSourceData;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import yesman.epicfight.api.utils.AttackResult;
+import yesman.epicfight.world.capabilities.entitypatch.LivingEntityPatch;
+import yesman.epicfight.world.damagesource.EpicFightDamageSource;
+
+/** Invocation-local, read-only observation of a confirmed CE execution strike. */
+public final class ExecutionDamageTracker {
+    private static final Logger LOGGER = LoggerFactory.getLogger("EFPI Execution");
+    private static final ThreadLocal<Frame> ACTIVE = new ThreadLocal<>();
+
+    private static final class Frame {
+        final Object task;
+        final LivingEntity executor, victim;
+        final EpicFightDamageSource source;
+        final float before, absorptionBefore;
+        final int phase;
+        final boolean finished;
+        int nativeCalls, incoming, nativeDepth;
+        boolean nativeAccepted, incomingCanceled, damageCanceled, ambiguous;
+        float requested = Float.NaN, eventAmount = Float.NaN, committedLoss;
+        Frame(Object task, LivingEntity executor, LivingEntity victim, EpicFightDamageSource source) {
+            this.task = task;
+            this.executor = executor;
+            this.victim = victim;
+            this.source = source;
+            before = victim.getHealth();
+            absorptionBefore = victim.getAbsorptionAmount();
+            phase = (Object) source instanceof IDamageSourceData data ? data.getSourcePhaseIndex() : -1;
+            finished = source.is(net.shelmarow.combat_evolution.damage_source.CEDamageTypeTags.EXECUTION_FINISHED);
+        }
+    }
+
+    private static Frame begin(LivingEntityPatch<?> patch, Entity target, EpicFightDamageSource source) {
+        try {
+            if (!(patch.getOriginal() instanceof Player executor) || !(target instanceof LivingEntity victim)
+                    || victim instanceof Player || source == null) return null;
+            if (!ExecutionTaskState.isExecutionDamage(source)) return null;
+            var task = ExecutionTaskState.confirmedDamageTask(executor, victim, source);
+            if (task == null) {
+                LOGGER.info("EFPI EXEC DAMAGE outcome=UNCONFIRMED_STRIKE executor={} target={} targetId={} tick={}",
+                        executor.getId(), victim.getType(), victim.getId(), victim.tickCount);
+                return null;
+            }
+            return new Frame(task, executor, victim, source);
+        } catch (RuntimeException | LinkageError failure) {
+            HookGuard.report("execution strike observation setup", failure);
+            return null;
+        }
+    }
+
+    /** The original operation is called exactly once, with its result/exception unchanged. */
+    public static AttackResult observe(LivingEntityPatch<?> patch, Entity target, EpicFightDamageSource source,
+                                       Supplier<AttackResult> original) {
+        Frame parent = ACTIVE.get();
+        Frame frame = begin(patch, target, source);
+        if (parent == null && frame == null) return original.get();
+        // Do not ascribe nested attack work to the parent, even with identical source.
+        if (parent != null) parent.ambiguous = true;
+        if (frame == null) ACTIVE.remove(); else ACTIVE.set(frame);
+        AttackResult result = null;
+        boolean returned = false;
+        try {
+            result = original.get();
+            returned = true;
+            return result;
+        } finally {
+            if (parent == null) ACTIVE.remove(); else ACTIVE.set(parent);
+            if (frame != null) {
+                final AttackResult observed = result;
+                final boolean completed = returned;
+                HookGuard.run("execution strike observation result", () -> report(frame, observed, completed));
+            }
+        }
+    }
+
+    private static Frame matching(Entity target, DamageSource source) {
+        Frame frame = ACTIVE.get();
+        return frame != null && frame.victim == target && frame.source == source ? frame : null;
+    }
+
+    /** Capture the virtual hurt call, before a modded override can return early. */
+    public static boolean nativeHurt(Player executor, Entity target, DamageSource source, float amount, BooleanSupplier original) {
+        Frame frame = matching(target, source);
+        if (frame == null || frame.executor != executor) return original.getAsBoolean();
+        frame.nativeCalls++;
+        frame.requested = amount;
+        frame.nativeDepth++;
+        if (frame.nativeDepth > 1) frame.ambiguous = true;
+        try {
+            boolean accepted = original.getAsBoolean();
+            frame.nativeAccepted |= accepted;
+            return accepted;
+        } finally {
+            frame.nativeDepth--;
+        }
+    }
+
+    public static boolean observing() { return ACTIVE.get() != null; }
+
+    public static void incoming(Entity target, DamageSource source) {
+        Frame frame = matching(target, source);
+        if (frame != null) frame.incoming++;
+    }
+
+    public static void incomingEnd(Entity target, DamageSource source, boolean canceled) {
+        Frame frame = matching(target, source);
+        if (frame != null) frame.incomingCanceled |= canceled;
+    }
+
+    /** Event amount is diagnostic, never the authoritative HP delta. */
+    public static void damageEvent(Entity target, DamageSource source, float amount, boolean canceled) {
+        Frame frame = matching(target, source);
+        if (frame != null) {
+            frame.eventAmount = amount;
+            frame.damageCanceled |= canceled;
+        }
+    }
+
+    public static void committed(Entity target, DamageSource source, float loss) {
+        Frame frame = matching(target, source);
+        if (frame != null && Float.isFinite(loss) && loss > 0) frame.committedLoss += loss;
+    }
+
+    private static void report(Frame f, AttackResult result, boolean returned) {
+        float hpAfter = f.victim.getHealth();
+        float absorptionAfter = f.victim.getAbsorptionAmount();
+        var outcome = ExecutionDamagePolicy.classify(f.nativeCalls, f.nativeAccepted, f.incoming,
+                f.incomingCanceled, f.damageCanceled, f.committedLoss, f.before - hpAfter,
+                f.absorptionBefore - absorptionAfter, f.ambiguous || !returned);
+        LOGGER.info("EFPI EXEC DAMAGE task={} executor={} target={} targetId={} tick={} animation={} phase={} final={} nativeCalls={} nativeAccepted={} requested={} incoming={} incomingCanceled={} damageCanceled={} eventAmount={} committedLoss={} hpBefore={} hpAfter={} absorptionBefore={} absorptionAfter={} result={} outcome={}",
+                System.identityHashCode(f.task), f.executor.getId(), f.victim.getType(), f.victim.getId(),
+                f.victim.tickCount, f.source.getAnimation().registryName(), f.phase, f.finished,
+                f.nativeCalls, f.nativeAccepted, f.requested, f.incoming, f.incomingCanceled,
+                f.damageCanceled, f.eventAmount, f.committedLoss, f.before, hpAfter, f.absorptionBefore,
+                absorptionAfter, result == null ? "none" : result.resultType, outcome);
+    }
+
+    private ExecutionDamageTracker() {}
+}

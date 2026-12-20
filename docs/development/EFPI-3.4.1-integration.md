@@ -132,3 +132,33 @@ push, and particle methods.
   owner and unknown spell effects, same/different level, reentrant tick,
   two clients (tracking joins), disconnect, and both loaders. Verify
   old/new network mismatch cleanly, not world migration.
+
+
+## integration.6 — DAMAGE.2 execution strike diagnostics
+
+Static inspection: EF 20.14.17, 20.15.2, 20.15.3, 20.15.4 and 21.17.3.1
+share AttackAnimation.hurtCollidingEntities -> LivingEntityPatch.attack.
+CE 2.3.8.1 Forge / 2.3.8 NeoForge supply execution tags, source phase indices,
+damage multipliers, and a non-final-strike survival floor. Native mod hurt
+overrides can reject a hit before loader events. Do not infer a guard from
+a false result alone.
+
+- Read-only synchronous strike scope verifies active CE task, executor/target
+  identity, dimension, tagged source and expected executor animation.
+  Nonmatching or nested attacks do not inherit a strike scope.
+- The optional virtual Player.attack -> Entity.hurt call-site observes
+  requested damage and native return without bypassing overrides. Event
+  arrival/cancellation snapshots, CE-adjusted event amount, Forge committed
+  loss or NeoForge Post amount, HP and absorption before/after, source phase,
+  final flag, and EF result are reported in EFPI EXEC DAMAGE logs.
+- Outcome is diagnostic only. No replay, forced health write, tag mutation,
+  guard/phase reset, damage adjustment or network/saved data change.
+  A missing optional hook is not a proven rejection; a net HP delta alone
+  is not an attributed commit. No hit log during a confirmed animation is
+  also not proof of a specific cause (no collision or missing hook possible).
+- Test normal, multi-phase and lethal/nonlethal executions, active guard,
+  parry, phase invulnerability, absorption, no collision, unrelated hits,
+  no CE task, nested attacks and both loaders. Existing outgoing damage,
+  motion, particles and posture policies remain unchanged.
+- Live hook application and actual rejection cause still require real-game
+  logs. No guard bypass is included in DAMAGE.2.
