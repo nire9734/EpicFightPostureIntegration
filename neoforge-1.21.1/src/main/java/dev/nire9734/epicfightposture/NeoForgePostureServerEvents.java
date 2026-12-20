@@ -419,6 +419,22 @@ public final class NeoForgePostureServerEvents {
         }
 
         @Override
+        public GuardBreakPlayback.Sample neutralizeControlSample(LivingEntity entity) {
+            return PostureExecutionEligibility.guardBreakControlSample(getPatch(entity));
+        }
+
+        @Override
+        public void guardBreakConfirmed(LivingEntity entity, Object generation) {
+            ExecutionVictimProtection.guardBreakConfirmed(entity, generation,
+                    ENGINE::ownsGuardBreakGeneration, ENGINE::guardBreakControlSample);
+        }
+
+        @Override
+        public void guardBreakReleased(LivingEntity entity, Object generation) {
+            ExecutionVictimProtection.guardBreakReleased(entity, generation);
+        }
+
+        @Override
         public void observeGuardBreak(LivingEntity mob, boolean active, String failureReason) {
             NeoForgePostureCoverage.observeGuardBreak(mob, active, failureReason);
             ExecutionTaskState.tracePosture(mob, active ? "GUARD_BREAK_CONFIRMED" : "GUARD_BREAK_REJECTED:" + failureReason);
@@ -450,3 +466,4 @@ public final class NeoForgePostureServerEvents {
         }
     }
 }
+

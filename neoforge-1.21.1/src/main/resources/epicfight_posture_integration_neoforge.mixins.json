@@ -16,6 +16,8 @@
     "ExecutionDamageNativeCallMixin",
     "ResurrectionExecutionMixin",
     "ExecutionVictimAiMixin",
+    "ControlledAttackerPlayerHurtMixin",
+    "GuardBreakPlaybackEpochMixin",
     "ExecutionIndependentTickMixin",
     "ExecutionIndependentVelocityMixin",
     "ExecutionIndependentServerEffectsMixin",
@@ -48,3 +50,4 @@
     "NeoForgeExecutionKeyRangeMixin"
   ]
 }
+

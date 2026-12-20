@@ -5,6 +5,9 @@ import java.util.Map;
 import java.util.WeakHashMap;
 import java.util.function.BooleanSupplier;
 import java.util.function.BiConsumer;
+import java.util.function.BiPredicate;
+import java.util.function.BiFunction;
+import java.util.UUID;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
@@ -24,8 +27,9 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Server-side victim-only protection for adopted CE executions. Deliberately
- * independent of posture eligibility, damage amount, renderer and patch ownership.
+ * Server-side victim-only protection for one EFPI-owned incapacitation.
+ * Guard breaks and adopted CE executions share one registry and action gates.
+ * This registry never grants execution damage authorization.
  * Never mutates CE tasks, animation time, goals, attributes or another mod's state.
  */
 public final class ExecutionVictimProtection {
@@ -46,17 +50,32 @@ public final class ExecutionVictimProtection {
     private static final ExecutionNativeAiScope<GoalFrame> GOAL_SCOPE = new ExecutionNativeAiScope<>();
     private static final ExecutionNativeAiScope<Mob> PROJECTILE_SCOPE = new ExecutionNativeAiScope<>();
 
+    private record Handoff(Lease lease, ExecutionTask task, UUID key, Handoff parent) {}
+    private static final ThreadLocal<Handoff> HANDOFF = new ThreadLocal<>();
+
     private static final class Lease {
         final WeakReference<ExecutionTask> task;
         final WeakReference<LivingEntity> victim, executor;
         final String victimClip, executorClip;
         final ExecutionVictimWindow window;
+        final WeakReference<ServerLevel> level;
+        final Object generation;
+        final GuardBreakControlWindow guardWindow;
+        final BiPredicate<LivingEntity, Object> guardOwner;
+        final BiFunction<LivingEntity, Object, GuardBreakPlayback.Sample> guardSample;
+
+        boolean guardBreak() { return guardWindow != null; }
         final ExecutionEffectTrace effectTrace;
         int reported;
         long lastSync = Long.MIN_VALUE;
 
         Lease(ExecutionTask task, LivingEntity victim, LivingEntity executor,
                 String victimClip, String executorClip, int declaredTicks) {
+            this.level = new WeakReference<>((ServerLevel) victim.level());
+            this.generation = null;
+            this.guardWindow = null;
+            this.guardOwner = null;
+            this.guardSample = null;
             this.task = new WeakReference<>(task);
             this.victim = new WeakReference<>(victim);
             this.executor = new WeakReference<>(executor);
@@ -65,11 +84,100 @@ public final class ExecutionVictimProtection {
             this.effectTrace = new ExecutionEffectTrace(Integer.toString(System.identityHashCode(task)));
             this.window = new ExecutionVictimWindow(victim.level().getGameTime(), declaredTicks);
         }
+
+        Lease(LivingEntity victim, Object generation, BiPredicate<LivingEntity, Object> owner,
+                BiFunction<LivingEntity, Object, GuardBreakPlayback.Sample> sample) {
+            this.level = new WeakReference<>((ServerLevel) victim.level());
+            this.victim = new WeakReference<>(victim);
+            this.executor = new WeakReference<>(null);
+            this.task = new WeakReference<>(null);
+            this.victimClip = this.executorClip = null;
+            this.window = null;
+            this.generation = generation;
+            this.guardOwner = owner;
+            this.guardSample = sample;
+            this.guardWindow = new GuardBreakControlWindow(victim.level().getGameTime());
+            this.effectTrace = new ExecutionEffectTrace("GB-" + System.identityHashCode(generation));
+        }
     }
 
     private static boolean server(Entity entity) {
         return entity != null && entity.level() instanceof ServerLevel level
                 && level.getServer().isSameThread();
+    }
+
+    /** Called synchronously by the shared Posture engine, not a native stun observer. */
+    public static void guardBreakConfirmed(LivingEntity victim, Object generation,
+            BiPredicate<LivingEntity, Object> owner,
+            BiFunction<LivingEntity, Object, GuardBreakPlayback.Sample> sample) {
+        HookGuard.run("guard break control confirmation", () -> {
+            if (!server(victim) || victim instanceof Player || !victim.isAlive()
+                    || victim.isRemoved() || generation == null) return;
+            Lease prior = VICTIMS.get(victim);
+            if (prior != null && (prior.generation == generation
+                    || (!prior.guardBreak() && active(victim)))) return;
+            Lease lease = new Lease(victim, generation, owner, sample);
+            if (!lease.guardWindow.retain(victim.level().getGameTime(), owner.test(victim, generation),
+                    sample.apply(victim, generation))) {
+                LOGGER.info("EFPI CONTROL stage=GUARD_BREAK_NOT_GRANTED targetId={} tick={}",
+                        victim.getId(), victim.tickCount);
+                return;
+            }
+            install(victim, lease);
+        });
+    }
+
+    public static void guardBreakReleased(LivingEntity victim, Object generation) {
+        if (!armed || !server(victim)) return;
+        Lease lease = VICTIMS.get(victim);
+        if (lease != null && lease.guardBreak() && lease.generation == generation
+                && lease.victim.get() == victim) release(lease);
+    }
+
+    /** Bound a same-thread transition to the actual CE registration transaction.
+     * Capture the prior guard while it is still owned, before native insertion.
+     * The scope never grants a new guard or execution on its own.
+     */
+    public static void withRegistration(UUID key, Object candidate, Runnable original) {
+        if (!armed) {
+            original.run();
+            return;
+        }
+        Handoff parent = HANDOFF.get(), frame = null;
+        if (candidate instanceof ExecutionTask task
+                && candidate instanceof ExecutionTaskState.TaskView view) {
+            try {
+                LivingEntity target = view.efpi$target();
+                if (server(target) && target.getUUID().equals(key)) {
+                    Lease prior = VICTIMS.get(target);
+                    if (prior != null && prior.guardBreak() && handoffFor(prior) == null && active(target))
+                        frame = new Handoff(prior, task, key, parent);
+                }
+            } catch (RuntimeException | LinkageError failure) {
+                HookGuard.report("guard break handoff entry", failure);
+            }
+        }
+        if (frame == null) {
+            original.run();
+            return;
+        }
+        HANDOFF.set(frame);
+        try {
+            original.run();
+        } finally {
+            if (parent == null) HANDOFF.remove(); else HANDOFF.set(parent);
+            // A failed or foreign registration cannot revive a stale break.
+            // A successfully installed execution is a different lease.
+            LivingEntity target = frame.lease.victim.get();
+            if (server(target) && VICTIMS.get(target) == frame.lease) active(target);
+        }
+    }
+
+    private static Handoff handoffFor(Lease lease) {
+        for (Handoff frame = HANDOFF.get(); frame != null; frame = frame.parent) {
+            if (frame.lease == lease) return frame;
+        }
+        return null;
     }
 
     /** Called only by the existing adopted-task confirmation callbacks. */
@@ -84,15 +192,29 @@ public final class ExecutionVictimProtection {
             Lease lease = new Lease(task, victim, executor,
                     type.executedAnimation().registryName().toString(),
                     type.executionAnimation().registryName().toString(), type.totalTick());
-            release(VICTIMS.get(victim));
             // A new execution by this actor must not renew another victim's old lease.
-            release(EXECUTORS.get(executor));
-            VICTIMS.put(victim, lease);
-            EXECUTORS.put(executor, lease);
-            armed = true;
-            lease.lastSync = victim.level().getGameTime();
-            publish(victim, true);
+            Lease executorPrior = EXECUTORS.get(executor);
+            if (executorPrior != VICTIMS.get(victim)) release(executorPrior);
+            install(victim, lease);
         });
+    }
+
+    /** Replacement is atomic on the server thread: no false/true client gap. */
+    private static void install(LivingEntity victim, Lease lease) {
+        Lease prior = VICTIMS.put(victim, lease);
+        if (prior != null) {
+            LivingEntity oldExecutor = prior.executor.get();
+            if (oldExecutor != null && EXECUTORS.get(oldExecutor) == prior) EXECUTORS.remove(oldExecutor);
+        }
+        LivingEntity executor = lease.executor.get();
+        if (executor != null) EXECUTORS.put(executor, lease);
+        armed = true;
+        lease.lastSync = victim.level().getGameTime();
+        publish(victim, true);
+        if (lease.guardBreak() || (prior != null && prior.guardBreak()))
+            LOGGER.info("EFPI CONTROL stage={} targetId={} tick={} token={}",
+                    lease.guardBreak() ? "GUARD_BREAK_START" : "GUARD_BREAK_TO_EXECUTION",
+                    victim.getId(), victim.tickCount, lease.effectTrace.task());
     }
 
     private static void release(Lease lease) {
@@ -101,6 +223,8 @@ public final class ExecutionVictimProtection {
         if (victim != null && VICTIMS.get(victim) == lease) {
             VICTIMS.remove(victim);
             publish(victim, false);
+            if (lease.guardBreak()) LOGGER.info("EFPI CONTROL stage=GUARD_BREAK_END targetId={} tick={} token={}",
+                    victim.getId(), victim.tickCount, lease.effectTrace.task());
         }
         if (executor != null && EXECUTORS.get(executor) == lease) EXECUTORS.remove(executor);
         armed = !VICTIMS.isEmpty();
@@ -126,8 +250,25 @@ public final class ExecutionVictimProtection {
         Lease lease = VICTIMS.get(victim);
         if (lease == null) return false;
         try {
+            if (lease.guardBreak()) {
+                boolean owned = lease.victim.get() == victim && !victim.isRemoved() && victim.isAlive()
+                        && lease.level.get() == victim.level() && lease.guardOwner.test(victim, lease.generation);
+                long now = victim.level().getGameTime();
+                if (lease.guardWindow.withinLifetime(now, owned)) {
+                    Handoff frame = handoffFor(lease);
+                    if (frame != null
+                            && ExecutionStartObservation.registeredHere(frame.task, frame.key)
+                            && ExecutionTaskState.nativeTaskFor(victim) == frame.task
+                            && !frame.task.isFinished()) return true;
+                    if (lease.guardWindow.retain(now, true,
+                            lease.guardSample.apply(victim, lease.generation))) return true;
+                }
+                release(lease);
+                return false;
+            }
             LivingEntity executor = lease.executor.get();
-            boolean valid = lease.victim.get() == victim && !victim.isRemoved() && executor != null && !executor.isRemoved()
+            boolean valid = lease.victim.get() == victim && !victim.isRemoved()
+                    && lease.level.get() == victim.level() && executor != null && !executor.isRemoved()
                     && executor.level() == victim.level() && EXECUTORS.get(executor) == lease;
             Object nativeTask = valid ? ExecutionTaskState.nativeTaskFor(victim) : null;
             ExecutionTask expected = lease.task.get();
@@ -150,8 +291,9 @@ public final class ExecutionVictimProtection {
         Lease lease = VICTIMS.get(mob);
         if (lease == null || (lease.reported & flag) != 0) return;
         lease.reported |= flag;
-        LOGGER.info("EFPI EXEC PROTECTION action={} target={} targetId={} tick={}",
-                action, mob.getType(), mob.getId(), mob.tickCount);
+        LOGGER.info("EFPI EXEC PROTECTION action={} target={} targetId={} tick={} phase={}",
+                action, mob.getType(), mob.getId(), mob.tickCount,
+                lease.guardBreak() ? "GUARD_BREAK" : "EXECUTION");
     }
 
     // Only read the existing lease; diagnostics must not refresh or release it.
@@ -187,7 +329,12 @@ public final class ExecutionVictimProtection {
                             && projectile.getOwner() instanceof LivingEntity owner ? owner : null);
             if (!ExecutionVictimDamagePolicy.suppress(damaged, attacker,
                     attacker != null && attacker.level() == damaged.level(),
-                    ExecutionVictimProtection::active, () -> ExecutionTaskState.isExecutionDamage(source))) return false;
+                    ExecutionVictimProtection::active, () -> {
+                        Lease lease = VICTIMS.get(attacker);
+                        // Preserve the existing execution exemption, but do not
+                        // let a CE tag exempt outgoing damage during a guard break.
+                        return lease != null && !lease.guardBreak() && ExecutionTaskState.isExecutionDamage(source);
+                    })) return false;
             reportOnce(attacker, 1, "DAMAGE_BLOCKED");
             return true;
         });
@@ -280,3 +427,4 @@ public final class ExecutionVictimProtection {
 
     private ExecutionVictimProtection() {}
 }
+

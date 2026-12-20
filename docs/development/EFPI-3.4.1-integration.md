@@ -981,3 +981,52 @@ Required regression matrix:
   CI and actual live grant/identity/transition checks.
 
 CONTROL.1 design complete; no source/test or packet revisions yet.
+
+
+### CONTROL.2 / CONTROL.3 implementation — integration.11
+
+- The shared Posture engine emits explicit confirmation/release callbacks for its
+  own successful guard-break generation (the unique existing watchdog object).
+  Eligibility/coverage/HUD alone cannot acquire a combat lease. Recovery,
+  forgetting, death, excluded targets, expired or replaced playback release
+  ownership; independent render grants do not confer combat control.
+- The existing server victim registry now holds either GUARD_BREAK or EXECUTION
+  (not parallel authorities); existing goal, motion, damage, projectile and
+  known-effect gates use the same active query. The guard lease uses the exact
+  animation player, exact real clip and a playback assignment epoch observed by
+  both loaders at Epic Fight AnimationPlayer.setPlayAnimation. The observed
+  ServerAnimator link-to-real transition is one assignment; other assignments,
+  including same-name restarts, invalidate the lease. The original Posture
+  watchdog alone advances its counters. Combat control has an independent
+  non-renewable 600-tick ceiling (existing abnormal watchdog budget), which
+  deliberately fails safe for unusually long or unobservable custom playback.
+- CE registration is wrapped before native insertion. Only a previously valid
+  guard lease, the same thread, exact target/task, newly observed map entry and
+  still-live native task can bridge start callbacks. The prior lease is
+  revalidated on failed/exceptional registration. Successful confirmation
+  replaces the same victim's entry without a false client packet; release of an
+  old guard generation cannot revoke the replacement. Different-victim
+  executor uniqueness and the existing execution-tail bounds remain.
+- Player.hurt HEAD now returns false for the existing attributed outgoing
+  attack gate before native player harm processing, on both loaders. This is
+  intended also to stop grabs contingent on a successful hurt return, not to
+  reset mount state, camera, goal state or boss phases. Loader damage events
+  remain the fallback for other targets. Custom attacks bypassing the standard
+  hurt route, or grabs with independent side effects, are not guaranteed.
+- Guard control has no CE damage-tag exemption; existing execution exemption
+  behavior and exact incoming strike authorization/defense adapters remain
+  separate and unchanged. No new mod-specific effect cancellation or damage
+  bypass, no network change, no PvP control, no blanket AI disable.
+- Existing client heartbeat/TTL and bounded effect diagnostics are reused.
+  GUARD_BREAK server trace IDs use GB- prefix; GUARD_BREAK_START,
+  GUARD_BREAK_TO_EXECUTION, GUARD_BREAK_END and NOT_GRANTED distinguish grants;
+  client trace may intentionally span the uninterrupted handoff. Effects
+  emitted without proven owner/scope remain untouched.
+- Local portable Java harness: 88 tests passed (shared Posture, PvP, ray policy,
+  guard lifetime, and registration observation; local assertion shim).
+  This is not a Minecraft runtime test or a substitute for loader CI.
+  Required runtime follow-up: both loader builds, ordinary guard-only phases,
+  guard-to-execution, independent/rejected starts, normal damage after recovery,
+  direct assassination, Maledictus grab timing, Scylla/Paladin, and mod-absent
+  regression. Unknown sound/particle rules remain shadow-only; DAMAGE.9 and
+  EFFECT.4 require follow-up after control validation.

@@ -26,13 +26,14 @@ public final class ExecutionStartObservation {
 
     private static final class Registration {
         final Object task;
+        final Registration parent;
         Map<?, ?> map;
         Object key;
         boolean claimed;
         Runnable confirmed;
         Runnable failed;
 
-        Registration(Object task) { this.task = task; }
+        Registration(Object task, Registration parent) { this.task = task; this.parent = parent; }
     }
 
     private static final class Start {
@@ -44,7 +45,7 @@ public final class ExecutionStartObservation {
     /** Wrap addTask, preserving its original return/exception and nesting. */
     public static void register(Object task, Runnable original) {
         Registration parent = REGISTRATION.get();
-        Registration frame = new Registration(task);
+        Registration frame = new Registration(task, parent);
         REGISTRATION.set(frame);
         boolean normalReturn = false;
         try {
@@ -61,6 +62,15 @@ public final class ExecutionStartObservation {
                 frame.failed.run();
             }
         }
+    }
+
+    /** Exact, newly adopted registration in the current thread, not a UUID lookup. */
+    static boolean registeredHere(Object task, Object key) {
+        for (Registration frame = REGISTRATION.get(); frame != null; frame = frame.parent) {
+            if (frame.task == task && frame.map != null && java.util.Objects.equals(frame.key, key)
+                    && frame.map.get(frame.key) == task) return true;
+        }
+        return false;
     }
 
     /** Observe the result of CE's original putIfAbsent, not a replacement. */
@@ -118,3 +128,4 @@ public final class ExecutionStartObservation {
 
     private ExecutionStartObservation() {}
 }
+

@@ -46,6 +46,21 @@ class PostureEngineTest {
         int removals;
         Runnable stopCallback;
         Runnable neutralizeCallback;
+        Object confirmedGeneration;
+        Object releasedGeneration;
+        int controlConfirmations, controlReleases;
+        @Override public GuardBreakPlayback.Sample neutralizeControlSample(Mob m) {
+            return m.neutralizeActive ? new GuardBreakPlayback.Sample(m, 1, m, false, true, 0F, 2F, false)
+                    : GuardBreakPlayback.Sample.inactive();
+        }
+        @Override public void guardBreakConfirmed(Mob m, Object generation) {
+            confirmedGeneration = generation;
+            controlConfirmations++;
+        }
+        @Override public void guardBreakReleased(Mob m, Object generation) {
+            releasedGeneration = generation;
+            controlReleases++;
+        }
 
         @Override public boolean isServerEntity(Mob m) { return true; }
         @Override public boolean isAlive(Mob m) { return m.alive; }
@@ -837,4 +852,58 @@ class PostureEngineTest {
         ineligible.eligible = false;
         assertFalse(engine.acceptsAttack(ineligible));
     }
+
+    @Test void controlGenerationIsConfirmedAndReleasedOnlyForOwnBreak() {
+        mob.neutralizeActive = true;
+        assertFalse(engine.ownsGuardBreakGeneration(mob, new Object()));
+        mob.neutralizeActive = false;
+        assertEquals(PostureEngine.DebugBreakResult.SUCCESS, engine.debugBreak(mob));
+        Object first = host.confirmedGeneration;
+        assertNotNull(first);
+        assertEquals(1, host.controlConfirmations);
+        assertTrue(engine.ownsGuardBreakGeneration(mob, first));
+        assertTrue(engine.guardBreakControlSample(mob, first).active());
+        mob.neutralizeActive = false;
+        assertFalse(engine.guardBreakControlSample(mob, first).active());
+        tick(1);
+        assertEquals(first, host.releasedGeneration);
+        assertFalse(engine.ownsGuardBreakGeneration(mob, first));
+        assertEquals(1, host.controlReleases);
+        tick(PostureTuning.BREAK_RECOVERY_TICKS);
+        assertEquals(PostureEngine.DebugBreakResult.SUCCESS, engine.debugBreak(mob));
+        assertFalse(first == host.confirmedGeneration);
+        assertFalse(engine.ownsGuardBreakGeneration(mob, first));
+    }
+
+    @Test void controlGenerationDoesNotAdoptForeignTaskOrRejectedBreak() {
+        mob.neutralizeSucceeds = false;
+        assertEquals(PostureEngine.DebugBreakResult.BREAK_REJECTED, engine.debugBreak(mob));
+        assertEquals(0, host.controlConfirmations);
+        tick(PostureTuning.BREAK_RECOVERY_TICKS);
+        mob.neutralizeSucceeds = true;
+        assertEquals(PostureEngine.DebugBreakResult.SUCCESS, engine.debugBreak(mob));
+        Object token = host.confirmedGeneration;
+        mob.activeTask = true;
+        assertTrue(engine.ownsGuardBreakGeneration(mob, token));
+        assertFalse(engine.guardBreakControlSample(mob, token).active());
+        engine.onExecutionConfirmed(mob);
+        assertFalse(engine.ownsGuardBreakGeneration(mob, token));
+        assertEquals(token, host.releasedGeneration);
+    }
+
+    @Test void forgettingOrWatchdogReleasesControlGeneration() {
+        assertEquals(PostureEngine.DebugBreakResult.SUCCESS, engine.debugBreak(mob));
+        Object token = host.confirmedGeneration;
+        engine.forget(mob, false);
+        assertEquals(token, host.releasedGeneration);
+        assertFalse(engine.ownsGuardBreakGeneration(mob, token));
+        mob.neutralizeActive = false;
+        assertEquals(PostureEngine.DebugBreakResult.SUCCESS, engine.debugBreak(mob));
+        token = host.confirmedGeneration;
+        mob.neutralizeStalled = true;
+        tick(NeutralizeWatchdog.MAX_NO_PROGRESS_TICKS + 1);
+        assertEquals(token, host.releasedGeneration);
+        assertFalse(engine.ownsGuardBreakGeneration(mob, token));
+    }
 }
+

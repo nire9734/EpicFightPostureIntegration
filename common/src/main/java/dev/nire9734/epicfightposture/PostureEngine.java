@@ -182,9 +182,10 @@ public final class PostureEngine<E> {
         if (active) {
             // Combat Evolution checks the NEUTRALIZE animation identity.
             state.confirmBreak();
+            host.guardBreakConfirmed(entity, state.neutralizeWatchdog);
         } else {
             // A rejected stun does not justify dropping Posture tracking.
-            state.beginRecovery(PostureTuning.BREAK_RECOVERY_TICKS);
+            beginRecovery(entity, state);
         }
         host.observeGuardBreak(entity, active,
                 active ? "none" : result == null ? "UNKNOWN" : result.failureReason());
@@ -221,6 +222,27 @@ public final class PostureEngine<E> {
                 && host.isNeutralizeActiveForOwnership(entity);
     }
 
+    /** The opaque watchdog instance identifies this one confirmed break, not a HUD flag. */
+    public boolean ownsGuardBreakGeneration(E entity, Object generation) {
+        if (generation == null || entity == null || !host.isServerEntity(entity)
+                || !canReceive(entity) || host.isBlacklisted(entity)) return false;
+        PostureRuntimeState state = states.get(entity);
+        return state != null && state.postureState == PostureState.BROKEN
+                && state.neutralizeWatchdog == generation;
+    }
+
+    /** Strict read-only sample; never advances the existing watchdog. */
+    public GuardBreakPlayback.Sample guardBreakControlSample(E entity, Object generation) {
+        return ownsGuardBreakGeneration(entity, generation) && ownsActiveGuardBreak(entity)
+                ? host.neutralizeControlSample(entity) : GuardBreakPlayback.Sample.inactive();
+    }
+
+    private void beginRecovery(E entity, PostureRuntimeState state) {
+        Object generation = state.neutralizeWatchdog;
+        state.beginRecovery(PostureTuning.BREAK_RECOVERY_TICKS);
+        if (generation != null) host.guardBreakReleased(entity, generation);
+    }
+
     // ---- executions ------------------------------------------------------
 
     /** An adopted CE task returned normally after both synchronous playback calls. */
@@ -231,7 +253,9 @@ public final class PostureEngine<E> {
         }
         // An assassination can start before the target ever took Posture damage.
         PostureRuntimeState state = state(target);
+        Object generation = state.neutralizeWatchdog;
         state.startExecution();
+        if (generation != null) host.guardBreakReleased(target, generation);
         host.stopUsingItem(target);
         host.observeExecution(target, "STARTED");
         host.observeExecution(target, "CONFIRMED");
@@ -319,7 +343,7 @@ public final class PostureEngine<E> {
             }
             host.traceExecutionPosture(entity, playbackActive ? "PLAYBACK_TIMEOUT_RECOVERY" : "PLAYBACK_ENDED_RECOVERY");
             host.clearExecutionPlayback(entity);
-            state.beginRecovery(PostureTuning.BREAK_RECOVERY_TICKS);
+            beginRecovery(entity, state);
             host.syncNow(entity);
             return;
         }
@@ -339,13 +363,13 @@ public final class PostureEngine<E> {
             var external = state.independentExecutionWatchdog.tick(host.independentExecutionSample(entity));
             if (external == NeutralizeWatchdog.Outcome.WAIT) return;
             host.traceExecutionPosture(entity, "INDEPENDENT_RENDER_GRANT_" + external.name());
-            state.beginRecovery(PostureTuning.BREAK_RECOVERY_TICKS);
+            beginRecovery(entity, state);
             host.syncNow(entity);
             return;
         }
         if (state.independentExecutionWatchdog != null) {
             host.traceExecutionPosture(entity, "INDEPENDENT_RENDER_GRANT_ENDED");
-            state.beginRecovery(PostureTuning.BREAK_RECOVERY_TICKS);
+            beginRecovery(entity, state);
             host.syncNow(entity);
             return;
         }
@@ -362,7 +386,7 @@ public final class PostureEngine<E> {
         if (outcome != NeutralizeWatchdog.Outcome.ENDED) {
             host.observeExecution(entity, "BROKEN_" + outcome.name());
         }
-        state.beginRecovery(PostureTuning.BREAK_RECOVERY_TICKS);
+        beginRecovery(entity, state);
         host.syncNow(entity);
     }
 
@@ -391,6 +415,8 @@ public final class PostureEngine<E> {
     public void forget(E entity, boolean notifyClients) {
         if (entity == null) return;
         PostureRuntimeState removed = states.remove(entity);
+        if (removed != null && removed.neutralizeWatchdog != null)
+            host.guardBreakReleased(entity, removed.neutralizeWatchdog);
         if (removed != null && removed.postureState == PostureState.EXECUTING)
             host.traceExecutionPosture(entity, "EXECUTION_STATE_FORGOTTEN");
         host.clearExecutionPlayback(entity);
@@ -419,3 +445,4 @@ public final class PostureEngine<E> {
         return PostureDeathSafety.canReceivePosture(host.isAlive(entity), host.health(entity));
     }
 }
+

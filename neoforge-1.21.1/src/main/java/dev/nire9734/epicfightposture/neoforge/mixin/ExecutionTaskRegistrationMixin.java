@@ -4,6 +4,7 @@ import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import dev.nire9734.epicfightposture.ExecutionStartObservation;
+import dev.nire9734.epicfightposture.ExecutionVictimProtection;
 import java.util.Map;
 import java.util.UUID;
 import net.shelmarow.combat_evolution.tickTask.TickTask;
@@ -15,7 +16,8 @@ import org.spongepowered.asm.mixin.injection.At;
 public abstract class ExecutionTaskRegistrationMixin {
     @WrapMethod(method = "addTask")
     private static void efpi$observeRegistration(UUID id, TickTask task, Operation<Void> original) {
-        ExecutionStartObservation.register(task, () -> original.call(id, task));
+        ExecutionVictimProtection.withRegistration(id, task,
+                () -> ExecutionStartObservation.register(task, () -> original.call(id, task)));
     }
 
     @WrapOperation(method = "addTask", at = @At(value = "INVOKE",
@@ -27,3 +29,4 @@ public abstract class ExecutionTaskRegistrationMixin {
         return previous;
     }
 }
+

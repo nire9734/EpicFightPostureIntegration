@@ -26,6 +26,8 @@
     "LegendaryMonstersObliteratorParryMixin",
     "ResurrectionExecutionMixin",
     "ExecutionVictimAiMixin",
+    "ControlledAttackerPlayerHurtMixin",
+    "GuardBreakPlaybackEpochMixin",
     "ExecutionIndependentTickMixin",
     "ExecutionIndependentVelocityMixin",
     "ExecutionIndependentServerEffectsMixin",
@@ -58,3 +60,4 @@
     "client.ExecutionKeyRangeMixin"
   ]
 }
+

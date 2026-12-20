@@ -71,6 +71,8 @@ sourceSets {
             include 'dev/nire9734/epicfightposture/ExecutionNativeDefenseOrigin.java'
             include 'dev/nire9734/epicfightposture/ExecutionVictimProtection.java'
             include 'dev/nire9734/epicfightposture/ExecutionVictimWindow.java'
+            include 'dev/nire9734/epicfightposture/GuardBreakControlWindow.java'
+            include 'dev/nire9734/epicfightposture/GuardBreakPlayback.java'
             include 'dev/nire9734/epicfightposture/ExecutionVictimDamagePolicy.java'
             include 'dev/nire9734/epicfightposture/ExecutionNativeAiScope.java'
             include 'dev/nire9734/epicfightposture/ExecutionIndependentActions.java'
@@ -154,6 +156,7 @@ sourceSets {
             include 'dev/nire9734/epicfightposture/ExecutionNativeDefenseDecisionTest.java'
             include 'dev/nire9734/epicfightposture/ExecutionNativeDefenseOriginTest.java'
             include 'dev/nire9734/epicfightposture/ExecutionVictimWindowTest.java'
+            include 'dev/nire9734/epicfightposture/GuardBreakControlWindowTest.java'
             include 'dev/nire9734/epicfightposture/ExecutionVictimDamagePolicyTest.java'
             include 'dev/nire9734/epicfightposture/ExecutionNativeAiScopeTest.java'
             include 'dev/nire9734/epicfightposture/ExecutionActionOriginTest.java'
@@ -257,3 +260,4 @@ tasks.named('processResources', ProcessResources).configure {
 tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8'
 }
+

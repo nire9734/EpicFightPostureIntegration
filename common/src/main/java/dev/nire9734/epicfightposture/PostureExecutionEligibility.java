@@ -169,6 +169,27 @@ public final class PostureExecutionEligibility {
         }
     }
 
+    /** Non-mutating, exact playback identity for this one EFPI combat lease. */
+    public static GuardBreakPlayback.Sample guardBreakControlSample(LivingEntityPatch<?> patch) {
+        if (patch == null) return GuardBreakPlayback.Sample.inactive();
+        try {
+            var current = patch.getAnimator().getPlayerFor(null);
+            if (current == null || current.isEnd() || !((Object) current instanceof GuardBreakPlayback epoch))
+                return GuardBreakPlayback.Sample.inactive();
+            var real = current.getRealAnimation();
+            var play = current.getAnimation();
+            if (!ExecutionHandler.isTargetGuardBreak(real, patch) || play == null || play.isEmpty())
+                return GuardBreakPlayback.Sample.inactive();
+            var animation = play.get();
+            return new GuardBreakPlayback.Sample(current, epoch.efpi$playbackEpoch(), real,
+                    animation.isLinkAnimation(), true, current.getElapsedTime(),
+                    animation.getTotalTime(), animation.isRepeat());
+        } catch (RuntimeException | LinkageError failure) {
+            HookGuard.report("guard break combat playback observation", failure);
+            return GuardBreakPlayback.Sample.inactive();
+        }
+    }
+
     // Class-based optional providers: no optional class linkage or animation-name
     // heuristics. All weapons and mobs using the verified victim type are covered.
     // Ordinary ActionAnimation/LongHitAnimation must not count as execution.
@@ -306,3 +327,4 @@ public final class PostureExecutionEligibility {
 
     private PostureExecutionEligibility() {}
 }
+

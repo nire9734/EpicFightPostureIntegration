@@ -158,4 +158,30 @@ class ExecutionStartObservationTest {
         });
         assertEquals(0, effects.get());
     }
+
+    @Test void handoffRequiresExactNewRegistrationAndLiveNativeMapEntry() {
+        Object outer = new Object(), inner = new Object(), duplicate = new Object();
+        assertFalse(ExecutionStartObservation.registeredHere(outer, "a"));
+        ExecutionStartObservation.register(outer, () -> {
+            assertFalse(ExecutionStartObservation.registeredHere(outer, "a"));
+            insert("a", outer);
+            assertTrue(ExecutionStartObservation.registeredHere(outer, "a"));
+            assertFalse(ExecutionStartObservation.registeredHere(outer, "b"));
+            ExecutionStartObservation.register(duplicate, () -> {
+                insert("a", duplicate);
+                assertFalse(ExecutionStartObservation.registeredHere(duplicate, "a"));
+                assertTrue(ExecutionStartObservation.registeredHere(outer, "a"));
+            });
+            ExecutionStartObservation.register(inner, () -> {
+                insert("b", inner);
+                assertTrue(ExecutionStartObservation.registeredHere(inner, "b"));
+                assertTrue(ExecutionStartObservation.registeredHere(outer, "a"));
+                tasks.put("a", duplicate);
+                assertFalse(ExecutionStartObservation.registeredHere(outer, "a"));
+            });
+            assertFalse(ExecutionStartObservation.registeredHere(inner, "b"));
+        });
+        assertFalse(ExecutionStartObservation.registeredHere(outer, "a"));
+    }
 }
+

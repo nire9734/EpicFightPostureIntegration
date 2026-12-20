@@ -74,6 +74,15 @@ public interface PostureHost<E> {
                 : NeutralizeWatchdog.Sample.inactive();
     }
 
+    /** Read-only control sample; loaders must not install or repair a patch here. */
+    default GuardBreakPlayback.Sample neutralizeControlSample(E entity) { return GuardBreakPlayback.Sample.inactive(); }
+
+    /** Gameplay lifecycle, distinct from the diagnostic coverage callback. */
+    default void guardBreakConfirmed(E entity, Object generation) {}
+
+    /** Release only this generation, never a replacement execution or break. */
+    default void guardBreakReleased(E entity, Object generation) {}
+
     /** Sends the entity's current snapshot to tracking clients if it changed. */
     void syncNow(E entity);
 
@@ -104,3 +113,4 @@ public interface PostureHost<E> {
         }
     }
 }
+
