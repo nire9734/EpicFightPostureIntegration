@@ -22,6 +22,8 @@
     "LegendaryMonstersPaladinDamageProbeMixin",
     "LegendaryMonstersBossDamageProbeMixin",
     "LegendaryMonstersMonsterDamageProbeMixin",
+    "LegendaryMonstersPaladinParryMixin",
+    "LegendaryMonstersObliteratorParryMixin",
     "ResurrectionExecutionMixin",
     "ExecutionVictimAiMixin",
     "ExecutionIndependentTickMixin",

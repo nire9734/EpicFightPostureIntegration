@@ -445,3 +445,69 @@ assertions (identity, nested/unconfirmed/unrelated calls, mutable task identity,
 server thread, invalid amount, event gate and exception unwind), 10 previous
 native-return scope assertions, and four portable test methods / 16 assertions
 all passed. The stubs are not a Minecraft/Mixin run; official CI remains pending.
+
+
+### DAMAGE.4 CI correction
+
+Initial CI 50572396195 Forge succeeded; NeoForge failed because its explicit
+source include list omitted ExecutionDefenseAuthorization.java. Commit
+5ca06c960d838ee0319466ba5d5b8c2250d2f838 adds the shared class AND its test
+to NeoForge. Corrected CI 50572679263: all three jobs successful.
+
+## integration.9 — DAMAGE.5 optional native parry adapter
+
+Baseline 5ca06c960d838ee0319466ba5d5b8c2250d2f838.
+LM 2.2.4 inspection: PossessedPaladinEntity and TheObliteratorEntity both
+have a side-effect-free canParry() predicate at one particular hurt call
+site, followed by combat-state/sound side effects and false native return.
+The Obliterator path is statically audited, not yet live validated.
+NewPossessedPaladin has two canParry calls and a different reduction/state
+path; HauntedKnight and FLivingArmor have separate nonboss native states;
+Cloud_GolemEntity has no matching canParry rejection. Do not broadly
+suppress these. Preserve the independently checked isParrying, canArmBlock,
+phase transition, anti-cheese, sleep, cooldown, HP and other guards. No
+cooldown bypass included; evidence of actual site-1 failure is still needed.
+
+- Common ExecutionNativeDefenseAdapter, Decision and Origin reusable across
+  audited mods and defense types; no LM class references in common. Exact
+  D4 authorization precedes compatibility and origin probes; failure
+  preserves original predicate. False native predicate is unchanged and
+  no probe is run. Actual true->false substitution only at one audited
+  combat parry check, before state changes; no replay, no health/tag writes.
+- Optional Forge @Pseudo ModifyExpressionValue hooks on the exact canParry
+  invocation in hurt for the two audited boss classes. No cancellation
+  or suppression elsewhere. NeoForge has the same shared boundary/tests
+  but no unverified LM integration. Both loader builds label integration.9.
+- One shared LM adapter checks the exact runtime class and two LM superclass
+  names and bounded SHA-256 of all three raw class resources, cached by ClassValue. Known class
+  digests pinned to the supplied 2.2.4 JAR; subclasses and unknown/missing
+  class bytes fail closed (metadata says only 1.20.1). No optional LM Java
+  dependency. An absent target or absent invocation is optional (require=0).
+  Raw fingerprint does not prove arbitrary other mixins leave transformed
+  code unchanged; exact call-site and conservative origin proof add
+  constraints, but arbitrary hostile/rewritten runtime code is not covered.
+- Direct origin proof requires the exact injected victim handler followed
+  immediately by its hurt frame, then known Player/MixinExtras bridge frames
+  ending at ExecutionDamageTracker.nativeHurt. Repeated victim hurt,
+  foreign callback, truncated/unknown bridge or missing proof preserves
+  defense. Runtime bridge frame names are not yet live certified; bounded frame diagnostics
+  on UNPROVEN_ORIGIN support verification without weakening the proof.
+- EFPI EXEC NATIVE DEFENSE logs decision (BYPASSED, INCOMPATIBLE,
+  UNPROVEN_ORIGIN, NOT_AUTHORIZED, PROBE_FAILED) for actual true predicate
+  on observed native strike; compare with existing return-site and actual
+  HP evidence. If exact transformed mapping or resource is inaccessible,
+  this candidate will fail closed; investigate logs, do not weaken gates
+  indiscriminately.
+- Tests: positive proof, original false, unauthorized, mismatch, unknown
+  origin, recursive/foreign calls, probe exceptions. Both loader allowlists
+  include new common classes and tests. Live tests on the supplied LM JAR:
+  netherite sword (previous rejection); repeat Evil Tachi and Kusabimaru;
+  optional Obliterator if practical; normal combat parry before/after,
+  no-LM startup and later unknown builds fail closed. Audio/particles
+  remain separate.
+
+Local finite verification: 5 new portable test methods / 21 assertions,
+41 DAMAGE.4 scope assertions and 10 DAMAGE.3 scope assertions passed in
+isolated Java 17-language stubs. All four pinned class digests match the
+supplied LM JAR. Actual Mixin Extras injection, class-resource visibility,
+bridge origin and live combat behavior remain for official CI/live testing.

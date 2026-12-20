@@ -170,6 +170,17 @@ public final class ExecutionDamageTracker {
                         frame.victim.tickCount, frame.phase, boundary, site, accepted));
     }
 
+    /** Diagnostic evidence only, restricted to the same native strike. */
+    static void nativeDefenseDecision(Entity target, DamageSource source, String adapter,
+            ExecutionDefenseAuthorization.Defense defense, String result) {
+        Frame frame = matching(target, source);
+        if (frame == null || frame.nativeDepth != 1) return;
+        HookGuard.run("execution defense adapter observation", () ->
+                LOGGER.info("EFPI EXEC NATIVE DEFENSE task={} target={} targetId={} tick={} phase={} adapter={} defense={} result={}",
+                        System.identityHashCode(frame.task), frame.victim.getType(), frame.victim.getId(),
+                        frame.victim.tickCount, frame.phase, adapter, defense, result));
+    }
+
     public static void incoming(Entity target, DamageSource source) {
         Frame frame = matching(target, source);
         if (frame != null) frame.incoming++;
