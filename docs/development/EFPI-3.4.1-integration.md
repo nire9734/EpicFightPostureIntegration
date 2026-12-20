@@ -511,3 +511,36 @@ Local finite verification: 5 new portable test methods / 21 assertions,
 isolated Java 17-language stubs. All four pinned class digests match the
 supplied LM JAR. Actual Mixin Extras injection, class-resource visibility,
 bridge origin and live combat behavior remain for official CI/live testing.
+
+
+## DAMAGE.6 — integration.9 representative live validation
+
+CI 50573689618 (5af04d0d0eedd350476d33b7b2319a99d0b9af2c) succeeded
+on Forge, NeoForge and Windows. latest(7).log records 17 confirmed
+Paladin executions and 46 observed hits, all native-accepted with HP loss:
+netherite sword 8 tasks / 24 hits, Kusabimaru 5 / 10, Evil Tachi 4 / 12.
+Three actual COMBAT_PARRY BYPASSED markers, each paired to the same
+task/tick/phase native-accepted HP loss: task 117809486 ticks 3011 phase 0
+(375->365) and 3022 phase 1 (365->360); task 685006361 tick 3977 phase 2
+(388->384). Zero observed native rejections. This proves the Forge adapter
+authorization, resource compatibility and direct origin checks on this
+representative LM JAR, not universal damage guarantee or every runtime.
+Normal native parry outside execution, no-LM runtime startup, unknown
+version and NeoForge actual game checks are still unobserved. No new
+gameplay code at this checkpoint.
+
+Obliterator: user reports posture not managed. Live trace
+legendary_monsters:the_obliterator provider=MISSING tracked=false
+enabled=false; native isMultipartEntity declared by TheObliteratorEntity,
+getParts declared by verified More Hitboxes MobMixin, marker not
+implemented. AutomaticPatchSafety conservatively vetoes custom multipart
+contract except exact verified pair of shared Mob bridge methods. The
+audited LM JAR's Obliterator isMultipartEntity body is constant false
+(iconst_0; ireturn), but the jar also contains TheObliteratorPart and
+tickPart; the generic structural safety gate is deliberately conservative.
+Thus the existing parry adapter is not a posture admission fix and cannot
+be exercised through EFPI-managed guard break for this target in this
+environment. No broad exception or blacklist change. Separate admission
+investigation should prove the independent part lifecycle and retarget
+safety before allowing even an audited exception. Do not classify this as
+a parry adapter failure. Sound/particle generalization remains separate.
