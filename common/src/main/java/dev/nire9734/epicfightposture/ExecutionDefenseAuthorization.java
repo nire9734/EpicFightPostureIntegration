@@ -7,7 +7,7 @@ package dev.nire9734.epicfightposture;
  */
 public final class ExecutionDefenseAuthorization {
     public enum Defense {
-        ATTACK_COOLDOWN, COMBAT_PARRY
+        ATTACK_COOLDOWN, COMBAT_PARRY, COMBAT_GUARD
     }
 
     static boolean eligible(Defense defense, boolean nested, int nativeDepth,
@@ -20,3 +20,4 @@ public final class ExecutionDefenseAuthorization {
 
     private ExecutionDefenseAuthorization() {}
 }
+

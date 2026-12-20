@@ -55,8 +55,9 @@ public final class NeoForgeLightweightSpiderPatch<T extends LivingEntity> extend
                 ? Animations.SPIDER_NEUTRALIZED : null;
     }
     @Override public boolean overrideRender() {
-        return NeoForgeAutoCompatibility.canUsePatch(this)
+        boolean allowed = NeoForgeAutoCompatibility.canUsePatch(this)
                 && NeoForgeHumanoidRenderGate.shouldOverride(original);
+        return dev.nire9734.epicfightposture.client.ClientSpecialPlaybackDiagnostics.gate(original, allowed);
     }
     @Override public Faction getFaction() { return Factions.NEUTRAL; }
 
@@ -83,3 +84,4 @@ public final class NeoForgeLightweightSpiderPatch<T extends LivingEntity> extend
                 && NeoForgeSpiderExecutionSupport.isCompatible(this);
     }
 }
+

@@ -16,7 +16,9 @@ public final class ClientPostureStore {
         if (!isValid(uuid, current, max)) {
             return;
         }
-        STATES.put(entityId, new Entry(uuid, current, max, broken));
+        Entry prior = STATES.put(entityId, new Entry(uuid, current, max, broken));
+        boolean wasBroken = prior != null && uuid.equals(prior.uuid) && prior.broken;
+        if (broken != wasBroken) ClientSpecialPlaybackDiagnostics.sync(entityId, uuid, broken, true);
     }
 
     static boolean isValid(UUID uuid, float current, float max) {
@@ -26,7 +28,8 @@ public final class ClientPostureStore {
     public static void remove(int entityId, UUID uuid) {
         Entry entry = STATES.get(entityId);
         if (entry != null && (uuid == null || uuid.equals(entry.uuid))) {
-            STATES.remove(entityId, entry);
+            if (STATES.remove(entityId, entry) && entry.broken)
+                ClientSpecialPlaybackDiagnostics.sync(entityId, entry.uuid, false, false);
         }
     }
 
@@ -60,3 +63,4 @@ public final class ClientPostureStore {
         }
     }
 }
+

@@ -100,7 +100,7 @@ class ExecutionEffectPolicyTest {
         assertTrue(ExecutionEffectPolicy.needsFingerprint(List.of(RULE), "ENTITY_SOUND", ID, ACTOR));
         assertFalse(ExecutionEffectPolicy.needsFingerprint(List.of(RULE), "PARTICLE", ID, ACTOR));
         assertFalse(ExecutionEffectPolicy.needsFingerprint(List.of(RULE), "ENTITY_SOUND", ID, ACTOR + "Subclass"));
-        assertEquals(446, ExecutionEffectRules.rules().size());
+        assertEquals(503, ExecutionEffectRules.rules().size());
         assertEquals("", ExecutionEffectRules.fingerprint("ENTITY_SOUND", ID, getClass()));
     }
 
@@ -184,8 +184,8 @@ class ExecutionEffectPolicyTest {
             assertTrue(ExecutionVisualSpawnRules.parse(new StringReader(malformed)).isEmpty());
         }
         var bundled = ExecutionVisualSpawnRules.rules();
-        assertEquals(69, bundled.size());
-        assertEquals(69, bundled.stream().distinct().count());
+        assertEquals(71, bundled.size());
+        assertEquals(71, bundled.stream().distinct().count());
         assertTrue(bundled.stream().allMatch(r -> r.id().equals("cataclysm:screen_shake")
                 || r.id().equals("legendary_monsters:camera_shake") || r.id().equals("cataclysm:cm_falling_block")));
     }
@@ -383,4 +383,30 @@ class ExecutionEffectPolicyTest {
         assertFalse(ExecutionVisualSpawnRules.rules().stream().anyMatch(r -> r.actor().equals(actor)
                 && r.callerBci() >= 3790 && r.callerBci() < 4223));
     }
+    @Test void ignisSwordFlamesRequireExactAttackCallerOnBothLoaders() {
+        var rules = ExecutionEffectRules.rules();
+        var flames = rules.stream().filter(r -> r.actor().endsWith(".Ignis_Entity")
+                && r.method().equals("Flameswing")).toList();
+        assertEquals(56, flames.size());
+        var hook = f("net.minecraft.client.multiplayer.ClientLevel", "handler$efpi$independentParticle", 0, false);
+        var dispatch = f("net.minecraft.client.multiplayer.ClientLevel", "tickNonPassenger", 0, false);
+        for (var r : flames) {
+            assertFalse(r.callers().get(0).bci() == 206 || r.callers().get(0).bci() == 421);
+            var origin = f(r.actor(), r.method(), r.bci(), true);
+            var caller = r.callers().get(0);
+            var tick = r.callers().get(1);
+            var tail = f(r.actor(), tick.method(), tick.bci(), true);
+            var exact = List.of(hook, origin, f(r.actor(), caller.method(), caller.bci(), true), tail, dispatch);
+            assertEquals(ExecutionEffectPolicy.Decision.WOULD_SUPPRESS, ExecutionEffectPolicy.evaluate(rules,
+                    new ExecutionEffectPolicy.Input(true, "PARTICLE", r.id(), "SCOPED_CANDIDATE", r.actor(), r.fingerprint(), exact)));
+            assertEquals(ExecutionEffectPolicy.Decision.OUTSIDE_PROTECTED_TICK, ExecutionEffectPolicy.evaluate(rules,
+                    new ExecutionEffectPolicy.Input(false, "PARTICLE", r.id(), "SCOPED_CANDIDATE", r.actor(), r.fingerprint(), exact)));
+            for (int preserved : new int[]{206, 421}) {
+                var nativePhase = List.of(hook, origin, f(r.actor(), caller.method(), preserved, true), tail, dispatch);
+                assertEquals(ExecutionEffectPolicy.Decision.UNCLASSIFIED_SITE, ExecutionEffectPolicy.evaluate(rules,
+                        new ExecutionEffectPolicy.Input(true, "PARTICLE", r.id(), "SCOPED_CANDIDATE", r.actor(), r.fingerprint(), nativePhase)));
+            }
+        }
+    }
 }
+

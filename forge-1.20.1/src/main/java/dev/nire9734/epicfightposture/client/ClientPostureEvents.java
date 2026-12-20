@@ -37,6 +37,7 @@ public final class ClientPostureEvents {
     public static void onLevelUnload(LevelEvent.Unload event) {
         if (event.getLevel().isClientSide()) {
             ClientPostureStore.clear();
+            dev.nire9734.epicfightposture.client.ClientSpecialPlaybackDiagnostics.clear();
             ClientExecutionProtection.clear();
         }
     }
@@ -49,6 +50,7 @@ public final class ClientPostureEvents {
     @SubscribeEvent
     public static void onLoggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
         ClientPostureStore.clear();
+        dev.nire9734.epicfightposture.client.ClientSpecialPlaybackDiagnostics.clear();
         ClientExecutionProtection.clear();
         PostureServerConfig.clearRemoteSnapshot();
         ServerVersionNotice.clear();
@@ -71,3 +73,4 @@ public final class ClientPostureEvents {
     private ClientPostureEvents() {
     }
 }
+

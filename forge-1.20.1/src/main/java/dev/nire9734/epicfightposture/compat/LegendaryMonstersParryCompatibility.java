@@ -55,5 +55,13 @@ public final class LegendaryMonstersParryCompatibility {
                 LegendaryMonstersParryCompatibility.class.getName(), "efpi$lmExecutionParry", "legendary_monsters");
     }
 
+    /** Only the audited Paladin hurt guard predicate; not a phase/invulnerability bypass. */
+    public static boolean filterGuard(boolean original, Entity victim, DamageSource source) {
+        return ExecutionNativeDefenseAdapter.retainOrBypass(original, victim, source, Defense.COMBAT_GUARD,
+                () -> compatibleHierarchy(victim.getClass()), PALADIN,
+                LegendaryMonstersParryCompatibility.class.getName(), "efpi$lmExecutionGuard", "legendary_monsters");
+    }
+
     private LegendaryMonstersParryCompatibility() {}
 }
+

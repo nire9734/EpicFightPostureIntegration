@@ -50,7 +50,8 @@ public final class LightweightSpiderPatch extends LivingEntityPatch<LivingEntity
 
     @Override
     public boolean overrideRender() {
-        return compatibilityEnabled() && HumanoidRenderState.shouldOverride(this.original);
+        boolean allowed = compatibilityEnabled() && HumanoidRenderState.shouldOverride(this.original);
+        return dev.nire9734.epicfightposture.client.ClientSpecialPlaybackDiagnostics.gate(this.original, allowed);
     }
 
     @Override
@@ -86,3 +87,4 @@ public final class LightweightSpiderPatch extends LivingEntityPatch<LivingEntity
         return this.original != null && VanillaHumanoidCompat.isCompatibilityEnabled(this.original.getType());
     }
 }
+

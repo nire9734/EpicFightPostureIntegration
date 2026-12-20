@@ -74,8 +74,9 @@ public final class NeoForgeLightweightHumanoidPatch<T extends LivingEntity> exte
     public boolean overrideRender() {
         // No override without a verified client-side runtime mesh and a
         // server-synchronized guard-break/execution state.
-        return NeoForgeAutoCompatibility.canUsePatch(this)
+        boolean allowed = NeoForgeAutoCompatibility.canUsePatch(this)
                 && NeoForgeHumanoidRenderGate.shouldOverride(original);
+        return dev.nire9734.epicfightposture.client.ClientSpecialPlaybackDiagnostics.gate(original, allowed);
     }
 
     @Override
@@ -83,3 +84,4 @@ public final class NeoForgeLightweightHumanoidPatch<T extends LivingEntity> exte
         return Factions.NEUTRAL;
     }
 }
+

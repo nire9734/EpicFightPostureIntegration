@@ -167,8 +167,8 @@ public final class ExecutionTaskState {
     public static void tracePosture(LivingEntity victim, String stage) {
         HookGuard.run("execution posture trace", () -> {
             PlaybackLease lease = PLAYBACK.get(victim);
-            LOGGER.info("EFPI EXEC POSTURE stage={} target={} targetId={} tick={} activeTask={} expectedExecutor={} expectedVictim={} executor={} victim={}",
-                    stage, victim.getType(), victim.getId(), victim.tickCount, hasActiveTask(victim),
+            LOGGER.info("EFPI EXEC POSTURE stage={} target={} targetId={} uuid={} tick={} gameTime={} activeTask={} expectedExecutor={} expectedVictim={} executor={} victim={}",
+                    stage, victim.getType(), victim.getId(), victim.getUUID(), victim.tickCount, victim.level().getGameTime(), hasActiveTask(victim),
                     lease == null ? "none" : lease.expectedExecutor,
                     lease == null ? "none" : lease.expectedVictim,
                     lease == null ? "unknown" : playback(lease.executor.get()), playback(victim));
@@ -202,8 +202,8 @@ public final class ExecutionTaskState {
             var executor = view.efpi$executor();
             var victim = view.efpi$target();
             var type = view.efpi$executionType();
-            LOGGER.info("EFPI EXEC TRACE stage={} target={} targetId={} adopted={} done={} ticks={} weapon={} expectedExecutor={} expectedVictim={} executor={} victim={}",
-                    stage, victim.getType(), victim.getId(),
+            LOGGER.info("EFPI EXEC TRACE stage={} target={} targetId={} uuid={} gameTime={} adopted={} done={} ticks={} weapon={} expectedExecutor={} expectedVictim={} executor={} victim={}",
+                    stage, victim.getType(), victim.getId(), victim.getUUID(), victim.level().getGameTime(),
                     taskFor(victim.getUUID()) == task, task.isFinished(), type.totalTick(),
                     net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(executor.getMainHandItem().getItem()),
                     type.executionAnimation().registryName(), type.executedAnimation().registryName(),
@@ -229,3 +229,4 @@ public final class ExecutionTaskState {
 
     private ExecutionTaskState() {}
 }
+

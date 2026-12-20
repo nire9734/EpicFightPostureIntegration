@@ -11,6 +11,13 @@ class ExecutionDefenseAuthorizationTest {
         assertTrue(ExecutionDefenseAuthorization.eligible(COMBAT_PARRY, false, 1, 1, false, 0, false, 8));
         assertFalse(ExecutionDefenseAuthorization.eligible(null, false, 1, 1, false, 0, false, 8));
     }
+    @Test void guardUsesSameStrictAuthorization() {
+        assertTrue(ExecutionDefenseAuthorization.eligible(COMBAT_GUARD, false, 1, 1, false, 0, false, 8));
+        assertFalse(ExecutionDefenseAuthorization.eligible(COMBAT_GUARD, true, 1, 1, false, 0, false, 8));
+        assertFalse(ExecutionDefenseAuthorization.eligible(COMBAT_GUARD, false, 1, 2, false, 0, false, 8));
+        assertFalse(ExecutionDefenseAuthorization.eligible(COMBAT_GUARD, false, 1, 1, false, 1, false, 8));
+        assertFalse(ExecutionDefenseAuthorization.eligible(COMBAT_GUARD, false, 1, 1, false, 0, true, 8));
+    }
     @Test void requiresOneNonNestedNativeCall() {
         assertFalse(ExecutionDefenseAuthorization.eligible(COMBAT_PARRY, true, 1, 1, false, 0, false, 8));
         assertFalse(ExecutionDefenseAuthorization.eligible(COMBAT_PARRY, false, 0, 1, false, 0, false, 8));
@@ -29,3 +36,4 @@ class ExecutionDefenseAuthorizationTest {
         }
     }
 }
+

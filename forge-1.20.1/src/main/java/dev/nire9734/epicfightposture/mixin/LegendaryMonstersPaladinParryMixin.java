@@ -20,4 +20,12 @@ public abstract class LegendaryMonstersPaladinParryMixin {
         return LegendaryMonstersParryCompatibility.filter(original, (Entity) (Object) this, source,
                 LegendaryMonstersParryCompatibility.PALADIN);
     }
+    @ModifyExpressionValue(method = {"m_6469_(Lnet/minecraft/world/damagesource/DamageSource;F)Z",
+            "hurt(Lnet/minecraft/world/damagesource/DamageSource;F)Z"},
+            at = @At(value = "INVOKE", target = "Lnet/miauczel/legendary_monsters/entity/AnimatedMonster/IAnimatedBoss/PossessedPaladin/PossessedPaladinEntity;isBlockin()Z"),
+            remap = false, require = 0)
+    private boolean efpi$lmExecutionGuard(boolean original, DamageSource source, float amount) {
+        return LegendaryMonstersParryCompatibility.filterGuard(original, (Entity) (Object) this, source);
+    }
 }
+

@@ -27,6 +27,7 @@ public final class NeoForgePostureClientEvents {
     @SubscribeEvent
     public static void onLogout(ClientPlayerNetworkEvent.LoggingOut event) {
         ClientPostureStore.clear();
+        dev.nire9734.epicfightposture.client.ClientSpecialPlaybackDiagnostics.clear();
         ClientExecutionProtection.clear();
         NeoForgeServerSettings.clearRemoteSnapshot();
         ServerVersionNotice.clear();
@@ -34,7 +35,10 @@ public final class NeoForgePostureClientEvents {
 
     @SubscribeEvent
     public static void onLevelUnload(LevelEvent.Unload event) {
-        if (event.getLevel().isClientSide()) ClientExecutionProtection.clear();
+        if (event.getLevel().isClientSide()) {
+            ClientExecutionProtection.clear();
+            dev.nire9734.epicfightposture.client.ClientSpecialPlaybackDiagnostics.clear();
+        }
     }
 
     /** Shows the one-line version notice once the chat is available after login. */
@@ -53,3 +57,4 @@ public final class NeoForgePostureClientEvents {
 
     private NeoForgePostureClientEvents() {}
 }
+

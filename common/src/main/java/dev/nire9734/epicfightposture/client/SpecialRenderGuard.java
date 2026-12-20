@@ -30,6 +30,7 @@ public final class SpecialRenderGuard {
         PoseStack.Pose entry = poseStack.last();
         try {
             body.run();
+            ClientSpecialPlaybackDiagnostics.draw(entity, body);
         } catch (VirtualMachineError fatal) {
             throw fatal;
         } catch (Throwable failure) {
@@ -61,3 +62,4 @@ public final class SpecialRenderGuard {
     private SpecialRenderGuard() {
     }
 }
+

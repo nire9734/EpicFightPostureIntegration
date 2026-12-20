@@ -22,6 +22,12 @@ class ExecutionNativeDefenseOriginTest {
         assertTrue(direct(f(VICTIM,MARK), f(VICTIM,"hurt"),
                 f(PLAYER,"mixinextras$bridge$hurt"), f(TRACKER,"nativeHurt")));
     }
+    @Test void guardMarkerMustMatchIndependentlyOfParry() {
+        var path = List.of(f(ADAPTER,"filterGuard"), f(VICTIM,"handler$abc$efpi$lmExecutionGuard"),
+                f(VICTIM,"hurt"), f(PLAYER,"mixinextras$bridge$hurt"), f(TRACKER,"nativeHurt"));
+        assertTrue(ExecutionNativeDefenseOrigin.direct(path, VICTIM, ADAPTER, "efpi$lmExecutionGuard"));
+        assertFalse(ExecutionNativeDefenseOrigin.direct(path, VICTIM, ADAPTER, MARK));
+    }
     @Test void deniesRecursiveOrForeignOrigin() {
         assertFalse(direct(f(VICTIM,MARK), f(VICTIM,"hurt"), f(VICTIM,"hurt"),
                 f(PLAYER,"mixinextras$bridge$hurt"), f(TRACKER,"nativeHurt")));
@@ -34,3 +40,4 @@ class ExecutionNativeDefenseOriginTest {
         assertFalse(direct(f(VICTIM,MARK), f(VICTIM,"hurt"), f(PLAYER,"mixinextras$bridge$hurt")));
     }
 }
+
