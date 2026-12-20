@@ -350,3 +350,49 @@ probe sites; source/target identity, no active native call, nested native call,
 cleanup and original result/exception were checked with ten assertions using
 isolated Java stubs. This does not prove Mixin application or actual game
 compatibility; full Forge/NeoForge CI and live validation remain necessary.
+
+
+### DAMAGE.3 — integration.7 live rejection attribution
+
+CI 50571356489: Forge, NeoForge and Windows bootstrap all successful.
+User-supplied latest(6).log identifies Forge integration.7 and 12 confirmed
+execution tasks on Paladin, 31 observed strikes, 29 accepted with HP loss,
+two PRE_EVENT_REJECTED. All 31 have native return-site evidence.
+
+| Execution | Tasks | Observed | Accepted | Rejected |
+| --- | ---: | ---: | ---: | ---: |
+| Evil Tachi | 4 | 12 | 12 | 0 |
+| Kusabimaru | 5 | 10 | 10 | 0 |
+| Netherite sword | 3 | 9 | 7 | 2 |
+
+Both rejected hits: light_greatsword_execute phase 1, task 1264263087
+tick 2572 and task 846847215 tick 3460. Each returns false at
+LM_PALADIN_HURT ordinal 3, with no superclass return or incoming event and
+no HP/absorption change. This is the native parry branch (audited LM
+2.2.4 bytecode offset 210), not an EF/CE guard or vanilla cooldown.
+Each accepted call traverses LM_MONSTER_HURT 1, LM_BOSS_HURT 3 and
+LM_PALADIN_HURT 4, all true. No native block (site 2), custom cooldown
+(site 1) or combined protected-state rejection (site 0) in this trace.
+Four tachi six-tick phase-1 hits succeeded; the effective LM cooldown
+configuration for this run is not established by the log. Ask user to
+confirm true/false; do not claim integration.7 corrected cooldown (the
+build is read-only). Earlier true/false comparison remains separate
+evidence. Do not infer the exact cause of older uninstrumented misses.
+
+The audited native parry predicate is canParry(), evaluated before its
+side-effecting branch (hasParried, attack state, animation stop and sound).
+A narrowly scoped adapter may substitute false for this specific predicate
+on an exact authorized confirmed strike before those side effects; do not
+undo them afterward. The optional cooldown read substitution and native
+parry predicate are the two evidence-backed adapter candidates. Native
+block is still a static candidate, not observed here; do not expand policy
+by default. Preserve anti-cheese, sleep, phase, caps, adaptive HP and native
+damage lifecycle. Generic authorization, outcome and safety semantics
+belong in common; no LM class references in common. Behavioral adapter
+requires structural compatibility verification independent of misleading
+mod metadata. No gameplay code changed in this checkpoint.
+
+Residual effect observations: protection marker counts native motion 12,
+independent velocity 13 (both sides), attack particles 10, damage 7,
+projectile 2; these are not total intercepted actions. Sound/particle
+generalization remains deferred.
