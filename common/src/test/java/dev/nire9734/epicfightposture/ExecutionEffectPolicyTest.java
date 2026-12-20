@@ -100,7 +100,7 @@ class ExecutionEffectPolicyTest {
         assertTrue(ExecutionEffectPolicy.needsFingerprint(List.of(RULE), "ENTITY_SOUND", ID, ACTOR));
         assertFalse(ExecutionEffectPolicy.needsFingerprint(List.of(RULE), "PARTICLE", ID, ACTOR));
         assertFalse(ExecutionEffectPolicy.needsFingerprint(List.of(RULE), "ENTITY_SOUND", ID, ACTOR + "Subclass"));
-        assertEquals(291, ExecutionEffectRules.rules().size());
+        assertEquals(313, ExecutionEffectRules.rules().size());
         assertEquals("", ExecutionEffectRules.fingerprint("ENTITY_SOUND", ID, getClass()));
     }
 
@@ -184,8 +184,8 @@ class ExecutionEffectPolicyTest {
             assertTrue(ExecutionVisualSpawnRules.parse(new StringReader(malformed)).isEmpty());
         }
         var bundled = ExecutionVisualSpawnRules.rules();
-        assertEquals(54, bundled.size());
-        assertEquals(54, bundled.stream().distinct().count());
+        assertEquals(60, bundled.size());
+        assertEquals(60, bundled.stream().distinct().count());
         assertTrue(bundled.stream().allMatch(r -> r.id().equals("cataclysm:screen_shake")
                 || r.id().equals("legendary_monsters:camera_shake") || r.id().equals("cataclysm:cm_falling_block")));
     }
@@ -281,6 +281,67 @@ class ExecutionEffectPolicyTest {
             assertSame(owner, scope.owner());
         });
         assertNull(scope.owner());
+    }
+
+    @Test void selfTeleportRequiresExactAttackCallerAndVictimTick() {
+        var r = new ExecutionEffectPolicy.Rule("SELF_TELEPORT", "efpi:self_teleport", ACTOR, HASH,
+                "teleportRandomly", 147, List.of(new ExecutionEffectPolicy.Site("updateWithAttack", 329),
+                new ExecutionEffectPolicy.Site("tick", 1)));
+        var hook = f("net.minecraft.world.entity.Entity", "handler$efpi$independentTeleport", 7, true);
+        var tp = f("net.minecraft.world.entity.Entity", "m_6021_", 12, true);
+        var origin = f(ACTOR, "teleportRandomly", 147, true);
+        var attack = f(ACTOR, "updateWithAttack", 329, true);
+        var tick = f(ACTOR, "tick", 1, true);
+        var exact = List.of(hook, tp, origin, attack, tick, SERVER);
+        assertEquals(ExecutionEffectPolicy.Decision.WOULD_SUPPRESS,
+                ExecutionEffectPolicy.evaluate(List.of(r), new ExecutionEffectPolicy.Input(true,
+                        "SELF_TELEPORT", "efpi:self_teleport", "SAME_ENTITY", ACTOR, HASH, exact)));
+        for (var wrong : List.of(List.of(hook, tp, origin, f(ACTOR, "hurt", 21, true), tick, SERVER),
+                List.of(hook, tp, f("net.shelmarow.combat_evolution.Animation", "tick", 0, false), tick, SERVER),
+                List.of(hook, tp, origin, f(ACTOR, "updateWithAttack", 330, true), tick, SERVER),
+                List.of(hook, tp, origin, attack, tick))) {
+            assertFalse(ExecutionEffectPolicy.evaluate(List.of(r), new ExecutionEffectPolicy.Input(true,
+                    "SELF_TELEPORT", "efpi:self_teleport", "SAME_ENTITY", ACTOR, HASH, wrong))
+                    == ExecutionEffectPolicy.Decision.WOULD_SUPPRESS);
+        }
+        for (var in : List.of(new ExecutionEffectPolicy.Input(false, "SELF_TELEPORT", "efpi:self_teleport",
+                        "SAME_ENTITY", ACTOR, HASH, exact),
+                new ExecutionEffectPolicy.Input(true, "SELF_TELEPORT", "efpi:self_teleport",
+                        "SCOPED_CANDIDATE", ACTOR, HASH, exact),
+                new ExecutionEffectPolicy.Input(true, "SELF_TELEPORT", "efpi:self_teleport",
+                        "SAME_ENTITY", ACTOR, "b".repeat(64), exact))) {
+            assertFalse(ExecutionEffectPolicy.evaluate(List.of(r), in) == ExecutionEffectPolicy.Decision.WOULD_SUPPRESS);
+        }
+        assertEquals(ExecutionEffectPolicy.Decision.UNSUPPORTED_CHANNEL,
+                ExecutionEffectPolicy.evaluateGoal(List.of(r), new ExecutionEffectPolicy.Input(true,
+                        "SELF_TELEPORT", "efpi:self_teleport", "SAME_ENTITY", ACTOR, HASH, exact)));
+    }
+
+    @Test void lateOwnerAndHelperRulesAreSeparateAndExact() {
+        var late = ExecutionVisualSpawnRules.lateOwnerRules();
+        var helper = ExecutionVisualSpawnRules.helperParticleRules();
+        assertEquals(5, late.size());
+        assertEquals(1, helper.size());
+        assertTrue(late.stream().allMatch(r -> r.id().equals("legendary_monsters:cloud")
+                && r.entity().endsWith(".CloudEntity") && r.actor().endsWith(".Cloud_GolemEntity")
+                && r.helper().equals(r.actor())));
+        assertTrue(helper.stream().allMatch(r -> r.entity().endsWith(".ParticleUtils")
+                && r.helper().equals(r.entity()) && r.id().equals("legendary_monsters:dust_falling")));
+        for (var r : java.util.stream.Stream.concat(late.stream(), helper.stream()).toList()) {
+            assertFalse(ExecutionVisualSpawnRules.rules().contains(r));
+            var terminal = f(r.helper(), r.terminalMethod(), r.terminalBci(), true);
+            var caller = f(r.actor(), r.callerMethod(), r.callerBci(), true);
+            assertTrue(ExecutionVisualSpawnRules.matches(List.of(r), true, List.of(terminal, caller, TICK, SERVER)));
+            assertFalse(ExecutionVisualSpawnRules.matches(List.of(r), false, List.of(terminal, caller, TICK, SERVER)));
+            assertFalse(ExecutionVisualSpawnRules.matches(List.of(r), true,
+                    List.of(terminal, f(r.actor(), r.callerMethod(), r.callerBci()+1, true), TICK, SERVER)));
+            assertFalse(ExecutionVisualSpawnRules.matches(List.of(r), true,
+                    List.of(f(r.helper(), r.terminalMethod(), r.terminalBci(), false), caller, TICK, SERVER)));
+            assertTrue(ExecutionVisualSpawnRules.select(List.of(r), r.id(), r.entity(), "b".repeat(64),
+                    r.actor(), r.actorHash()).isEmpty());
+            assertTrue(ExecutionVisualSpawnRules.select(List.of(r), r.id(), r.entity(), r.entityHash(),
+                    r.actor(), "b".repeat(64)).isEmpty());
+        }
     }
 }
 

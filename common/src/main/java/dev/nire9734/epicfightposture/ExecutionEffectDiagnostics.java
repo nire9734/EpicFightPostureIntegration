@@ -86,9 +86,12 @@ public final class ExecutionEffectDiagnostics {
     public static void particle(Level level, ParticleOptions particle, boolean blocked) {
         Context c = context(level);
         if (c == null || particle == null) return;
-        HookGuard.run("execution particle diagnostic", () -> observe(c, "PARTICLE",
-                String.valueOf(BuiltInRegistries.PARTICLE_TYPE.getKey(particle.getType())),
-                blocked ? "BLOCKED" : "PASSED", "SCOPED_CANDIDATE"));
+        HookGuard.run("execution particle diagnostic", () -> {
+            String id = String.valueOf(BuiltInRegistries.PARTICLE_TYPE.getKey(particle.getType()));
+            boolean helper = "VICTIM_TICK".equals(c.scope()) && ExecutionIndependentActions.helperParticle(c.actor(), id);
+            observe(c, "PARTICLE", id, blocked ? "BLOCKED" : "PASSED",
+                    helper ? "AUDITED_HELPER" : "SCOPED_CANDIDATE", helper);
+        });
     }
 
     public static void spawn(Level level, Entity entity, boolean blocked) {
@@ -98,11 +101,20 @@ public final class ExecutionEffectDiagnostics {
             String id = String.valueOf(BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()));
             boolean visual = "VICTIM_TICK".equals(c.scope())
                     && ExecutionIndependentActions.visualSpawn(c.actor(), entity, id);
+            boolean late = "VICTIM_TICK".equals(c.scope())
+                    && ExecutionIndependentActions.lateOwnerSpawn(c.actor(), entity, id);
             observe(c, "ENTITY_SPAWN", id, blocked ? "BLOCKED" : "PASSED",
-                    visual ? "AUDITED_VISUAL" : entity instanceof Projectile p && p.getOwner() == c.actor()
+                    visual ? "AUDITED_VISUAL" : late ? "AUDITED_LATE_OWNER" : entity instanceof Projectile p && p.getOwner() == c.actor()
                             ? "PROJECTILE_OWNER" : ExecutionAttackSpawnOwner.matches(entity, c.actor())
-                            ? "AUDITED_CASTER" : "SCOPED_CANDIDATE", visual);
+                            ? "AUDITED_CASTER" : "SCOPED_CANDIDATE", visual || late);
         });
+    }
+
+    public static void teleport(Entity entity, boolean blocked) {
+        Context c = context(entity.level());
+        if (c == null || c.actor() != entity) return;
+        HookGuard.run("execution teleport diagnostic", () -> observe(c, "SELF_TELEPORT",
+                "efpi:self_teleport", blocked ? "BLOCKED" : "PASSED", "SAME_ENTITY"));
     }
 
     public static void sound(Level level, Entity emitter, SoundEvent sound, String channel) {

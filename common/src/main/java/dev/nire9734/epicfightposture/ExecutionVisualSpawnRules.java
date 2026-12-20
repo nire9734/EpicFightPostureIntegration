@@ -18,16 +18,26 @@ final class ExecutionVisualSpawnRules {
     private static final int MAX_BYTES = 128 * 1024;
     record Rule(String id, String entity, String entityHash, String actor, String actorHash,
                 String helper, String terminalMethod, int terminalBci, String callerMethod, int callerBci) {}
-    private static final List<Rule> RULES = load();
+    private static final List<Rule> RULES = load(RESOURCE);
+    private static final List<Rule> LATE_OWNER = load("/efpi/attack_late_owner_spawns.txt");
+    private static final List<Rule> HELPER_PARTICLES = load("/efpi/attack_helper_particles.txt");
+
+    // Same strict two-frame format, separate capability lists. A visual rule
+    // is never authorization to suppress a damaging, unowned projectile.
+    static List<Rule> lateOwnerRules() { return LATE_OWNER; }
+    static List<Rule> helperParticleRules() { return HELPER_PARTICLES; }
 
     static List<Rule> rules() { return RULES; }
 
     static List<Rule> candidates(String id, Class<?> entity, Class<?> actor) {
-        if (RULES.stream().noneMatch(r -> r.id.equals(id) && r.entity.equals(entity.getName())
+        return candidates(RULES, id, entity, actor);
+    }
+
+    static List<Rule> candidates(List<Rule> rules, String id, Class<?> subject, Class<?> actor) {
+        if (rules.stream().noneMatch(r -> r.id.equals(id) && r.entity.equals(subject.getName())
                 && r.actor.equals(actor.getName()))) return List.of();
-        String entityHash = ExecutionEffectRules.rawFingerprint(entity);
-        String actorHash = ExecutionEffectRules.rawFingerprint(actor);
-        return select(RULES, id, entity.getName(), entityHash, actor.getName(), actorHash);
+        return select(rules, id, subject.getName(), ExecutionEffectRules.rawFingerprint(subject),
+                actor.getName(), ExecutionEffectRules.rawFingerprint(actor));
     }
 
     static List<Rule> select(List<Rule> rules, String id, String entity, String entityHash,
@@ -69,8 +79,8 @@ final class ExecutionVisualSpawnRules {
     private static boolean className(String input) { return input.matches("[a-zA-Z_$][a-zA-Z0-9_$.]+"); }
     private static boolean method(String input) { return input.matches("[a-zA-Z_$][a-zA-Z0-9_$]*"); }
 
-    private static List<Rule> load() {
-        try (InputStream stream = ExecutionVisualSpawnRules.class.getResourceAsStream(RESOURCE)) {
+    private static List<Rule> load(String resource) {
+        try (InputStream stream = ExecutionVisualSpawnRules.class.getResourceAsStream(resource)) {
             if (stream == null) return List.of();
             byte[] bytes = stream.readNBytes(MAX_BYTES + 1);
             if (bytes.length > MAX_BYTES) return List.of();

@@ -1,0 +1,3 @@
+
+# FINAL.1f/g: audited Cloud Golem and Endersent native actions
+legendary_monsters:dust_falling net.miauczel.legendary_monsters.util.ParticleUtils 430517af9eaacff3330d2311f0510eea2ad0628cf451f9c9085edc3e2cd0c4c5 net.miauczel.legendary_monsters.entity.AnimatedMonster.IAnimatedBoss.CloudGolem.Cloud_GolemEntity db8b2df7e3e3315bb4bf83e47edf43033d71ae3fce68c1d430fa38fb89818e93 net.miauczel.legendary_monsters.util.ParticleUtils controlledSmashParticles 285 updateWithAttack 3691

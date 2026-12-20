@@ -60,7 +60,7 @@ final class ExecutionEffectRules {
             if (line.isEmpty() || line.startsWith("#")) continue;
             String[] p = line.split("\\s+");
             if ((p.length != 6 && p.length != 7) || rows.size() >= 1024
-                    || !p[0].matches("ENTITY_SOUND|PARTICLE|ENTITY_SPAWN")
+                    || !p[0].matches("ENTITY_SOUND|PARTICLE|ENTITY_SPAWN|SELF_TELEPORT")
                     || !p[1].matches("[a-z0-9_.-]+:[a-z0-9_./-]+")
                     || !p[2].matches("[a-zA-Z_$][a-zA-Z0-9_$.]+")
                     || !p[3].matches("[0-9a-f]{64}")

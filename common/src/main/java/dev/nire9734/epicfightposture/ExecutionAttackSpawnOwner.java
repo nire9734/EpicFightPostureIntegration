@@ -21,6 +21,8 @@ final class ExecutionAttackSpawnOwner {
         new Rule("com.github.L_Ender.cataclysm.entity.projectile.Storm_Serpent_Entity", "caster", Set.of(
                 "eae2c327c08f35df1c4a5849b75c2b8a954e525221a89d75ff85dba14e5e2293",
                 "8a95a32d64654bf408b4a9f297a092d57b7f5ff62ca56744bd3eb525f60f439a")),
+        new Rule("net.miauczel.legendary_monsters.entity.AnimatedMonster.Projectile.Tornado", "caster", Set.of(
+                "465d00e01ab78af5ce590d17eef82f83cf7ffbc9bf30e15b6e41068c710ab77c")),
         new Rule("net.miauczel.legendary_monsters.entity.AnimatedMonster.Projectile.SoulPillarEntity", "caster", Set.of(
                 "caad0c808c1d7247481ece6d27a02cf5c5b7d05688a0f9727ad6f8235ff06676"))
     };

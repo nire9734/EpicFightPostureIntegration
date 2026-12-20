@@ -27,7 +27,7 @@ final class ExecutionEffectPolicy {
     private static final String SERVER = "net.minecraft.server.level.ServerLevel";
     private static final String CLIENT = "net.minecraft.client.multiplayer.ClientLevel";
     private static final String PACKAGE = "dev.nire9734.epicfightposture.";
-    private static final Set<String> CHANNELS = Set.of("ENTITY_SOUND", "PARTICLE", "ENTITY_SPAWN");
+    private static final Set<String> CHANNELS = Set.of("ENTITY_SOUND", "PARTICLE", "ENTITY_SPAWN", "SELF_TELEPORT");
 
     static boolean needsFingerprint(List<Rule> rules, String channel, String id, String actor) {
         return rules.stream().anyMatch(r -> r.channel.equals(channel) && r.id.equals(id) && r.actor.equals(actor));
@@ -37,7 +37,7 @@ final class ExecutionEffectPolicy {
         if (!in.protectedTick) return Decision.OUTSIDE_PROTECTED_TICK;
         if (!CHANNELS.contains(in.channel)) return Decision.UNSUPPORTED_CHANNEL;
         // Coordinate-only sounds and unverified/ambiguous owners must not qualify.
-        if ("ENTITY_SOUND".equals(in.channel) && !"SAME_ENTITY".equals(in.relation)
+        if (("ENTITY_SOUND".equals(in.channel) || "SELF_TELEPORT".equals(in.channel)) && !"SAME_ENTITY".equals(in.relation)
                 || "ENTITY_SPAWN".equals(in.channel) && !"PROJECTILE_OWNER".equals(in.relation)
                         && !"AUDITED_CASTER".equals(in.relation)
                 || "PARTICLE".equals(in.channel) && !"SCOPED_CANDIDATE".equals(in.relation))
@@ -48,7 +48,7 @@ final class ExecutionEffectPolicy {
         if (candidates.isEmpty()) return Decision.UNCLASSIFIED_EFFECT;
         if (candidates.stream().noneMatch(r -> r.fingerprint.equals(in.fingerprint)))
             return Decision.UNVERIFIED_VERSION;
-        List<Frame> path = directOrigin(in.frames, in.actor);
+        List<Frame> path = directOrigin(in.frames, in.actor, "SELF_TELEPORT".equals(in.channel));
         if (path == null) return Decision.UNPROVEN_ORIGIN;
         Frame origin = path.get(0);
         for (Rule r : candidates)
@@ -65,7 +65,7 @@ final class ExecutionEffectPolicy {
      */
     static Decision evaluateGoal(List<Rule> rules, Input in) {
         if (!in.protectedTick) return Decision.OUTSIDE_PROTECTED_TICK;
-        if (!CHANNELS.contains(in.channel)) return Decision.UNSUPPORTED_CHANNEL;
+        if ("SELF_TELEPORT".equals(in.channel) || !CHANNELS.contains(in.channel)) return Decision.UNSUPPORTED_CHANNEL;
         if ("ENTITY_SPAWN".equals(in.channel) && !"PROJECTILE_OWNER".equals(in.relation)
                         && !"AUDITED_CASTER".equals(in.relation)
                 || "ENTITY_SOUND".equals(in.channel) && !"SAME_ENTITY".equals(in.relation)
@@ -103,7 +103,7 @@ final class ExecutionEffectPolicy {
                 || !terminal.method.equals(terminalMethod) || terminal.bci != terminalBci
                 || !caller.owner.equals(actor) || !caller.method.equals(callerMethod) || caller.bci != callerBci)
             return false;
-        return directOrigin(frames.subList(i + 1, frames.size()), actor) != null;
+        return directOrigin(frames.subList(i + 1, frames.size()), actor, false) != null;
     }
 
     private static boolean goalDispatch(Frame frame) {
@@ -125,11 +125,11 @@ final class ExecutionEffectPolicy {
         return true;
     }
 
-    private static List<Frame> directOrigin(List<Frame> frames, String actor) {
+    private static List<Frame> directOrigin(List<Frame> frames, String actor, boolean teleport) {
         List<Frame> path = new ArrayList<>();
         for (Frame f : frames) {
             if (path.isEmpty()) {
-                if (effectHook(f)) continue;
+                if (effectHook(f) || teleport && teleportHook(f)) continue;
                 if (!f.hierarchy || !f.owner.equals(actor)) return null;
                 path.add(f);
             } else {
@@ -140,6 +140,11 @@ final class ExecutionEffectPolicy {
             }
         }
         return null;
+    }
+
+    private static boolean teleportHook(Frame f) {
+        return f.owner.equals(ENTITY) && (f.method.contains("efpi$independentTeleport")
+                || f.method.equals("teleportTo") || f.method.equals("m_6021_"));
     }
 
     private static boolean effectHook(Frame f) {

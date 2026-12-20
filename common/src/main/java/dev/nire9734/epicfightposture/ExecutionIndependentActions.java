@@ -134,6 +134,64 @@ public final class ExecutionIndependentActions {
         return ExecutionVisualSpawnRules.matches(candidates, true, frames);
     }
 
+    /** Direct native position changes, never external corrections or hurt callbacks. */
+    public static boolean suppressSelfTeleport(Entity entity) {
+        Mob mob = TICK.owner();
+        if (mob == null || mob != entity) return false;
+        try {
+            if (!auditedEffect(mob, "SELF_TELEPORT", "efpi:self_teleport", "SAME_ENTITY")) return false;
+            report(mob, 1024, "INDEPENDENT_TELEPORT_BLOCKED");
+            return true;
+        } catch (RuntimeException | LinkageError failure) {
+            HookGuard.report("execution independent teleport", failure);
+            return false;
+        }
+    }
+
+    /** Strict late-owner admission. Only exact disposable projectile classes and
+     * audited insertion sites where owner assignment follows insertion. */
+    static boolean lateOwnerSpawn(Mob mob, Entity entity, String id) {
+        if (mob == null || !(entity instanceof Projectile projectile)
+                || mob.level() != entity.level() || mob.level().isClientSide() || !scoped(mob)
+                || ExecutionDamageTracker.diagnosticInvocationActive()
+                || ExecutionEffectDiagnostics.clientEventActive() || projectile.getOwner() != null) return false;
+        var candidates = ExecutionVisualSpawnRules.candidates(ExecutionVisualSpawnRules.lateOwnerRules(),
+                id, entity.getClass(), mob.getClass());
+        if (candidates.isEmpty()) return false;
+        var frames = WALKER.walk(stack -> stack.limit(48)
+                .map(f -> new ExecutionEffectPolicy.Frame(f.getClassName(), f.getMethodName(),
+                        f.getByteCodeIndex(), f.getDeclaringClass().isAssignableFrom(mob.getClass())))
+                .toList());
+        return ExecutionVisualSpawnRules.matches(candidates, true, frames);
+    }
+
+    /** A shared external helper is trusted only for its exact class bytes and
+     * immediate actor call site. No permission for arbitrary utility methods. */
+    static boolean helperParticle(Mob mob, String id) {
+        if (mob == null || !scoped(mob) || ExecutionDamageTracker.diagnosticInvocationActive()
+                || ExecutionEffectDiagnostics.clientEventActive()) return false;
+        var candidates = ExecutionVisualSpawnRules.helperParticleRules().stream()
+                .filter(r -> r.id().equals(id) && r.actor().equals(mob.getClass().getName())
+                        && r.actorHash().equals(ExecutionEffectRules.rawFingerprint(mob.getClass())))
+                .toList();
+        if (candidates.isEmpty()) return false;
+        return WALKER.walk(stack -> {
+            var actual = stack.limit(48).toList();
+            for (var rule : candidates) {
+                // Verify the helper on the live stack, not a loaded class guessed by name.
+                var frames = actual.stream().map(f -> {
+                    Class<?> type = f.getDeclaringClass();
+                    boolean helper = rule.entity().equals(type.getName())
+                            && rule.entityHash().equals(ExecutionEffectRules.rawFingerprint(type));
+                    return new ExecutionEffectPolicy.Frame(f.getClassName(), f.getMethodName(),
+                            f.getByteCodeIndex(), helper || type.isAssignableFrom(mob.getClass()));
+                }).toList();
+                if (ExecutionVisualSpawnRules.matches(java.util.List.of(rule), true, frames)) return true;
+            }
+            return false;
+        });
+    }
+
     public static boolean suppressSound(Entity emitter, SoundEvent sound) {
         Mob mob = TICK.owner();
         if (mob == null || emitter != mob || sound == null) return false;
@@ -156,7 +214,8 @@ public final class ExecutionIndependentActions {
             var id = BuiltInRegistries.PARTICLE_TYPE.getKey(particle.getType());
             if (id == null) return false;
             boolean existing = ExecutionAttackParticles.matches(id.toString()) && ownAction(mob);
-            if (!existing && !auditedEffect(mob, "PARTICLE", id.toString(), "SCOPED_CANDIDATE")) return false;
+            if (!existing && !auditedEffect(mob, "PARTICLE", id.toString(), "SCOPED_CANDIDATE")
+                    && !(helperParticle(mob, id.toString()) && protectedNow(mob))) return false;
             report(mob, 64, "INDEPENDENT_ATTACK_PARTICLE_BLOCKED");
             return true;
         } catch (RuntimeException | LinkageError failure) {
@@ -173,7 +232,12 @@ public final class ExecutionIndependentActions {
                 || entity == null || entity.level() != level || !protectedNow(mob)) return false;
         try {
             if (entity instanceof Projectile projectile) {
-                if (projectile.getOwner() != mob) return false;
+                if (projectile.getOwner() != mob) {
+                    var id = BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType());
+                    if (id == null || !lateOwnerSpawn(mob, entity, id.toString()) || !protectedNow(mob)) return false;
+                    ExecutionVictimProtection.reportIndependent(mob, 2048, "INDEPENDENT_LATE_OWNER_SPAWN_BLOCKED");
+                    return true;
+                }
                 if (!ownAction(mob)) {
                     var id = BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType());
                     if (id == null || !auditedEffect(mob, "ENTITY_SPAWN", id.toString(), "PROJECTILE_OWNER"))

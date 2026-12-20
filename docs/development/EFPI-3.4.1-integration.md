@@ -1280,3 +1280,58 @@ emitted effect count. These results are not a loader build or runtime test.
 Both loader CI and representative runtime checks required; follow with
 FINAL.2 code audit, FINAL.3 release-blocking fixes only, FINAL.4 cumulative
 CI and live regression, FINAL.5 release preparation. No early termination.
+
+### FINAL.1f/g/h — Cloud Golem and Endersent (integration.16)
+
+Approved after integration.15 runtime feedback. Legendary Monsters Forge
+2.2.4 only is fingerprinted here; the common machinery and corresponding
+Entity teleport hook are shared across Forge and NeoForge. Unknown class
+bytes or missing optional mod remain native.
+
+Cloud Golem: five direct attack sound sites and seven particle sites
+(including three block-particle paths), two owned
+Tornado insertion sites using the existing read-only caster adapter, two
+CameraShake sites, five late-owner Cloud insertion sites, and one exact
+external ParticleUtils helper site. CloudEntity is a damaging
+ThrowableProjectile, not a visual entity. Five observed insertion sites
+discard the addFreshEntity result and assign the actor as owner only
+after insertion. The late-owner rule list is separate from visual
+admission, requires an ownerless Projectile of exact class bytes plus
+actor bytes and contiguous updateWithAttack -> tick call sites in the
+same protected server tick. No blanket unowned entity admission.
+Dust uses a distinct helper rule list and verifies the actual helper
+frame's class bytes. Normal cloud particles, damage/hurt sounds,
+legitimate phase and other unverified paths remain native.
+
+Endersent: integration.15 log recorded 14 confirmed and finished
+light_greatsword executions, 20 native hurt calls (all accepted) versus
+42 expected animation strike phases; 18 positive committed loss reports,
+two final lethal strikes reached HP zero. 22 strike phases were not
+recorded. This is upstream of native hurt acceptance, not evidence for
+an invulnerability override. Version-pinned source inspection found
+direct teleportTo(DDD) calls in teleportToTarget and teleportRandomly.
+The new exact SELF_TELEPORT channel gates four attack-only call paths
+from updateWithAttack inside the still-managed actor tick; no interception
+of unrelated correction, projectile-hurt teleport, or native phase state.
+Both logical sides can gate with their existing protection scopes.
+Added three exact ordinary idle-entry Goal subclasses and one exact
+IAttackGoal class rule (entry == 0 required, so continuation remains native),
+four attack sound sites, four CameraShake sites. Ambient portal particles,
+ambient sounds, death, drops, and hurt events intentionally remain native.
+No attack termination, forced damage, state reset, or native defense bypass.
+Teleport and late-owner suppression have explicit diagnostics; teleport
+hook has optional injection semantics, so live confirmation is required.
+
+Portable common policy suite: 110/110 passed. Offline replay of 5622
+historical effect diagnostics (including both integration.15 logs) found
+84 additional Cloud Golem candidates and 119 additional Endersent
+candidates, zero previously matching candidates lost. The replay tests
+the provenance matcher, not live owner identity or effect execution;
+the 22 missing strike phases cannot be replayed as native hurt calls.
+New exact rules: 22 direct sites (including four teleport paths), six
+visual sites, five late-owner sites, one external helper site, four Goal
+rules. Prior rule sets retained. Both loader CI and live testing remain
+necessary. Verify three strike phases per nonlethal confirmed Endersent
+execution and INDEPENDENT_TELEPORT_BLOCKED; verify normal movement and
+attacks resume after guard break/execution. Follow with FINAL.2 audit
+rather than another blanket effect expansion.

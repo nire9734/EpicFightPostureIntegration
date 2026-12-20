@@ -49,14 +49,17 @@ class ExecutionGoalStartPolicyTest {
         try (var stream = getClass().getResourceAsStream("/efpi/attack_goal_starts.txt")) {
             assertNotNull(stream);
             var rules = ExecutionGoalStartPolicy.parse(new InputStreamReader(stream, StandardCharsets.UTF_8));
-            assertEquals(65, rules.size());
+            assertEquals(69, rules.size());
             assertEquals(26, rules.stream().filter(r -> r.actor().name().endsWith(".Scylla_Entity")).count());
             assertEquals(26, rules.stream().filter(r -> r.actor().name().endsWith(".Maledictus_Entity")).count());
+            assertEquals(4, rules.stream().filter(r -> r.actor().name().endsWith(".EndersentEntity")).count());
             assertEquals(13, rules.stream().filter(r -> r.actor().name().endsWith(".PossessedPaladinEntity")).count());
-            assertEquals(5, rules.stream().map(ExecutionGoalStartPolicy.Rule::actor).distinct().count());
+            assertEquals(6, rules.stream().map(ExecutionGoalStartPolicy.Rule::actor).distinct().count());
             for (var r : rules) {
                 String leaf = r.goalChain().get(0).name();
-                assertTrue(leaf.startsWith(r.actor().name() + "$"));
+                assertTrue(leaf.startsWith(r.actor().name() + "$") ||
+                        r.actor().name().endsWith(".EndersentEntity") &&
+                        leaf.equals("net.miauczel.legendary_monsters.entity.ai.goal.IAttackGoal"));
                 assertFalse(leaf.contains("PhaseChange"));
                 assertFalse(leaf.contains("State"));
                 assertFalse(leaf.endsWith("PossessedPaladinEntity$24"));
