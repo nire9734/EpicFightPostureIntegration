@@ -396,3 +396,52 @@ Residual effect observations: protection marker counts native motion 12,
 independent velocity 13 (both sides), attack particles 10, damage 7,
 projectile 2; these are not total intercepted actions. Sound/particle
 generalization remains deferred.
+
+
+### Follow-up configuration confirmation
+
+User confirmed latest(6).log was recorded after restoring the LM cooldown
+setting to true. Therefore the four six-tick phase-1 successes with the
+setting enabled are direct counterevidence to a deterministic cooldown
+explanation. The earlier A/B trace suggests cooldown involvement and static
+code proves a possible configured rejection path, but no runtime site 1
+rejection has been captured. Do not attribute older uninstrumented rejects
+exclusively to cooldown or claim configuration changed gameplay in
+integration.7. Native parry (site 3) is the confirmed runtime obstruction.
+Prioritize that adapter; cooldown interception remains an optional candidate
+requiring direct site-1 evidence before introduction. No further user test
+needed for common boundary development.
+
+## integration.8 — DAMAGE.4 common defense authorization
+
+Baseline 261beebafb36670d20f0a5f6c3255c6cf6ad97a7. No behavioral adapter yet.
+
+- Add portable pre-event policy with narrowly named ATTACK_COOLDOWN and
+  COMBAT_PARRY capabilities. The common tracker requires matching victim
+  object and source object, exact executor at the wrapped native call,
+  top-level observation, one invocation at depth one, nonambiguous context,
+  positive finite requested amount and no incoming/damage/commit evidence.
+- Revalidate exact live task identity, source and animation through existing
+  confirmedDamageTask at decision time; additionally require live executor
+  and server thread. Probe failure denies, never forces original outcome.
+- Unconfirmed root attack uses a reusable sentinel during its synchronous
+  call. Nested observations are marked and never authorize; unmatched
+  native calls suspend the outer frame and mark it ambiguous. Restore
+  previous scope in finally. No per-idle-tick work; the additional sentinel
+  bookkeeping occurs only at observed actual attack calls.
+- This is necessary but not sufficient permission: a future adapter must
+  prove the audited predicate/class structure and direct nonrecursive
+  native origin independently. A custom direct recursive hurt call that
+  bypasses the observed Player.attack boundary is not detected by this
+  tracker alone. Do not consume permission from a broad entity hook.
+- No call to permitsNativeDefenseBypass from gameplay in this commit;
+  no damage, tag, config, entity state, protocol or saved data changes.
+  Shared source for both loaders. Unit tests for defense types, nested,
+  count/depth, event/commit and invalid amount. CI/live adapter validation
+  remains separate. EFFECT.2/3 unchanged.
+
+Local finite verification with isolated Java 17-language stubs: 41 scope/result
+assertions (identity, nested/unconfirmed/unrelated calls, mutable task identity,
+server thread, invalid amount, event gate and exception unwind), 10 previous
+native-return scope assertions, and four portable test methods / 16 assertions
+all passed. The stubs are not a Minecraft/Mixin run; official CI remains pending.

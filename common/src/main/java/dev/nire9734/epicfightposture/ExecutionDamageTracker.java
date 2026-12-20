@@ -13,10 +13,19 @@ import yesman.epicfight.api.utils.AttackResult;
 import yesman.epicfight.world.capabilities.entitypatch.LivingEntityPatch;
 import yesman.epicfight.world.damagesource.EpicFightDamageSource;
 
-/** Invocation-local, read-only observation of a confirmed CE execution strike. */
+/** Invocation-local observation and authorization boundary for confirmed CE strikes. */
 public final class ExecutionDamageTracker {
     private static final Logger LOGGER = LoggerFactory.getLogger("EFPI Execution");
-    private static final ThreadLocal<Frame> ACTIVE = new ThreadLocal<>();
+    // Keep a sentinel even for unconfirmed/nested calls, so a subsequent
+    // nested confirmed attack cannot acquire top-level authorization.
+    private record Invocation(Frame frame, boolean nested) {}
+    private static final Invocation UNCONFIRMED = new Invocation(null, true);
+    private static final ThreadLocal<Invocation> ACTIVE = new ThreadLocal<>();
+
+    private static Frame currentFrame() {
+        Invocation context = ACTIVE.get();
+        return context == null ? null : context.frame();
+    }
 
     private static final class Frame {
         final Object task;
@@ -61,12 +70,11 @@ public final class ExecutionDamageTracker {
     /** The original operation is called exactly once, with its result/exception unchanged. */
     public static AttackResult observe(LivingEntityPatch<?> patch, Entity target, EpicFightDamageSource source,
                                        Supplier<AttackResult> original) {
-        Frame parent = ACTIVE.get();
+        Invocation parent = ACTIVE.get();
         Frame frame = begin(patch, target, source);
-        if (parent == null && frame == null) return original.get();
         // Do not ascribe nested attack work to the parent, even with identical source.
-        if (parent != null) parent.ambiguous = true;
-        if (frame == null) ACTIVE.remove(); else ACTIVE.set(frame);
+        if (parent != null && parent.frame() != null) parent.frame().ambiguous = true;
+        ACTIVE.set(frame == null ? UNCONFIRMED : new Invocation(frame, parent != null));
         AttackResult result = null;
         boolean returned = false;
         try {
@@ -84,14 +92,25 @@ public final class ExecutionDamageTracker {
     }
 
     private static Frame matching(Entity target, DamageSource source) {
-        Frame frame = ACTIVE.get();
+        Frame frame = currentFrame();
         return frame != null && frame.victim == target && frame.source == source ? frame : null;
     }
 
     /** Capture the virtual hurt call, before a modded override can return early. */
     public static boolean nativeHurt(Player executor, Entity target, DamageSource source, float amount, BooleanSupplier original) {
         Frame frame = matching(target, source);
-        if (frame == null || frame.executor != executor) return original.getAsBoolean();
+        if (frame == null || frame.executor != executor) {
+            Invocation parent = ACTIVE.get();
+            if (parent == null || parent.frame() == null) return original.getAsBoolean();
+            // An unrelated native call must never inherit the outer authorization.
+            parent.frame().ambiguous = true;
+            ACTIVE.set(UNCONFIRMED);
+            try {
+                return original.getAsBoolean();
+            } finally {
+                ACTIVE.set(parent);
+            }
+        }
         frame.nativeCalls++;
         frame.requested = amount;
         frame.nativeDepth++;
@@ -105,7 +124,36 @@ public final class ExecutionDamageTracker {
         }
     }
 
-    public static boolean observing() { return ACTIVE.get() != null; }
+    public static boolean observing() { return currentFrame() != null; }
+
+    /**
+     * Necessary authorization for an audited adapter at its exact native
+     * defense predicate. This is NOT sufficient proof of adapter compatibility
+     * or direct call origin: the adapter must establish those separately.
+     * Does not call hurt, change source tags, mutate health, or consume a hit.
+     */
+    public static boolean permitsNativeDefenseBypass(Entity target, DamageSource source,
+            ExecutionDefenseAuthorization.Defense defense) {
+        Frame frame = matching(target, source);
+        Invocation context = ACTIVE.get();
+        if (frame == null || context == null || !ExecutionDefenseAuthorization.eligible(
+                defense, context.nested(), frame.nativeDepth, frame.nativeCalls,
+                frame.ambiguous, frame.incoming,
+                frame.incomingCanceled || frame.damageCanceled || !Float.isNaN(frame.eventAmount)
+                        || frame.committedLoss != 0 || frame.nativeAccepted,
+                frame.requested)) return false;
+        try {
+            if (!(frame.victim.level() instanceof net.minecraft.server.level.ServerLevel level)
+                    || !level.getServer().isSameThread()
+                    || frame.executor.isRemoved() || !frame.executor.isAlive()) return false;
+            // Revalidate task identity (including exact actors, level, source,
+            // animation and not-finished) at the point of possible intervention.
+            return ExecutionTaskState.confirmedDamageTask(frame.executor, frame.victim, frame.source) == frame.task;
+        } catch (RuntimeException | LinkageError failure) {
+            HookGuard.report("execution native defense authorization", failure);
+            return false;
+        }
+    }
 
     /**
      * Optional external-mod observation. A return-site ordinal is evidence,
