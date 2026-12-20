@@ -260,3 +260,93 @@ with HP loss, three PRE_EVENT_REJECTED. Compare by animation, not pooled rate:
   particles; unknown effects remain visible.
 - Restore the original LM configuration for subsequent development tests.
   No gameplay code or published artifact changed in this checkpoint.
+
+
+## integration.7 — DAMAGE.3 residual native rejection probes (diagnostic only)
+
+User approves a generic-first execution-damage boundary plus narrowly scoped
+mod adapters. Sound and particle generalization are separate future work.
+Baseline 61421338bca9a7bc36f846a00446293d032d4c28.
+
+### Standard path
+
+Both inspected CE builds (Forge 2.3.8.1, NeoForge 2.3.8) already populate
+ExecutionPhase SOURCE_TAG with BYPASS_DODGE, GUARD_PUNCTURE, UNBLOCKALBE
+(EF's spelling), EXECUTION and final EXECUTION_FINISHED. Both also include
+combat_evolution:execution in Minecraft bypasses_shield damage-type data.
+Together with EF's existing temporary vanilla hurt cooldown reset, this
+rules out redundant blanket standard guard/cooldown changes as the first fix.
+Third-party listeners can still cancel, and missing tags in other execution
+sources must be diagnosed rather than assumed. The three remaining LM
+rejections reached the virtual hurt call but no loader incoming event.
+
+### Native rejection map
+
+Inspected LM Forge file SHA-256
+e5910b0b0a7aa5442ec83a827d08e0609f20041a04e22a656835bb419bf042d9.
+Its mods.toml version is literally 1.20.1, not the distribution's 2.2.4
+label; therefore never interpret a return ordinal by mod metadata alone.
+
+| Boundary | RETURN ordinal | Bytecode offset | Meaning in the inspected JAR |
+| --- | --- | --- | --- |
+| LM_PALADIN_HURT | 0 | 30 | vertical anti-cheese OR state 26 OR sleep |
+| LM_PALADIN_HURT | 1 | 57 | configured custom hit cooldown |
+| LM_PALADIN_HURT | 2 | 100 | native block |
+| LM_PALADIN_HURT | 3 | 210 | native parry |
+| LM_PALADIN_HURT | 4 | 264 | superclass result |
+| LM_BOSS_HURT | 0 | 16 | special damage-source branch, superclass result |
+| LM_BOSS_HURT | 1 | 104 | source/type rejection |
+| LM_BOSS_HURT | 2 | 140 | target-distance anti-cheese |
+| LM_BOSS_HURT | 3 | 225 | ordinary superclass result |
+| LM_MONSTER_HURT | 0 | 8 | native entity predicate rejects |
+| LM_MONSTER_HURT | 1 | 15 | Minecraft superclass result |
+
+A false result at a delegating return is not proof of its own rejection.
+For combined Paladin site 0, all three protections are intentionally
+preserved. IAnimatedBoss uses totalDamageTaken-backed health, caps incoming
+amount before delegating, and owns adaptation bookkeeping; preserve this
+and its custom damage/death semantics. No event amount should be blindly
+reapplied as HP loss.
+
+### New read-only diagnostic build
+
+Shared ExecutionDamageTracker.nativeReturnSite uses the existing exact
+victim/source invocation, nativeDepth=1, single native call and
+nonambiguous strike. Optional Forge @Pseudo probes observe RETURN ordinals
+of the three audited LM methods, do not cancel, mutate, invoke additional
+native predicates, or use reflection. Logs identify task, target, phase,
+boundary, ordinal and return value; ordinal meanings are valid only for
+the audited JAR. Missing optional hooks are not evidence of a branch.
+Both SRG and named selectors are supplied; actual application requires live
+verification. NeoForge has shared diagnostics only; no unsupported LM
+class assumption. No gameplay, configuration, network or world data change.
+The new version label is integration.7 on both loaders.
+
+### Next implementation and test gate
+
+DAMAGE.4: refactor/extend strict invocation-local authorization into a shared
+boundary that permits exactly the audited attack and refuses unconfirmed,
+foreign source, wrong victim, nested/reentrant, ended, dead, or client calls.
+Default preserve; adapter-specific predicate bypass is never permission
+to replay damage or alter health. Verify positive/scope/reentry/failure
+cases. DAMAGE.5: evaluate optional LM cooldown read substitution only
+against a verified compatible target; distribution metadata alone is
+insufficient for behavioral interception. Do not bypass native block/parry
+until the new observations establish them; if confirmed, evaluate
+individual side-effect-free predicate interception with the same gate.
+Keep phase/sleep, anti-cheese, explicit invulnerability, health caps and
+native event/animation semantics intact. No gameplay bypass in this build.
+
+Live test after successful CI: restore LM cooldown=true, use integration.7,
+repeat Evil Tachi, Kusabimaru and netherite sword two or three times each
+in survival on level ground, using the same LM JAR. Send latest.log;
+look for EFPI EXEC NATIVE RETURN sequences correlated to EXEC DAMAGE
+PRE_EVENT_REJECTED. Verify no player damage and ordinary combat unchanged.
+If optional probes do not fire, classify as missing instrumentation rather
+than a negative result. Sound/particle work is deferred until after damage.
+
+Local finite verification: inspected RETURN opcode offsets matched all eleven
+probe sites; source/target identity, no active native call, nested native call,
+cleanup and original result/exception were checked with ten assertions using
+isolated Java stubs. This does not prove Mixin application or actual game
+compatibility; full Forge/NeoForge CI and live validation remain necessary.

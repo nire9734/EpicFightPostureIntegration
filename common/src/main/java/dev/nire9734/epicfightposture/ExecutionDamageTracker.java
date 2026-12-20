@@ -107,6 +107,21 @@ public final class ExecutionDamageTracker {
 
     public static boolean observing() { return ACTIVE.get() != null; }
 
+    /**
+     * Optional external-mod observation. A return-site ordinal is evidence,
+     * never a permission to bypass damage rejection. Its semantic meaning
+     * must be established using the exact observed version's bytecode.
+     */
+    public static void nativeReturnSite(Entity target, DamageSource source,
+                                        String boundary, int site, boolean accepted) {
+        Frame frame = matching(target, source);
+        if (frame == null || frame.nativeDepth != 1 || frame.nativeCalls != 1 || frame.ambiguous) return;
+        HookGuard.run("execution native return-site observation", () ->
+                LOGGER.info("EFPI EXEC NATIVE RETURN task={} target={} targetId={} tick={} phase={} boundary={} site={} accepted={}",
+                        System.identityHashCode(frame.task), frame.victim.getType(), frame.victim.getId(),
+                        frame.victim.tickCount, frame.phase, boundary, site, accepted));
+    }
+
     public static void incoming(Entity target, DamageSource source) {
         Frame frame = matching(target, source);
         if (frame != null) frame.incoming++;
