@@ -213,3 +213,50 @@ This is a diagnostic/design checkpoint, not a damage behavior change.
   custom cooldown or native guard, evaluate a narrowly scoped, optional
   compatibility boundary separately instead of falsely claiming universal
   coverage. No gameplay code changed at this checkpoint.
+
+
+### DAMAGE.3 — cooldown-off live comparison
+
+User reports original LM setting true, changed to false, and no player damage
+during execution; sword swing audio and visual trails remained. Survival
+latest(5).log has six confirmed tasks, 16 observed native strikes, 13 accepted
+with HP loss, three PRE_EVENT_REJECTED. Compare by animation, not pooled rate:
+
+- Evil Tachi / Resurrection tachi_execute: two complete phase-0/1/2 tasks,
+  ticks 158/164/186 and 375/381/403; all 6/6 accepted. Both six-tick phase-1
+  hits succeeded, versus 0/5 for the matching six-tick pair with cooldown on.
+  HP 400->384 and 384->368. These A/B observations and the native branch
+  establish the configurable cooldown as a demonstrated contributor.
+- Kusabimaru / katana_execute: one task rejected both native calls (629/640),
+  the other accepted both (887/898); 2/4 accepted.
+- Netherite sword / light_greatsword_execute: 5/6 accepted, one rejected at
+  tick 1208, 54 ticks after the accepted phase 0. All three remaining
+  rejections were pre-event with unchanged health. Other native guards or
+  protected states remain candidates; the exact predicate was not observed.
+  Do not infer the cause from result=MISSED alone.
+- The successful final tachi strikes still report eventAmount=57 but actual
+  HP reduction=4, and committedLoss=0. Do not override native caps, phase
+  handling or health semantics; this diagnostic discrepancy remains separate
+  from native rejection.
+- Protection logs: six native-motion and six client attack-particle markers,
+  five server independent-velocity, five outgoing-damage-blocked, two
+  projectile markers. These are once-per-lease markers, not suppression
+  totals or proof that all effects ceased. User observed no player damage.
+- Sound playback is not filtered by integration.6. LM UpdateWithAttack
+  directly emits POSSESSED_PALADIN_SWING and GENERIC_ARM_SWING independently
+  of the damage call; audio can therefore survive successful damage
+  protection. Existing source-side particle filtering covers only the two
+  audited IDs with proven owner tick context. Residual visual source/ID is
+  unconfirmed. Do not mute all sounds, cancel particle packets, or
+  suppress CE/EF execution effects.
+- Proposed next boundary (pending separate approval): shared, invocation-local
+  confirmed-strike predicate with optional audited adapter for the LM 2.2.4
+  cooldown read only, without changing the field, configuration, normal
+  attacks, phase, anti-cheese or sleep guards; version/target mismatch fails
+  open. This is explicitly Mod-specific, not universal. Further rejection
+  predicates require separate evidence and decision; no blanket native
+  guard bypass. For effects, evaluate the existing owner-proof mechanism
+  with exact audited attack sound IDs and source diagnostics for residual
+  particles; unknown effects remain visible.
+- Restore the original LM configuration for subsequent development tests.
+  No gameplay code or published artifact changed in this checkpoint.
