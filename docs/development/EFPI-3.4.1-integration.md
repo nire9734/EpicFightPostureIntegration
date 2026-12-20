@@ -589,3 +589,81 @@ no suppression policy expansion. Renderer-only trails, asynchronous effects,
 unobserved overloads and missing optional hooks are not guaranteed captured.
 Official CI and live logs must establish actual hooks and origins before
 any Scylla bypass or universal suppression policy.
+
+
+## DAMAGE.7 — Cataclysm evidence review and bounded implementation closure
+
+Reviewed integration.9 diagnostics (baseline 8c3d475a4be4ebc34882445a01492c57830e2e10).
+CI 50578533032 completed successfully: Forge 1.20.1 build/tests/JAR checks,
+NeoForge 1.21.1 build/tests/JAR checks and cross-loader report checks, and
+Windows Gradle bootstrap. This is build/test evidence, not NeoForge gameplay
+certification.
+
+- Scylla, latest(9).log: 12 confirmed tasks, 34 observed native strikes,
+  32 HP_APPLIED, one native-accepted terminal hit (HP 0, unresolved commit
+  attribution), one PRE_EVENT_REJECTED. Task 1779877542: phase 0 succeeds
+  at victim tick 665, native state event -21 observed at 674; phase 1
+  rejected at 719, CAT_SCYLLA_331_HURT site 3 (state 21/22 protection);
+  phase 2 succeeds at 741. No observed rejection at the audited combat
+  parry sites in this run. The three earlier denials in latest(8).log
+  lack exact return-site attribution. Preserve phase transitions, sleep,
+  range, caps and other native guards; no Scylla adapter proposed.
+- Maledictus, latest(10).log: 19 confirmed tasks / 52 observed native
+  strikes, 49 HP_APPLIED and three native-accepted terminal hits (HP 0,
+  unresolved commit attribution), zero PRE_EVENT_REJECTED. Three
+  UNCONFIRMED_STRIKE messages for Maledictus outside this confirmed strike
+  population coincide with another target's zombie execution; they are
+  not evidence of native rejection. Native grab-state protection (31/32/33)
+  is not bypassed. No Maledictus adapter proposed.
+- Ignis, latest(10).log: 13 confirmed tasks / 34 observed native strikes,
+  31 HP_APPLIED, one native-accepted terminal hit (HP 0, unresolved commit
+  attribution), two PRE_EVENT_REJECTED within task 262569799, target 5987.
+  The exact first hit at tick 1075 reduces HP 315.1895 -> 299.4295.
+  Audited Ignis base maximum HP 450, phase 0 -> 1 threshold 2/3 (300
+  at base HP). Native PHASE_2 animation duration 68 ticks; its dedicated
+  FLAME_BURST call at animation tick 29 has original Forge aiStep
+  bytecode invocation offset 1652. The observed matching scoped sound
+  at victim tick 1156 has the exact m_8107_@1652 stack frame. Inferred
+  animation start around tick 1127; rejected strikes at victim ticks
+  1129 and 1151 fall in that transition. Forge hurt rejects PHASE_2,
+  PHASE_3 or STRIKE before calling the parent (unless bypass-invulnerability
+  damage tag); NeoForge 3.33 has the corresponding predicate at the same
+  original hurt bytecode offsets 455..478. This is strong indirect
+  attribution to PHASE_2, not a direct hurt return-site or runtime state
+  observation, and does not exclude other coincident guards. No sound
+  suppression or new Ignis adapter is justified by this evidence.
+  Audited Ignis class SHA-256 (Forge 3.31):
+  05610f408cca7122081676d133d3f8fbf6ab05109decc17543c8c908e5e7096d;
+  NeoForge 3.33:
+  a542b3225da64f0a1f34d93cf8f3b86d0fe06e504efd205f6970408bb356cab4.
+  Preserve the native phase transition.
+
+Decision: bounded DAMAGE implementation is complete for the currently
+demonstrated combat-parry incompatibility (LM Paladin 2.2.4 on Forge,
+DAMAGE.5/6). No new Cataclysm defense adapter, global invulnerability
+tag, raw HP write, retry, or phase-state change. Confirmed execution
+damage uses the normal damage pipeline; intended boss protection and
+unknown defenses remain authoritative. This is explicitly not a guarantee
+of every animation strike against all mobs or versions.
+
+Remaining final runtime regression gates: NeoForge representative
+execution and protected phase transitions, Forge startup/execution without
+LM installed, and native Paladin combat parry outside the protected
+execution before/after. Unknown LM versions must retain defenses (static
+fingerprint/automated test evidence, not yet live tested); Obliterator
+and Hippocamtus admission remain a separate scope. Earlier unclassified
+denials are retained as observations; reopen only on evidence of
+in-scope combat defense rejecting verified execution strikes. No need
+to add optional diagnostic hooks merely to force a zero-denial count.
+Formal gameplay closure is pending the applicable runtime gates.
+
+EFFECT carry-forward: latest(10).log records independent victim-tick
+Maledictus sounds, after-images, 14 phantom_halberd PASSED samples,
+four phantom_arrow PASSED samples and other spawns; Ignis records
+strongswing, falling-block and phase transition effects. PASSED means
+the existing EFPI filter did not suppress the call, not a count of
+unique rendered effects or projectiles; OBSERVED sound samples may
+represent multiple overloads. Preserve legitimate phase effects,
+death/hurt effects, and CE execution events; attack-only suppression
+will be assessed separately. No behavior or test source changes in
+this checkpoint.
