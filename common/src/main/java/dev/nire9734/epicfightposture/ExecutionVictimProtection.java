@@ -76,6 +76,7 @@ public final class ExecutionVictimProtection {
         boolean guardBreak() { return guardWindow != null; }
         final ExecutionEffectTrace effectTrace;
         int reported;
+        final java.util.Set<String> blockedGoalStarts = new java.util.HashSet<>();
         long lastSync = Long.MIN_VALUE;
 
         Lease(ExecutionTask task, LivingEntity victim, LivingEntity executor,
@@ -390,6 +391,24 @@ public final class ExecutionVictimProtection {
                 || type == RangedBowAttackGoal.class || type == RangedCrossbowAttackGoal.class;
         if (standard) reportOnce(frame.mob(), 4, "STANDARD_GOAL_BLOCKED");
         return standard;
+    }
+
+    /** CONTROL.4b: reject eligibility before native canUse, never start/stop a Goal.
+     * Existing vanilla tick gates remain independent of this NEW-start-only decision. */
+    public static boolean suppressGoalStart(WrappedGoal wrapped) {
+        if (GOAL_SCOPE.owner() == null || wrapped == null || wrapped.isRunning()) return false;
+        if (suppressStandardGoal(wrapped)) return true;
+        GoalFrame frame = frameFor(wrapped);
+        if (frame == null || !ExecutionGoalStartRules.blocks(frame.mob(), wrapped.getGoal())
+                || !active(frame.mob())) return false;
+        Lease lease = VICTIMS.get(frame.mob());
+        if (lease == null) return false;
+        String goal = wrapped.getGoal().getClass().getName();
+        if (lease.blockedGoalStarts.size() < 64 && lease.blockedGoalStarts.add(goal))
+            LOGGER.info("EFPI CONTROL stage=CUSTOM_GOAL_START_BLOCKED task={} target={} targetId={} tick={} phase={} goal={}",
+                    lease.effectTrace.task(), frame.mob().getType(), frame.mob().getId(), frame.mob().tickCount,
+                    lease.guardBreak() ? "GUARD_BREAK" : "EXECUTION", goal);
+        return true;
     }
 
     /** Only recognized attack goal families may supply a projectile creation scope.

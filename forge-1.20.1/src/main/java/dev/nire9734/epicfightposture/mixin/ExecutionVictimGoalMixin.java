@@ -9,12 +9,12 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/** Pause exact vanilla combat goals without removing/stopping any goal or changing its flags. */
+/** Reject audited new attack eligibility; retain the existing vanilla tick gate. */
 @Mixin(WrappedGoal.class)
 public abstract class ExecutionVictimGoalMixin {
     @Inject(method = "canUse", at = @At("HEAD"), cancellable = true, require = 0)
     private void efpi$preventNewAttack(CallbackInfoReturnable<Boolean> cir) {
-        if (ExecutionVictimProtection.suppressStandardGoal((WrappedGoal)(Object)this))
+        if (ExecutionVictimProtection.suppressGoalStart((WrappedGoal)(Object)this))
             cir.setReturnValue(false);
     }
 

@@ -1155,3 +1155,51 @@ context from the recorded WrappedGoal stack and approximates hierarchy
 membership; it does not prove live scope identity, actual emission count,
 or runtime cancellation. Existing legacy particle/projectile gates are
 independent of these 139 rules.
+
+### CONTROL.4a / CONTROL.4b — native attack start admission only (integration.14)
+
+The CONTROL.4a review distinguished idle-entry ordinary attacks from
+nonzero-state continuations and phase goals. Cataclysm Scylla and Maledictus
+and Legendary Monsters Possessed Paladin have ordinary attacks registered as
+native Goals. Ignis also starts attacks outside Goal admission; that path is
+not changed here.
+
+CONTROL.4b reuses the common registered GoalSelector scope and the existing
+Forge/NeoForge WrappedGoal.canUse hook. For an active EFPI guard-break or
+execution victim, only a not-running, registered, exact audited native attack
+Goal belonging to that same Mob, with a final entry state of 0 and current
+native attack state of 0, is rejected before its native canUse executes.
+No native eligibility call is made to speculate whether it would succeed.
+The independent existing vanilla tick gate remains unchanged.
+
+65 exact actor/version/Goal-chain rules: 13 Scylla and 13 Maledictus classes
+per Cataclysm Forge 3.31 / NeoForge 3.33 (52 rows); 13 Paladin classes in
+Legendary Monsters 2.2.4 MC 1.20.1. Audited raw SHA-256 of the concrete actor,
+state-getter declaring class, and every custom Goal ancestor up to vanilla
+Goal; final owner and entry fields validated, and the public native state
+getter read without mutation. The NeoForge registration entry arguments were
+also verified against disassembly. The resource is optional-mod independent,
+cached by class, and missing/unknown/changed/reflectively inaccessible rules
+fail open. No native classes linked at compile time. Scylla phase 21/22,
+Maledictus continuation and grab states, Paladin phase/awakening and unaudited
+goal class $24, nonzero state, and arbitrary unknown goals remain native.
+
+This stage never calls Goal.stop, Goal.start, setAttackState, setNoAi, or
+clears native state/attributes. It adds no early termination, tick pause,
+phase reset, cooldown reset, or effect-rule changes. Already-started native
+attacks and their native continuations may therefore remain in progress at
+release. Normal native eligibility resumes as soon as the EFPI lease ends.
+Each blocked class is logged once per lease (bounded at 64), with
+CUSTOM_GOAL_START_BLOCKED, task, Mob, tick, phase and Goal. This means
+eligibility was gated, not that a native attack would necessarily have begun.
+
+Portable cumulative pure-policy tests: 106/106 passed (four new cases);
+synthetic Mob/Goal reflection smoke tests passed for exact owner and idle
+entry, foreign owner, nonzero entry/current state, unknown class, and altered
+ancestor fingerprint. These are not a real Minecraft runtime or loader build.
+Full Forge/NeoForge CI and in-game regression/visual verification remain
+required. Compare idle-entry break versus break mid-attack, both with and
+without execution, release-to-normal attack transition, native phase logic,
+and existing player/damage/effect control. Ignis is a negative control for
+this new Goal path. Defer any early termination design decision until
+integration.14 runtime evidence is reviewed.
