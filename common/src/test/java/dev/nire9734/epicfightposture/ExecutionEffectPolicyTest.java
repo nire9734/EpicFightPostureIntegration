@@ -100,7 +100,7 @@ class ExecutionEffectPolicyTest {
         assertTrue(ExecutionEffectPolicy.needsFingerprint(List.of(RULE), "ENTITY_SOUND", ID, ACTOR));
         assertFalse(ExecutionEffectPolicy.needsFingerprint(List.of(RULE), "PARTICLE", ID, ACTOR));
         assertFalse(ExecutionEffectPolicy.needsFingerprint(List.of(RULE), "ENTITY_SOUND", ID, ACTOR + "Subclass"));
-        assertEquals(237, ExecutionEffectRules.rules().size());
+        assertEquals(291, ExecutionEffectRules.rules().size());
         assertEquals("", ExecutionEffectRules.fingerprint("ENTITY_SOUND", ID, getClass()));
     }
 
@@ -139,6 +139,57 @@ class ExecutionEffectPolicyTest {
         assertTrue(ExecutionEffectRules.parse(new StringReader(row.replace("attack:12", "attack:65536"))).isEmpty());
     }
 
+    @Test void exactVisualClassHashesAndContiguousSourceRequired() {
+        String visual = "example.mod.Visual";
+        String effect = "example:visual";
+        var rule = new ExecutionVisualSpawnRules.Rule(effect, visual, HASH, ACTOR, HASH,
+                visual, "emit", 27, "aiStep", 101);
+        var terminal = f(visual, "emit", 27, true);
+        var stack = List.of(f("net.minecraft.server.level.ServerLevel", "handler$efpi$independentProjectile", 0, false),
+                terminal, ORIGIN, TICK, SERVER);
+        var exact = ExecutionVisualSpawnRules.select(List.of(rule), effect, visual, HASH, ACTOR, HASH);
+        assertTrue(ExecutionVisualSpawnRules.matches(exact, true, stack));
+        assertFalse(ExecutionVisualSpawnRules.matches(exact, false, stack));
+        for (var wrong : List.of(
+                List.of(terminal, f(ACTOR, "aiStep", 102, true), TICK, SERVER),
+                List.of(terminal, f(ACTOR, "phaseChange", 101, true), TICK, SERVER),
+                List.of(f(visual, "emit", 27, false), ORIGIN, TICK, SERVER),
+                List.of(terminal, f(ACTOR, "aiStep", 101, false), TICK, SERVER),
+                List.of(terminal, f("foreign.Callback", "run", 0, false), ORIGIN, TICK, SERVER),
+                List.of(terminal, ORIGIN, TICK),
+                List.of(terminal, ORIGIN, f("foreign.Callback", "run", 0, false), SERVER))) {
+            assertFalse(ExecutionVisualSpawnRules.matches(exact, true, wrong));
+        }
+        assertTrue(ExecutionVisualSpawnRules.select(List.of(rule), effect, visual, "b".repeat(64), ACTOR, HASH).isEmpty());
+        assertTrue(ExecutionVisualSpawnRules.select(List.of(rule), effect, visual, HASH, ACTOR, "b".repeat(64)).isEmpty());
+        assertTrue(ExecutionVisualSpawnRules.select(List.of(rule), effect, visual + "Child", HASH, ACTOR, HASH).isEmpty());
+        assertTrue(ExecutionVisualSpawnRules.select(List.of(rule), effect, visual, HASH, ACTOR + "Child", HASH).isEmpty());
+        assertTrue(ExecutionVisualSpawnRules.select(List.of(rule), "example:other", visual, HASH, ACTOR, HASH).isEmpty());
+        // Never allow a generic unowned spawn through the attack rule.
+        assertEquals(ExecutionEffectPolicy.Decision.UNPROVEN_OWNER,
+                ExecutionEffectPolicy.evaluate(List.of(RULE), new ExecutionEffectPolicy.Input(
+                        true, "ENTITY_SPAWN", effect, "SCOPED_CANDIDATE", ACTOR, HASH, stack)));
+    }
+
+    @Test void visualRuleParserAndSameActorHelperAreBounded() throws Exception {
+        String row = "example:visual example.mod.Visual " + HASH + " " + ACTOR + " " + HASH
+                + " " + ACTOR + " helper 7 aiStep 101";
+        var rules = ExecutionVisualSpawnRules.parse(new StringReader(row));
+        assertEquals(1, rules.size());
+        assertTrue(ExecutionVisualSpawnRules.matches(rules, true,
+                List.of(f(ACTOR, "helper", 7, true), ORIGIN, TICK, SERVER)));
+        for (String malformed : List.of(row + "\n" + row, row + " extra",
+                row.replace("helper 7", "helper 65536"), row.replace(ACTOR + " helper", "foreign.Helper helper"),
+                row.replace(HASH, "invalid"))) {
+            assertTrue(ExecutionVisualSpawnRules.parse(new StringReader(malformed)).isEmpty());
+        }
+        var bundled = ExecutionVisualSpawnRules.rules();
+        assertEquals(54, bundled.size());
+        assertEquals(54, bundled.stream().distinct().count());
+        assertTrue(bundled.stream().allMatch(r -> r.id().equals("cataclysm:screen_shake")
+                || r.id().equals("legendary_monsters:camera_shake") || r.id().equals("cataclysm:cm_falling_block")));
+    }
+
     private static final String GOAL = "example.mod.Boss$AttackGoal";
     private static final String WRAPPED = "net.minecraft.world.entity.ai.goal.WrappedGoal";
     private static final ExecutionEffectPolicy.Rule GOAL_SPAWN =
@@ -160,9 +211,11 @@ class ExecutionEffectPolicyTest {
     @Test void registeredGoalTerminalProjectileIsAuthorizedOnlyWithOwnerAndExactSource() {
         assertEquals(ExecutionEffectPolicy.Decision.WOULD_SUPPRESS,
                 goalCheck(true, "PROJECTILE_OWNER", GOAL, HASH, GOAL_STACK));
+        assertEquals(ExecutionEffectPolicy.Decision.WOULD_SUPPRESS,
+                goalCheck(true, "AUDITED_CASTER", GOAL, HASH, GOAL_STACK));
         assertEquals(ExecutionEffectPolicy.Decision.OUTSIDE_PROTECTED_TICK,
                 goalCheck(false, "PROJECTILE_OWNER", GOAL, HASH, GOAL_STACK));
-        for (String relation : List.of("SCOPED_CANDIDATE", "AUDITED_CASTER", "FOREIGN"))
+        for (String relation : List.of("SCOPED_CANDIDATE", "FOREIGN", "AUDITED_VISUAL"))
             assertEquals(ExecutionEffectPolicy.Decision.UNPROVEN_OWNER,
                     goalCheck(true, relation, GOAL, HASH, GOAL_STACK));
         assertEquals(ExecutionEffectPolicy.Decision.UNVERIFIED_VERSION,

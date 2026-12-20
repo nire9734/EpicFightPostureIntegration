@@ -45,6 +45,11 @@ public final class ExecutionEffectDiagnostics {
     }
 
     private static void observe(Context c, String channel, String id, String disposition, String relation) {
+        observe(c, channel, id, disposition, relation, false);
+    }
+
+    private static void observe(Context c, String channel, String id, String disposition, String relation,
+                                boolean visual) {
         Mob actor = c.actor();
         ExecutionEffectTrace trace = c.trace();
         long gameTime = actor.level().getGameTime();
@@ -64,7 +69,8 @@ public final class ExecutionEffectDiagnostics {
             boolean tick = "VICTIM_TICK".equals(c.scope()) && ExecutionIndependentActions.scoped(actor)
                     && !actor.isRemoved() && actor.isAlive()
                     && !ExecutionDamageTracker.diagnosticInvocationActive() && CLIENT_EVENT.owner() == null;
-            var decision = ExecutionIndependentActions.effectDecision(actor, channel, id, relation, tick, frames);
+            var decision = visual && tick ? ExecutionEffectPolicy.Decision.WOULD_SUPPRESS
+                    : ExecutionIndependentActions.effectDecision(actor, channel, id, relation, tick, frames);
             if (trace.report(key + "|" + decision + "|" + origin)) {
                 Class<?> goal = tick ? ExecutionVictimProtection.effectGoalClass(actor) : null;
                 LOGGER.info("EFPI EXEC EFFECT task={} side={} target={} targetId={} uuid={} tick={} gameTime={} scope={} channel={} effect={} disposition={} relation={} shadow={} goal={} origin={}",
@@ -88,11 +94,15 @@ public final class ExecutionEffectDiagnostics {
     public static void spawn(Level level, Entity entity, boolean blocked) {
         Context c = context(level);
         if (c == null || entity == null) return;
-        HookGuard.run("execution spawn diagnostic", () -> observe(c, "ENTITY_SPAWN",
-                String.valueOf(BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType())),
-                blocked ? "BLOCKED" : "PASSED",
-                entity instanceof Projectile p && p.getOwner() == c.actor() ? "PROJECTILE_OWNER"
-                        : ExecutionAttackSpawnOwner.matches(entity, c.actor()) ? "AUDITED_CASTER" : "SCOPED_CANDIDATE"));
+        HookGuard.run("execution spawn diagnostic", () -> {
+            String id = String.valueOf(BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()));
+            boolean visual = "VICTIM_TICK".equals(c.scope())
+                    && ExecutionIndependentActions.visualSpawn(c.actor(), entity, id);
+            observe(c, "ENTITY_SPAWN", id, blocked ? "BLOCKED" : "PASSED",
+                    visual ? "AUDITED_VISUAL" : entity instanceof Projectile p && p.getOwner() == c.actor()
+                            ? "PROJECTILE_OWNER" : ExecutionAttackSpawnOwner.matches(entity, c.actor())
+                            ? "AUDITED_CASTER" : "SCOPED_CANDIDATE", visual);
+        });
     }
 
     public static void sound(Level level, Entity emitter, SoundEvent sound, String channel) {

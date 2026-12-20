@@ -117,6 +117,23 @@ public final class ExecutionIndependentActions {
                 == ExecutionEffectPolicy.Decision.WOULD_SUPPRESS && protectedNow(mob);
     }
 
+    /** Ownerless particles-as-entities: require exact audited class bytes and
+     * contiguous terminal/caller proof, never mere proximity or namespace. */
+    static boolean visualSpawn(Mob mob, Entity entity, String id) {
+        if (mob == null || entity == null || mob.level() != entity.level()
+                || mob.level().isClientSide() || !scoped(mob)
+                || ExecutionDamageTracker.diagnosticInvocationActive()
+                || ExecutionEffectDiagnostics.clientEventActive()) return false;
+        var candidates = ExecutionVisualSpawnRules.candidates(id, entity.getClass(), mob.getClass());
+        if (candidates.isEmpty()) return false;
+        var frames = WALKER.walk(stack -> stack.limit(48)
+                .map(f -> new ExecutionEffectPolicy.Frame(f.getClassName(), f.getMethodName(),
+                        f.getByteCodeIndex(), f.getDeclaringClass() == entity.getClass()
+                        || f.getDeclaringClass().isAssignableFrom(mob.getClass())))
+                .toList());
+        return ExecutionVisualSpawnRules.matches(candidates, true, frames);
+    }
+
     public static boolean suppressSound(Entity emitter, SoundEvent sound) {
         Mob mob = TICK.owner();
         if (mob == null || emitter != mob || sound == null) return false;
@@ -164,7 +181,12 @@ public final class ExecutionIndependentActions {
                 }
             } else {
                 var id = BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType());
-                if (id == null || !ExecutionAttackSpawnOwner.matches(entity, mob)
+                if (id == null) return false;
+                if (visualSpawn(mob, entity, id.toString()) && protectedNow(mob)) {
+                    ExecutionVictimProtection.reportIndependent(mob, 512, "INDEPENDENT_VISUAL_SPAWN_BLOCKED");
+                    return true;
+                }
+                if (!ExecutionAttackSpawnOwner.matches(entity, mob)
                         || !auditedEffect(mob, "ENTITY_SPAWN", id.toString(), "AUDITED_CASTER")) return false;
             }
             ExecutionVictimProtection.reportIndependent(mob, 128, "INDEPENDENT_PROJECTILE_BLOCKED");

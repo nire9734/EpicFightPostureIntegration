@@ -17,7 +17,12 @@ final class ExecutionAttackSpawnOwner {
                 "380b9e349f0a4571f7f0f792b05a01496d087202cd6d12fca53e7bf10e6261c6")),
         new Rule("com.github.L_Ender.cataclysm.entity.projectile.Phantom_Halberd_Entity", "caster", Set.of(
                 "c9d6770fdd0365e16d966a683226ce9c9a4fdd6017348290bcfbeecdf817666a",
-                "92ddd3692eee61ab0b599028d16dd6ef91a7be4fad8d0877c4a4938e936826bd"))
+                "92ddd3692eee61ab0b599028d16dd6ef91a7be4fad8d0877c4a4938e936826bd")),
+        new Rule("com.github.L_Ender.cataclysm.entity.projectile.Storm_Serpent_Entity", "caster", Set.of(
+                "eae2c327c08f35df1c4a5849b75c2b8a954e525221a89d75ff85dba14e5e2293",
+                "8a95a32d64654bf408b4a9f297a092d57b7f5ff62ca56744bd3eb525f60f439a")),
+        new Rule("net.miauczel.legendary_monsters.entity.AnimatedMonster.Projectile.SoulPillarEntity", "caster", Set.of(
+                "caad0c808c1d7247481ece6d27a02cf5c5b7d05688a0f9727ad6f8235ff06676"))
     };
     private static final ClassValue<Optional<Field>> OWNERS = new ClassValue<>() {
         @Override protected Optional<Field> computeValue(Class<?> type) {

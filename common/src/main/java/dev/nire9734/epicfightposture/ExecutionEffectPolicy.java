@@ -67,6 +67,7 @@ final class ExecutionEffectPolicy {
         if (!in.protectedTick) return Decision.OUTSIDE_PROTECTED_TICK;
         if (!CHANNELS.contains(in.channel)) return Decision.UNSUPPORTED_CHANNEL;
         if ("ENTITY_SPAWN".equals(in.channel) && !"PROJECTILE_OWNER".equals(in.relation)
+                        && !"AUDITED_CASTER".equals(in.relation)
                 || "ENTITY_SOUND".equals(in.channel) && !"SAME_ENTITY".equals(in.relation)
                 || "PARTICLE".equals(in.channel) && !"SCOPED_CANDIDATE".equals(in.relation))
             return Decision.UNPROVEN_OWNER;
@@ -84,6 +85,25 @@ final class ExecutionEffectPolicy {
         return candidates.stream().anyMatch(r -> r.fingerprint.equals(in.fingerprint)
                 && r.method.equals(origin.method) && r.bci == origin.bci)
                 ? Decision.WOULD_SUPPRESS : Decision.UNCLASSIFIED_SITE;
+    }
+
+    /** A transient, explicitly audited visual spawn has no owner field. The
+     * actual spawn class and native actor must both be exact, with contiguous
+     * terminal and caller frames and the original protected tick dispatch.
+     * The terminal frame is either the spawn class's static helper or the
+     * actor's own helper. The runtime marks only exact helper/actor classes
+     * as hierarchy for these frames. No general SCOPED_CANDIDATE permission. */
+    static boolean visualOrigin(List<Frame> frames, String actor, String helper,
+                                String terminalMethod, int terminalBci, String callerMethod, int callerBci) {
+        int i = 0;
+        while (i < frames.size() && effectHook(frames.get(i))) i++;
+        if (i + 1 >= frames.size()) return false;
+        Frame terminal = frames.get(i), caller = frames.get(i + 1);
+        if (!terminal.hierarchy || !caller.hierarchy || !terminal.owner.equals(helper)
+                || !terminal.method.equals(terminalMethod) || terminal.bci != terminalBci
+                || !caller.owner.equals(actor) || !caller.method.equals(callerMethod) || caller.bci != callerBci)
+            return false;
+        return directOrigin(frames.subList(i + 1, frames.size()), actor) != null;
     }
 
     private static boolean goalDispatch(Frame frame) {

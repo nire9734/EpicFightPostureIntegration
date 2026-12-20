@@ -1203,3 +1203,80 @@ without execution, release-to-normal attack transition, native phase logic,
 and existing player/damage/effect control. Ignis is a negative control for
 this new Goal path. Defer any early termination design decision until
 integration.14 runtime evidence is reviewed.
+
+### FINAL.1a–e — bounded residual effects and NeoForge build correction (integration.15)
+
+The user accepted integration.14 Forge live quality: new attack-start
+admission is sufficient; no attack early termination is required. The
+20261220-200622 log has 273 CUSTOM_GOAL_START_BLOCKED records across 21
+execution tasks (Paladin 52/4, Scylla 117/9, Maledictus 104/8), representing
+all 39 registered Forge goal classes, not 273 actual prevented attacks.
+No change to CONTROL.4b, native attack state, phase transitions, damage
+protection, early termination or Ignis native animation admission here.
+
+CI run 50615573901: Forge build/tests/JAR and Windows bootstrap passed,
+NeoForge compile failed because its explicit common source allowlist
+omitted ExecutionGoalStartRules/ExecutionGoalStartPolicy. Register both
+and ExecutionGoalStartPolicyTest, plus the new ExecutionVisualSpawnRules.
+Both loader versions advance to integration.15.
+
+Reviewed 4054 diagnostic records across integration.10/.12/.13/.14,
+with particular attention to .13 and .14 residuals. Added 54 exact attack
+rules (291 cumulative): residual Scylla heavy-smash sound, ring and
+swing particles; Maledictus ordinary mace/spear/short-roar and ring
+sites; Ignis ordinary swing and shield-smash ring; Paladin swing; audited
+new attack entities. Exact registry ID, original class fingerprint,
+terminal bytecode invocation and (where needed) contiguous same-actor
+helper path remain mandatory.
+
+New ownerless transient visual spawn policy is deliberately separate
+from owned attack entities and does not authorize arbitrary ownerless
+spawns. 54 visual rows: both Cataclysm versions' ScreenShake_Entity
+(Scylla 12, Maledictus 4, Ignis 1 per version) and six Ignis
+Cm_Falling_Block_Entity ShieldSmashDamage call sites per version, plus
+eight LM CameraShakeEntity sites. Each requires the exact spawned class
+and actor raw SHA-256, terminal source helper and immediate exact actor
+caller, actual protected server tick and same level, same live lease,
+no nested hurt/client event and complete native dispatch chain. Helper
+class is the exact spawned visual class or exact actor class only.
+The two shake helpers construct a local transient entity and discard the
+insertion result; audited falling-block class only moves/ages/discards,
+does not place/destroy world blocks or apply attack damage. Its audited
+ShieldSmashDamage helper constructs the visual locally and discards the
+insertion result, then continues the normal attack code. Only the
+insertion is suppressed, not the attack helper or block state handling.
+No spatial, name-only, global packet, rendering or existing entity filter.
+
+Storm Serpent: audited Forge/NeoForge SummonSnake Goal terminal sites
+257/519 construct new attack entities, pass the acting Mob as caster,
+discard insertion boolean, and retain no created entity reference.
+Soul Pillar: LM exact spawnSoulPillars:159 -> spawnSoulPillar:185 ->
+UpdateWithAttack:849/1269/7429 (attack states 3/6/29). Its helper boolean
+describes placement, not insertion success; native insertion result is
+already discarded. Both use the existing exact class-hash/read-only
+LivingEntity caster field adapter; no new arbitrary reflection. Registered
+Goal admission now accepts an audited caster in addition to standard
+Projectile ownership, only under the existing exact terminal rule
+and actual WrappedGoal dispatch. Unknown owner, changed bytes, phase or
+unrelated goal still pass.
+
+Scylla phase states 21/22, Paladin unclassified state 25 and other
+unconfirmed sites, legitimate sound/particles, anchors, independent
+controller/phase spawns, client-only event/render paths and coordinate
+sounds remain native. Unknown versions fail open. No broad phase immunity
+bypass, native AI resets, animation-start intervention or early stop.
+User-approved scope freeze: any further unverified visual paths are
+optional future work, reopened only on concrete release-relevant evidence.
+
+Portable common policy harness: 108/108 passed (includes original 106 and
+two new visual rule tests; existing Goal tests cover verified caster and
+unproven owner). Offline historical replay of 4054 recorded diagnostics
+using original Forge class stamps found 380 additional unblocked candidate
+records (91 sound, 32 particle, 24 owned spawn, 233 visual spawn), including
+39 from integration.14; zero previously matching rules lost. Replay
+approximates hierarchy and Goal frames and infers newly supported owner
+proof from source, cannot establish actual live caster, identity, grant or
+emitted effect count. These results are not a loader build or runtime test.
+Both loader CI and representative runtime checks required; follow with
+FINAL.2 code audit, FINAL.3 release-blocking fixes only, FINAL.4 cumulative
+CI and live regression, FINAL.5 release preparation. No early termination.
