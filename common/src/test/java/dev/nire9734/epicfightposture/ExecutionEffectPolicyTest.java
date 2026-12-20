@@ -100,7 +100,7 @@ class ExecutionEffectPolicyTest {
         assertTrue(ExecutionEffectPolicy.needsFingerprint(List.of(RULE), "ENTITY_SOUND", ID, ACTOR));
         assertFalse(ExecutionEffectPolicy.needsFingerprint(List.of(RULE), "PARTICLE", ID, ACTOR));
         assertFalse(ExecutionEffectPolicy.needsFingerprint(List.of(RULE), "ENTITY_SOUND", ID, ACTOR + "Subclass"));
-        assertEquals(147, ExecutionEffectRules.rules().size());
+        assertEquals(237, ExecutionEffectRules.rules().size());
         assertEquals("", ExecutionEffectRules.fingerprint("ENTITY_SOUND", ID, getClass()));
     }
 
@@ -137,6 +137,97 @@ class ExecutionEffectPolicyTest {
         assertEquals(List.of(rule), ExecutionEffectRules.parse(new StringReader(row)));
         assertTrue(ExecutionEffectRules.parse(new StringReader(row + ",bad")).isEmpty());
         assertTrue(ExecutionEffectRules.parse(new StringReader(row.replace("attack:12", "attack:65536"))).isEmpty());
+    }
+
+    private static final String GOAL = "example.mod.Boss$AttackGoal";
+    private static final String WRAPPED = "net.minecraft.world.entity.ai.goal.WrappedGoal";
+    private static final ExecutionEffectPolicy.Rule GOAL_SPAWN =
+            new ExecutionEffectPolicy.Rule("ENTITY_SPAWN", "example:arrow", GOAL, HASH, "tick", 42);
+    private static final ExecutionEffectPolicy.Frame SPAWN =
+            f("net.minecraft.server.level.ServerLevel", "handler$efpi$independentProjectile", 0, false);
+    private static final ExecutionEffectPolicy.Frame GOAL_ORIGIN = f(GOAL, "tick", 42, false);
+    private static final ExecutionEffectPolicy.Frame GOAL_DISPATCH = f(WRAPPED, "tick$mixinextras$wrapped$20", 4, false);
+    private static final List<ExecutionEffectPolicy.Frame> GOAL_STACK =
+            List.of(SPAWN, GOAL_ORIGIN, GOAL_DISPATCH);
+
+    private static ExecutionEffectPolicy.Decision goalCheck(boolean protectedTick, String relation, String actor,
+            String hash, List<ExecutionEffectPolicy.Frame> stack) {
+        return ExecutionEffectPolicy.evaluateGoal(List.of(GOAL_SPAWN),
+                new ExecutionEffectPolicy.Input(protectedTick, "ENTITY_SPAWN", "example:arrow",
+                        relation, actor, hash, stack));
+    }
+
+    @Test void registeredGoalTerminalProjectileIsAuthorizedOnlyWithOwnerAndExactSource() {
+        assertEquals(ExecutionEffectPolicy.Decision.WOULD_SUPPRESS,
+                goalCheck(true, "PROJECTILE_OWNER", GOAL, HASH, GOAL_STACK));
+        assertEquals(ExecutionEffectPolicy.Decision.OUTSIDE_PROTECTED_TICK,
+                goalCheck(false, "PROJECTILE_OWNER", GOAL, HASH, GOAL_STACK));
+        for (String relation : List.of("SCOPED_CANDIDATE", "AUDITED_CASTER", "FOREIGN"))
+            assertEquals(ExecutionEffectPolicy.Decision.UNPROVEN_OWNER,
+                    goalCheck(true, relation, GOAL, HASH, GOAL_STACK));
+        assertEquals(ExecutionEffectPolicy.Decision.UNVERIFIED_VERSION,
+                goalCheck(true, "PROJECTILE_OWNER", GOAL, "b".repeat(64), GOAL_STACK));
+        assertEquals(ExecutionEffectPolicy.Decision.UNCLASSIFIED_EFFECT,
+                goalCheck(true, "PROJECTILE_OWNER", GOAL + "Subclass", HASH, GOAL_STACK));
+        assertEquals(ExecutionEffectPolicy.Decision.UNCLASSIFIED_SITE,
+                goalCheck(true, "PROJECTILE_OWNER", GOAL, HASH,
+                        List.of(SPAWN, f(GOAL, "tick", 43, false), GOAL_DISPATCH)));
+    }
+
+    @Test void goalDispatchMustBeActualWrappedTickAndNotForeignOrNestedCallback() {
+        for (var stack : List.of(
+                List.of(SPAWN, GOAL_ORIGIN),
+                List.of(SPAWN, f(GOAL, "start", 42, false), GOAL_DISPATCH),
+                List.of(SPAWN, GOAL_ORIGIN, f("example.Other", "tick", 0, false), GOAL_DISPATCH),
+                List.of(SPAWN, f("yesman.epicfight.Other", "tick", 0, false), GOAL_ORIGIN, GOAL_DISPATCH),
+                List.of(SPAWN, GOAL_ORIGIN, f(WRAPPED, "start", 4, false)),
+                List.of(SPAWN, GOAL_ORIGIN, f(WRAPPED, "handler$other$tick", 4, false))))
+            assertEquals(ExecutionEffectPolicy.Decision.UNPROVEN_ORIGIN,
+                    goalCheck(true, "PROJECTILE_OWNER", GOAL, HASH, stack));
+        var forgeRule = new ExecutionEffectPolicy.Rule("ENTITY_SPAWN", "example:arrow", GOAL, HASH, "m_8037_", 42);
+        var forgeStack = List.of(SPAWN, f(GOAL, "m_8037_", 42, false),
+                f(WRAPPED, "m_8037_$mixinextras$wrapped$20", 4, false));
+        assertEquals(ExecutionEffectPolicy.Decision.WOULD_SUPPRESS,
+                ExecutionEffectPolicy.evaluateGoal(List.of(forgeRule), new ExecutionEffectPolicy.Input(
+                        true, "ENTITY_SPAWN", "example:arrow", "PROJECTILE_OWNER", GOAL, HASH, forgeStack)));
+    }
+
+    @Test void goalSoundAndParticleUseChannelSpecificRelationsButNeverCoordinateSoundOrEvents() {
+        var sound = new ExecutionEffectPolicy.Rule("ENTITY_SOUND", ID, GOAL, HASH, "tick", 42);
+        var particle = new ExecutionEffectPolicy.Rule("PARTICLE", ID, GOAL, HASH, "tick", 42);
+        var soundStack = List.of(HOOK, SOUND, GOAL_ORIGIN, GOAL_DISPATCH);
+        for (var channel : List.of("ENTITY_SOUND", "PARTICLE")) {
+            var rule = channel.equals("ENTITY_SOUND") ? sound : particle;
+            var stack = channel.equals("ENTITY_SOUND") ? soundStack : GOAL_STACK;
+            var relation = channel.equals("ENTITY_SOUND") ? "SAME_ENTITY" : "SCOPED_CANDIDATE";
+            assertEquals(ExecutionEffectPolicy.Decision.WOULD_SUPPRESS,
+                    ExecutionEffectPolicy.evaluateGoal(List.of(rule), new ExecutionEffectPolicy.Input(
+                            true, channel, ID, relation, GOAL, HASH, stack)));
+            assertEquals(ExecutionEffectPolicy.Decision.UNPROVEN_OWNER,
+                    ExecutionEffectPolicy.evaluateGoal(List.of(rule), new ExecutionEffectPolicy.Input(
+                            true, channel, ID, "FOREIGN", GOAL, HASH, stack)));
+        }
+        for (String channel : List.of("LEVEL_SOUND", "ENTITY_EVENT"))
+            assertEquals(ExecutionEffectPolicy.Decision.UNSUPPORTED_CHANNEL,
+                    ExecutionEffectPolicy.evaluateGoal(List.of(sound, particle), new ExecutionEffectPolicy.Input(
+                            true, channel, ID, "SAME_ENTITY", GOAL, HASH, soundStack)));
+    }
+
+    @Test void goalScopeRestoresAfterNestedForeignTickAndException() {
+        var scope = new ExecutionNativeAiScope<Object>();
+        Object owner = new Object(), nested = new Object();
+        assertNull(scope.owner());
+        scope.run(owner, () -> {
+            assertSame(owner, scope.owner());
+            scope.run(null, () -> assertNull(scope.owner()));
+            assertSame(owner, scope.owner());
+            assertThrows(IllegalStateException.class, () -> scope.run(nested, () -> {
+                assertSame(nested, scope.owner());
+                throw new IllegalStateException();
+            }));
+            assertSame(owner, scope.owner());
+        });
+        assertNull(scope.owner());
     }
 }
 

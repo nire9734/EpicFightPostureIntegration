@@ -1101,3 +1101,57 @@ normal parry and sound, Scylla/Maledictus attack spawns and visuals,
 guard-only/transition/after-recovery damage, direct assassination,
 unrelated actors, no optional mods and previous Iron Golem/Ignis
 regression. Preserve case logs before deciding further adapters.
+
+### EFFECT.2a–c — registered goal origin and residual attack sites
+
+Integration.12 cumulative Forge observation (31 target executions, 1 extra
+zombie; 1113 effect diagnostic records) showed custom goal projectiles and
+attack sounds still passing. A decision must still fail open on unknown
+provenance; attack names, goal flags, proximity and ownership alone are not
+authorization. Preserve phase/controller goals and all goal lifecycle logic.
+
+The shared goal selector now supplies an exception-safe synchronous scope of
+the actual registered WrappedGoal's Goal and selector frame, invalidated by
+nested unrelated dispatch. Only the current protected victim tick may use
+it. The exact class fingerprint, effect channel/ID, terminal invocation BCI,
+and direct Goal.tick -> WrappedGoal.tick dispatch are required; no arbitrary
+callback, helper, unknown version, ownerless spawn or coordinate sound
+qualifies. Native hurt and client event scopes remain excluded. Native
+standard goals and existing audited direct mob/adapter paths are unchanged.
+The goal path shares the same rules resource and decision with diagnostics,
+including the observed goal class in logs. Client-only Goal execution is not
+assumed. Goals remain running, with no stop/reset/phase mutation.
+
+90 supplemental audited rows (237 cumulative): Cataclysm Forge 3.31 and
+NeoForge 3.33 Goal ThunderCloud water/lightning spear and Flying Bow phantom
+arrow/shot sound; each projectile insertion discards its boolean result and
+the runtime standard Projectile owner must exactly match the controlled Mob.
+Additional direct attack sound sites for Ignis, Scylla, Maledictus and LM
+2.2.4 Paladin; attack particle sites for Scylla (states 5, 9, 26) and
+Maledictus (mass effect and Radagon helper caller sites). Scylla phase states
+21/22 are explicitly NOT added even when the particle ID matches. Verified
+all 90 invocation and caller offsets against original class disassembly,
+including both loader versions. No new optional dependency, mixin, public
+API, entity removal or arbitrary getCaster reflection.
+
+Unknown goal-owned entities and goal effects remain native unless proven by
+audited terminal rules. Screen shake, phase/anchor summons, auxiliary
+non-Projectile owners, delayed effects, rendering, packet-level effects and
+unclassified client event paths remain for EFFECT.3/4/5; no guarantee of
+universal automatic effect suppression. Existing physical/player/damage
+control is not touched.
+
+Portable common pure-policy tests: 102/102 passed (4 additional cases for
+Goal terminal proof, foreign/unknown/wrong phase/owner/loader, channel gates,
+nested exception-safe scope). This is not a Forge/NeoForge build or runtime
+test. Integration.13 requires full CI and later cumulative runtime
+verification. No additional immediate player-side test required until the
+remaining effect stages are ready for combined verification.
+Offline replay of all 1113 integration.12 effect lines with original Forge
+fingerprints and the recorded caller stack: all 139 previous exact-rule
+blocked records still match; 144 formerly passing/observed records become
+candidates (118 sounds, 18 particles, 8 projectiles). Replay infers Goal
+context from the recorded WrappedGoal stack and approximates hierarchy
+membership; it does not prove live scope identity, actual emission count,
+or runtime cancellation. Existing legacy particle/projectile gates are
+independent of these 139 rules.

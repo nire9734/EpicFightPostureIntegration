@@ -84,21 +84,37 @@ public final class ExecutionIndependentActions {
         }
     }
 
+    /** Shared origin decision for live gates and diagnostics; never authorizes
+     * effects outside a registered, still-current victim tick. */
+    static ExecutionEffectPolicy.Decision effectDecision(Mob mob, String channel, String id,
+            String relation, boolean tick, java.util.List<ExecutionEffectPolicy.Frame> frames) {
+        String hash = tick ? ExecutionEffectRules.fingerprint(channel, id, mob.getClass()) : "";
+        var decision = ExecutionEffectPolicy.evaluate(ExecutionEffectRules.rules(),
+                new ExecutionEffectPolicy.Input(tick, channel, id, relation, mob.getClass().getName(), hash, frames));
+        if (decision == ExecutionEffectPolicy.Decision.WOULD_SUPPRESS || !tick) return decision;
+        Class<?> goal = ExecutionVictimProtection.effectGoalClass(mob);
+        if (goal == null) return decision;
+        if (!ExecutionEffectPolicy.needsFingerprint(ExecutionEffectRules.rules(), channel, id, goal.getName()))
+            return decision;
+        String goalHash = ExecutionEffectRules.fingerprint(channel, id, goal);
+        return ExecutionEffectPolicy.evaluateGoal(ExecutionEffectRules.rules(),
+                new ExecutionEffectPolicy.Input(true, channel, id, relation, goal.getName(), goalHash, frames));
+    }
+
     /** Exact rule lookup before stack walking. Live authorization is independent
      * of diagnostic sampling or logging configuration. */
     private static boolean auditedEffect(Mob mob, String channel, String id, String relation) {
-        if (ExecutionDamageTracker.diagnosticInvocationActive()
+        if (!scoped(mob) || ExecutionDamageTracker.diagnosticInvocationActive()
                 || ExecutionEffectDiagnostics.clientEventActive()) return false;
-        String hash = ExecutionEffectRules.fingerprint(channel, id, mob.getClass());
-        if (hash.isEmpty()) return false;
+        Class<?> goal = ExecutionVictimProtection.effectGoalClass(mob);
+        if (ExecutionEffectRules.fingerprint(channel, id, mob.getClass()).isEmpty()
+                && (goal == null || ExecutionEffectRules.fingerprint(channel, id, goal).isEmpty())) return false;
         var frames = WALKER.walk(stack -> stack.limit(48)
                 .map(f -> new ExecutionEffectPolicy.Frame(f.getClassName(), f.getMethodName(),
                         f.getByteCodeIndex(), f.getDeclaringClass().isAssignableFrom(mob.getClass())))
                 .toList());
-        boolean allowed = ExecutionEffectPolicy.evaluate(ExecutionEffectRules.rules(),
-                new ExecutionEffectPolicy.Input(true, channel, id, relation, mob.getClass().getName(), hash, frames))
-                == ExecutionEffectPolicy.Decision.WOULD_SUPPRESS;
-        return allowed && protectedNow(mob);
+        return effectDecision(mob, channel, id, relation, true, frames)
+                == ExecutionEffectPolicy.Decision.WOULD_SUPPRESS && protectedNow(mob);
     }
 
     public static boolean suppressSound(Entity emitter, SoundEvent sound) {
@@ -132,14 +148,20 @@ public final class ExecutionIndependentActions {
         }
     }
 
-    /** Only new, directly owner-proven Minecraft projectiles from the victim's own tick. */
+    /** New owner-proven projectiles from the victim tick or an audited registered attack Goal.
+     * Existing non-projectile adapters keep their separate owner and exact site proof. */
     public static boolean suppressProjectile(Level level, Entity entity) {
         Mob mob = TICK.owner();
         if (mob == null || mob.level() != level || level.isClientSide()
                 || entity == null || entity.level() != level || !protectedNow(mob)) return false;
         try {
             if (entity instanceof Projectile projectile) {
-                if (projectile.getOwner() != mob || !ownAction(mob)) return false;
+                if (projectile.getOwner() != mob) return false;
+                if (!ownAction(mob)) {
+                    var id = BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType());
+                    if (id == null || !auditedEffect(mob, "ENTITY_SPAWN", id.toString(), "PROJECTILE_OWNER"))
+                        return false;
+                }
             } else {
                 var id = BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType());
                 if (id == null || !ExecutionAttackSpawnOwner.matches(entity, mob)

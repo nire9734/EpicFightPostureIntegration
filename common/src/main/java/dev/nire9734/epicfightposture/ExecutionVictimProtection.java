@@ -49,6 +49,15 @@ public final class ExecutionVictimProtection {
     private record GoalFrame(Mob mob, GoalSelector selector) {}
     private static final ExecutionNativeAiScope<GoalFrame> GOAL_SCOPE = new ExecutionNativeAiScope<>();
     private static final ExecutionNativeAiScope<Mob> PROJECTILE_SCOPE = new ExecutionNativeAiScope<>();
+    private record EffectGoalFrame(GoalFrame selectorFrame, Goal goal) {}
+    private static final ExecutionNativeAiScope<EffectGoalFrame> EFFECT_GOAL_SCOPE = new ExecutionNativeAiScope<>();
+
+    /** Exact registered goal in the currently executing selector, never inferred by name. */
+    static Class<?> effectGoalClass(Mob mob) {
+        EffectGoalFrame effect = EFFECT_GOAL_SCOPE.owner();
+        return effect != null && effect.selectorFrame() == GOAL_SCOPE.owner()
+                && effect.selectorFrame().mob() == mob ? effect.goal().getClass() : null;
+    }
 
     private record Handoff(Lease lease, ExecutionTask task, UUID key, Handoff parent) {}
     private static final ThreadLocal<Handoff> HANDOFF = new ThreadLocal<>();
@@ -387,7 +396,7 @@ public final class ExecutionVictimProtection {
      * Custom subclasses still execute their tick; unknown phase goals remain untouched.
      */
     public static void runGoalTick(WrappedGoal wrapped, Runnable nativeTick) {
-        if (GOAL_SCOPE.owner() == null && PROJECTILE_SCOPE.owner() == null) {
+        if (GOAL_SCOPE.owner() == null && PROJECTILE_SCOPE.owner() == null && EFFECT_GOAL_SCOPE.owner() == null) {
             nativeTick.run();
             return;
         }
@@ -396,8 +405,13 @@ public final class ExecutionVictimProtection {
         Goal goal = wrapped.getGoal();
         boolean attack = frame != null && (goal instanceof MeleeAttackGoal || goal instanceof RangedAttackGoal
                 || goal instanceof RangedBowAttackGoal<?> || goal instanceof RangedCrossbowAttackGoal<?>);
-        if (!attack && PROJECTILE_SCOPE.owner() == null) nativeTick.run();
-        else PROJECTILE_SCOPE.run(attack ? frame.mob() : null, nativeTick);
+        Runnable scopedTick = () -> {
+            if (!attack && PROJECTILE_SCOPE.owner() == null) nativeTick.run();
+            else PROJECTILE_SCOPE.run(attack ? frame.mob() : null, nativeTick);
+        };
+        // Record provenance, not permission to pause or mutate custom goals.
+        if (frame == null && EFFECT_GOAL_SCOPE.owner() == null) scopedTick.run();
+        else EFFECT_GOAL_SCOPE.run(frame == null ? null : new EffectGoalFrame(frame, goal), scopedTick);
     }
 
     /** Do not cancel disk-loaded projectiles, unknown phase-goal spawns or animation callbacks outside native attack goals. */

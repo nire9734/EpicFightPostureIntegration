@@ -64,15 +64,13 @@ public final class ExecutionEffectDiagnostics {
             boolean tick = "VICTIM_TICK".equals(c.scope()) && ExecutionIndependentActions.scoped(actor)
                     && !actor.isRemoved() && actor.isAlive()
                     && !ExecutionDamageTracker.diagnosticInvocationActive() && CLIENT_EVENT.owner() == null;
-            String fingerprint = tick ? ExecutionEffectRules.fingerprint(channel, id, actor.getClass()) : "";
-            var decision = ExecutionEffectPolicy.evaluate(ExecutionEffectRules.rules(),
-                    new ExecutionEffectPolicy.Input(tick, channel, id, relation, actor.getClass().getName(),
-                            fingerprint, frames));
+            var decision = ExecutionIndependentActions.effectDecision(actor, channel, id, relation, tick, frames);
             if (trace.report(key + "|" + decision + "|" + origin)) {
-                LOGGER.info("EFPI EXEC EFFECT task={} side={} target={} targetId={} uuid={} tick={} gameTime={} scope={} channel={} effect={} disposition={} relation={} shadow={} origin={}",
+                Class<?> goal = tick ? ExecutionVictimProtection.effectGoalClass(actor) : null;
+                LOGGER.info("EFPI EXEC EFFECT task={} side={} target={} targetId={} uuid={} tick={} gameTime={} scope={} channel={} effect={} disposition={} relation={} shadow={} goal={} origin={}",
                         trace.task(), actor.level().isClientSide() ? "client" : "server", actor.getType(),
                         actor.getId(), actor.getUUID(), actor.tickCount, gameTime, c.scope(), channel,
-                        id, disposition, relation, decision, origin);
+                        id, disposition, relation, decision, goal == null ? "-" : goal.getName(), origin);
             }
         }
         if (trace.limitNotice()) LOGGER.info("EFPI EXEC EFFECT LIMIT task={} side={} targetId={} uuid={} gameTime={}",

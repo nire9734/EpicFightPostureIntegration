@@ -58,6 +58,41 @@ final class ExecutionEffectPolicy {
         return Decision.UNCLASSIFIED_SITE;
     }
 
+    /**
+     * A registered Goal is a separate origin from the Mob class hierarchy. Only an
+     * audited terminal call in its actual tick is eligible; the next frame must
+     * be the vanilla WrappedGoal tick dispatch. No arbitrary helper or callback.
+     */
+    static Decision evaluateGoal(List<Rule> rules, Input in) {
+        if (!in.protectedTick) return Decision.OUTSIDE_PROTECTED_TICK;
+        if (!CHANNELS.contains(in.channel)) return Decision.UNSUPPORTED_CHANNEL;
+        if ("ENTITY_SPAWN".equals(in.channel) && !"PROJECTILE_OWNER".equals(in.relation)
+                || "ENTITY_SOUND".equals(in.channel) && !"SAME_ENTITY".equals(in.relation)
+                || "PARTICLE".equals(in.channel) && !"SCOPED_CANDIDATE".equals(in.relation))
+            return Decision.UNPROVEN_OWNER;
+        var candidates = rules.stream().filter(r -> r.channel.equals(in.channel)
+                && r.id.equals(in.id) && r.actor.equals(in.actor) && r.callers.isEmpty()).toList();
+        if (candidates.isEmpty()) return Decision.UNCLASSIFIED_EFFECT;
+        if (candidates.stream().noneMatch(r -> r.fingerprint.equals(in.fingerprint)))
+            return Decision.UNVERIFIED_VERSION;
+        int i = 0;
+        while (i < in.frames.size() && effectHook(in.frames.get(i))) i++;
+        if (i + 1 >= in.frames.size()) return Decision.UNPROVEN_ORIGIN;
+        Frame origin = in.frames.get(i), dispatch = in.frames.get(i + 1);
+        if (!origin.owner.equals(in.actor) || !Set.of("tick", "m_8037_").contains(origin.method)
+                || !goalDispatch(dispatch)) return Decision.UNPROVEN_ORIGIN;
+        return candidates.stream().anyMatch(r -> r.fingerprint.equals(in.fingerprint)
+                && r.method.equals(origin.method) && r.bci == origin.bci)
+                ? Decision.WOULD_SUPPRESS : Decision.UNCLASSIFIED_SITE;
+    }
+
+    private static boolean goalDispatch(Frame frame) {
+        return frame.owner.equals("net.minecraft.world.entity.ai.goal.WrappedGoal")
+                && (Set.of("tick", "m_8037_").contains(frame.method)
+                || frame.method.startsWith("tick$mixinextras$wrapped$")
+                || frame.method.startsWith("m_8037_$mixinextras$wrapped$"));
+    }
+
     /** Independent of the existing movement/particle/projectile suppression predicate. */
     private static boolean matchesCallers(Rule rule, List<Frame> path) {
         if (path.size() <= rule.callers.size()) return false;
