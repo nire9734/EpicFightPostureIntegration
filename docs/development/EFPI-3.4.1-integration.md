@@ -162,3 +162,54 @@ a false result alone.
   motion, particles and posture policies remain unchanged.
 - Live hook application and actual rejection cause still require real-game
   logs. No guard bypass is included in DAMAGE.2.
+
+
+## DAMAGE.3 — reject-boundary evidence and validation gate
+
+Analysis baseline: 0ef035a1a96d28fdce4f9740207f3dd94424c6e6 (integration.6).
+This is a diagnostic/design checkpoint, not a damage behavior change.
+
+- All five inspected EF versions (20.14.17, 20.15.2, 20.15.3, 20.15.4,
+  21.17.3.1) already save the vanilla Entity.invulnerableTime, set it to zero
+  around LivingEntityPatch.attack in AttackAnimation.hurtCollidingEntities,
+  then restore the saved value on normal return. Do not duplicate that
+  operation or assume a vanilla cooldown bypass solves this incident.
+- Survival latest(4).log: 18 observed native strikes across seven task IDs;
+  seven PRE_EVENT_REJECTED and eleven accepted with HP decreases. Five paired
+  phase-0/1 sequences (ticks 447/453, 656/662, 854/860, 1808/1814, 2005/2011)
+  each accepted phase 0 and rejected phase 1 six ticks later; each rejection
+  returned false with zero incoming events and unchanged health. Two final
+  strikes also rejected. An unobserved phase is not classified as rejection.
+  Accepted HP losses with committedLoss=0 remain diagnostically unresolved;
+  do not equate the event amount with actual HP loss.
+- LM 2.2.4 PossessedPaladinEntity.hurt returns false before calling its
+  superclass for anti-cheese, state 26, sleep, configured positive
+  BossInvulnerabilityTime, block, and eligible native parry. The cooldown
+  branch is independent of the DamageSource tags. A successful server-side
+  superclass hurt sets BossInvulnerabilityTime to 10 when its config is
+  enabled and the counter is nonpositive; its native tick decrements it.
+  This strongly fits the six-tick failures but does not identify the exact
+  branch at runtime or explain every final-strike failure.
+- A native pre-event rejection cannot be fixed by modifying subsequent
+  Forge/NeoForge damage events, and arbitrary custom Java hurt predicates
+  cannot be safely bypassed by a universal damage tag. No unconditional
+  super.hurt invocation, force HP write, global immunity reset, arbitrary
+  field reflection, guard/phase reset, duplicate or delayed hit replay.
+  Preserve normal CE tags, modifiers, survival floor, absorption, boss
+  health caps, phase and death processing, third-party event ownership.
+- Next discriminating validation: using the same integration.6 JAR, record
+  the original LM setting labelled `Allow Possesed Paladin Invulnerability
+  Time` (spelling as in the JAR). In a disposable test world, set this
+  one setting false with the game stopped, restart, and repeat the same
+  tachi execution against an awake Paladin on level ground in survival
+  three to five times. Submit latest.log and the prior setting value; then
+  restore it. The existing trace is the comparison baseline if the prior
+  setting was true. If it was already false, report that before testing.
+  The test isolates the enabled custom cooldown, not all guard or phase
+  rejection reasons. It is not a proposed user-facing workaround.
+- Implementation gate: choose a supported generic mechanism only for
+  a demonstrated standard rejection path; verify both loaders and avoid
+  changing normal attacks. If the only demonstrated obstruction is the
+  custom cooldown or native guard, evaluate a narrowly scoped, optional
+  compatibility boundary separately instead of falsely claiming universal
+  coverage. No gameplay code changed at this checkpoint.
