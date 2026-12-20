@@ -765,3 +765,44 @@ Proposed implementation order, subject to user approval:
 
 No new live test required before approval of this proposal. Preserve
 DAMAGE decisions and its separate final regression gates.
+
+
+## EFFECT.3 — shadow-only shared policy (approved)
+
+Integration.10 adds a pure shared policy and a bounded bundled candidate
+rule loader. Exact channel/registry ID, actor class, cached raw-class
+SHA-256, method and original invocation bytecode index are required.
+Exact owner/emitter and direct own-entity call chain to tick dispatch
+gate candidates; no authority to cancel. Explicit outcomes include
+OUTSIDE_PROTECTED_TICK, UNPROVEN_OWNER, UNSUPPORTED_CHANNEL,
+UNCLASSIFIED_EFFECT, UNVERIFIED_VERSION, UNPROVEN_ORIGIN,
+UNCLASSIFIED_SITE and WOULD_SUPPRESS. Existing diagnostic samples gain
+a shadow field; the existing disposition remains unchanged. Tick owner
+was validated on entry, and diagnostics read (do not refresh/release)
+the existing lease. A read-only damage-tracker probe rejects even
+nested/unconfirmed damage invocation scopes. Diagnostic failures retain
+gameplay; no new stack walks outside the existing bounded sampling.
+Exact rule parsing rejects malformed/duplicate rules and caps resource
+size and row count. No optional mod dependencies or reflective access.
+
+Initial candidate data (not cancellation rules): Scylla direct swing
+calls for states 1/2/3/4 (five sites each Forge 3.31/NeoForge 3.33);
+Maledictus direct mace windups for states 1 and 9 (two sites each).
+All 14 rules use audited class bytes and original invocation offsets;
+unknown class bytes or transformed offsets pass rather than guessing.
+Raw class fingerprints cannot establish arbitrary runtime transformations
+are equivalent. No seed particle/spawn rules; the existing LM particle
+and direct projectile suppression is unchanged. Level sound, Goal/helper
+origin, client event, phases and ambiguous/nonstandard owners are not
+promoted at this checkpoint. Diagnostics do not guarantee object-identity
+of arbitrary nested callbacks or a live transformed call-site match.
+Before gameplay cancellation, verify actual shadow outcomes and provenance.
+
+Local finite validation: five portable test methods executed on Java 21
+with Java 17 source/target and isolated JUnit stubs. Tests cover direct
+paths, scope/owner, unknown version and IDs, alternate site, foreign/Goal
+callbacks, incomplete stacks, malformed/duplicate rule parsing and
+bundled resource size. Both loader builds include the new common classes,
+resources and test; full CI and actual runtime mapping verification
+remain pending. No changes to DAMAGE behavior or existing cancellation
+hooks. Existing integration.9 remains appropriate for ongoing DAMAGE.8.

@@ -127,6 +127,8 @@ public final class ExecutionDamageTracker {
     public static boolean observing() { return currentFrame() != null; }
 
     // Diagnostic-only context. No authorizing or revalidation side effects.
+    static boolean diagnosticInvocationActive() { return ACTIVE.get() != null; }
+
     static net.minecraft.world.entity.Mob nativeEffectVictim() {
         Invocation context = ACTIVE.get();
         Frame frame = context == null ? null : context.frame();

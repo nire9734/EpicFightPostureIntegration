@@ -11,6 +11,7 @@ import net.minecraft.world.level.Level;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.util.List;
 import java.util.stream.Collectors;
 
 /** Observes candidate origins, not permission to cancel an effect. Never changes gameplay. */
@@ -18,7 +19,7 @@ public final class ExecutionEffectDiagnostics {
     private static final Logger LOGGER = LoggerFactory.getLogger("EFPI Execution Effects");
     private static final boolean ENABLED = !"false".equalsIgnoreCase(
             System.getProperty("efpi.executionEffectDiagnostics", "true"));
-    private static final StackWalker WALKER = StackWalker.getInstance();
+    private static final StackWalker WALKER = StackWalker.getInstance(StackWalker.Option.RETAIN_CLASS_REFERENCE);
     private static final ExecutionNativeAiScope<Mob> CLIENT_EVENT = new ExecutionNativeAiScope<>();
     private record Context(Mob actor, String scope, ExecutionEffectTrace trace) {}
 
@@ -48,16 +49,29 @@ public final class ExecutionEffectDiagnostics {
         long gameTime = actor.level().getGameTime();
         String key = c.scope() + "|" + channel + "|" + id + "|" + disposition + "|" + relation;
         if (trace.sample(key, gameTime)) {
-            String origin = WALKER.walk(frames -> frames
+            List<ExecutionEffectPolicy.Frame> frames = WALKER.walk(stack -> stack
                     .filter(f -> !f.getClassName().equals(ExecutionEffectDiagnostics.class.getName()))
                     .limit(22)
-                    .map(f -> f.getClassName() + "#" + f.getMethodName() + "@" + f.getByteCodeIndex())
-                    .collect(Collectors.joining(" > ")));
-            if (trace.report(key + "|" + origin)) {
-                LOGGER.info("EFPI EXEC EFFECT task={} side={} target={} targetId={} uuid={} tick={} gameTime={} scope={} channel={} effect={} disposition={} relation={} origin={}",
+                    .map(f -> new ExecutionEffectPolicy.Frame(f.getClassName(), f.getMethodName(),
+                            f.getByteCodeIndex(), f.getDeclaringClass().isAssignableFrom(actor.getClass())))
+                    .toList());
+            String origin = frames.stream()
+                    .map(f -> f.owner() + "#" + f.method() + "@" + f.bci())
+                    .collect(Collectors.joining(" > "));
+            // Tick owner was validated on scope entry, and trace came from the current lease.
+            // Do not call active() again: it may release or refresh gameplay state.
+            boolean tick = "VICTIM_TICK".equals(c.scope()) && ExecutionIndependentActions.scoped(actor)
+                    && !actor.isRemoved() && actor.isAlive()
+                    && !ExecutionDamageTracker.diagnosticInvocationActive() && CLIENT_EVENT.owner() == null;
+            String fingerprint = tick ? ExecutionEffectRules.fingerprint(channel, id, actor.getClass()) : "";
+            var decision = ExecutionEffectPolicy.evaluate(ExecutionEffectRules.rules(),
+                    new ExecutionEffectPolicy.Input(tick, channel, id, relation, actor.getClass().getName(),
+                            fingerprint, frames));
+            if (trace.report(key + "|" + decision + "|" + origin)) {
+                LOGGER.info("EFPI EXEC EFFECT task={} side={} target={} targetId={} uuid={} tick={} gameTime={} scope={} channel={} effect={} disposition={} relation={} shadow={} origin={}",
                         trace.task(), actor.level().isClientSide() ? "client" : "server", actor.getType(),
                         actor.getId(), actor.getUUID(), actor.tickCount, gameTime, c.scope(), channel,
-                        id, disposition, relation, origin);
+                        id, disposition, relation, decision, origin);
             }
         }
         if (trace.limitNotice()) LOGGER.info("EFPI EXEC EFFECT LIMIT task={} side={} targetId={} uuid={} gameTime={}",
