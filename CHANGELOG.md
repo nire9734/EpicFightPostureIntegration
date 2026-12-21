@@ -4,10 +4,10 @@ Each release lists **Added**, **Changed**, **Fixed** and **Removed** items. A **
 
 ## 3.4.1
 
-**Note:** Update the server and clients together. Both editions use the final 3.4.1 version label. Existing settings are retained; the new mob guard-break sound setting defaults to enabled.
+**Note:** Update the server and clients together. Both editions use the final 3.4.1 version label. Existing settings are retained. The client sound-volume slider now also controls EFPI guard-break sounds.
 
 ### Added
-- Mob guard breaks now play Epic Fight's neutralize sound when EFPI confirms the break. Bosses use the boss sound if their entity type is in `forge:bosses` or `c:bosses`, or their Epic Fight patch implements `BossPatch`; other mobs use the normal sound. Disable EFPI's additional sound with `posture.guard_break_sound_enabled = false`. Native neutralize sounds are not canceled.
+- Mob guard breaks now play Epic Fight's neutralize sound when EFPI confirms the break. Bosses use the boss sound if their entity type is in `forge:bosses` or `c:bosses`, or their Epic Fight patch implements `BossPatch`; other mobs use the normal sound. The existing client `sound.execution_sound_volume_multiplier` (default 0.7, 0 = mute) also controls EFPI's additional guard-break sounds; the original Epic Fight neutralize sound is not changed. No server sound setting is added.
 - Operator command `/efpi posture break` (permission level 2+) triggers a supported visible mob's regular guard-break path within 32 blocks, without HP damage.
 - Shared, opt-in execution diagnostics for animation, damage, control, effects and riding: `-Defpi.executionDiagnostics=true`.
 

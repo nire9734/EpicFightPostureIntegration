@@ -23,7 +23,7 @@ public final class PostureClientConfig {
         BUILDER.push("sound");
         EXECUTION_SOUND_VOLUME_MULTIPLIER = BUILDER
                 .comment(
-                        "Volume of execution sound effects.",
+                        "Volume of execution and EFPI guard-break sound effects. (Legacy key retained for existing configs.)",
                         "1.0 = normal, 0.5 = half, 0.0 = muted."
                 )
                 .defineInRange(

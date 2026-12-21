@@ -1,0 +1,20 @@
+{
+  "sfx.guard_break_mobs": {
+    "subtitle": "sfx.neutralize_mobs",
+    "sounds": [
+      {
+        "name": "epicfight:sfx.neutralize_mobs",
+        "type": "event"
+      }
+    ]
+  },
+  "sfx.guard_break_bosses": {
+    "subtitle": "sfx.neutralize_bosses",
+    "sounds": [
+      {
+        "name": "epicfight:sfx.neutralize_bosses",
+        "type": "event"
+      }
+    ]
+  }
+}

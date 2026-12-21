@@ -64,7 +64,7 @@ public final class NeoForgePostureServerEvents {
                 event -> HookGuard.run("tick", () -> onTick(event)));
         NeoForge.EVENT_BUS.addListener(ServerTickEvent.Post.class,
                 event -> HookGuard.run("guard break sound flush", () -> GuardBreakSounds.flush(
-                        event.getServer(), NeoForgeServerSettings.acceptedFlag("GUARD_BREAK_SOUND_ENABLED"))));
+                        event.getServer())));
         NeoForge.EVENT_BUS.addListener(ServerStoppedEvent.class,
                 event -> GuardBreakSounds.clear(event.getServer()));
         NeoForge.EVENT_BUS.addListener(RegisterCommandsEvent.class,
@@ -439,8 +439,7 @@ public final class NeoForgePostureServerEvents {
         public void guardBreakConfirmed(LivingEntity entity, Object generation) {
             ExecutionVictimProtection.guardBreakConfirmed(entity, generation,
                     ENGINE::ownsGuardBreakGeneration, ENGINE::guardBreakControlSample);
-            if (NeoForgeServerSettings.acceptedFlag("GUARD_BREAK_SOUND_ENABLED"))
-                HookGuard.run("guard break sound confirmation", () -> GuardBreakSounds.confirmed(entity, getPatch(entity)));
+            HookGuard.run("guard break sound confirmation", () -> GuardBreakSounds.confirmed(entity, getPatch(entity)));
         }
 
         @Override

@@ -51,6 +51,13 @@ with zipfile.ZipFile(jar) as z:
                 "GuardBreakSoundBatch", "GuardBreakSounds"):
         assert "dev/nire9734/epicfightposture/" + cls + ".class" in names, cls
     print("3.4.1 control classes and six attack rule resources packaged")
+    sound_path = "assets/epicfight_posture_integration/sounds.json"
+    sounds = json.loads(z.read(sound_path))
+    for kind in ("mobs", "bosses"):
+        alias = sounds["sfx.guard_break_" + kind]
+        assert alias["sounds"] == [{"name": "epicfight:sfx.neutralize_" + kind, "type": "event"}]
+    assert not any(n.startswith("assets/epicfight_posture_integration/sounds/") for n in names), "unexpected bundled audio"
+    print("EFPI guard-break sound aliases packaged; no audio copied")
     assert "GuardBreakSoundObservationMixin" in mixins
     assert "ExecutionYawProtectionMixin" in mixins
     assert "dev/nire9734/epicfightposture/ExecutionYawLease.class" in names

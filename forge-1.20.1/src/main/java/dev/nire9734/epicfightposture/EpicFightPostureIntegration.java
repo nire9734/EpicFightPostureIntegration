@@ -6,6 +6,10 @@ import dev.nire9734.epicfightposture.compat.humanoid.VanillaHumanoidCompat;
 import dev.nire9734.epicfightposture.network.BridgeNetwork;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.fml.ModLoadingContext;
+import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
+import net.minecraftforge.registries.DeferredRegister;
+import net.minecraftforge.registries.ForgeRegistries;
+import net.minecraft.sounds.SoundEvent;
 import net.minecraftforge.fml.config.ModConfig;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.loading.FMLEnvironment;
@@ -19,10 +23,16 @@ import java.nio.file.Path;
 @Mod(EpicFightPostureIntegration.MODID)
 public final class EpicFightPostureIntegration {
     public static final String MODID = "epicfight_posture_integration";
+    private static final DeferredRegister<SoundEvent> SOUNDS = DeferredRegister.create(ForgeRegistries.SOUND_EVENTS, MODID);
+    static {
+        SOUNDS.register(GuardBreakSounds.NORMAL_PATH, () -> SoundEvent.createVariableRangeEvent(GuardBreakSounds.FALLBACK_NORMAL));
+        SOUNDS.register(GuardBreakSounds.BOSS_PATH, () -> SoundEvent.createVariableRangeEvent(GuardBreakSounds.FALLBACK_BOSS));
+    }
     private static final Logger LOGGER = LogUtils.getLogger();
 
     public EpicFightPostureIntegration() {
         ModLoadingContext context = ModLoadingContext.get();
+        SOUNDS.register(FMLJavaModLoadingContext.get().getModEventBus());
         prepareConfigDirectory();
 
         // EFPI server policy is installation/server-global rather than per-world.

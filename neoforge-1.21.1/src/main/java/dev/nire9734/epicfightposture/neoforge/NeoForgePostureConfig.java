@@ -19,7 +19,6 @@ public final class NeoForgePostureConfig {
 
     public static final ModConfigSpec.DoubleValue ATTACK_POSTURE_DAMAGE_MULTIPLIER;
     public static final ModConfigSpec.DoubleValue PARRY_POSTURE_DAMAGE_MULTIPLIER;
-    public static final ModConfigSpec.BooleanValue GUARD_BREAK_SOUND_ENABLED;
     public static final ModConfigSpec.BooleanValue GUARD_POSTURE_DAMAGE_ENABLED;
     public static final ModConfigSpec.DoubleValue GUARD_POSTURE_DAMAGE_MULTIPLIER;
     public static final ModConfigSpec.DoubleValue PROJECTILE_DEFENSE_POSTURE_MULTIPLIER;
@@ -62,9 +61,6 @@ public final class NeoForgePostureConfig {
         PARRY_POSTURE_DAMAGE_MULTIPLIER = builder
                 .comment(PostureConfigDescriptions.PARRY_MULTIPLIER)
                 .defineInRange("parry_posture_damage_multiplier", 1.0D, 0.0D, 100.0D);
-        GUARD_BREAK_SOUND_ENABLED = builder
-                .comment(PostureConfigDescriptions.GUARD_BREAK_SOUND_ENABLED)
-                .define("guard_break_sound_enabled", true);
         GUARD_POSTURE_DAMAGE_ENABLED = builder
                 .comment(PostureConfigDescriptions.GUARD_ENABLED)
                 .define("guard_posture_damage_enabled", true);

@@ -74,7 +74,7 @@ public final class CommonEvents {
     public static void onGuardBreakSoundTick(TickEvent.ServerTickEvent event) {
         if (event.phase == TickEvent.Phase.END)
             HookGuard.run("guard break sound flush", () -> GuardBreakSounds.flush(
-                    event.getServer(), PostureServerConfig.acceptedFlag("GUARD_BREAK_SOUND_ENABLED")));
+                    event.getServer()));
     }
 
     @SubscribeEvent

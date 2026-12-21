@@ -513,8 +513,7 @@ public final class PostureManager {
         public void guardBreakConfirmed(LivingEntity entity, Object generation) {
             ExecutionVictimProtection.guardBreakConfirmed(entity, generation,
                     ENGINE::ownsGuardBreakGeneration, ENGINE::guardBreakControlSample);
-            if (PostureServerConfig.acceptedFlag("GUARD_BREAK_SOUND_ENABLED"))
-                HookGuard.run("guard break sound confirmation", () -> GuardBreakSounds.confirmed(entity, getPatch(entity)));
+            HookGuard.run("guard break sound confirmation", () -> GuardBreakSounds.confirmed(entity, getPatch(entity)));
         }
 
         @Override

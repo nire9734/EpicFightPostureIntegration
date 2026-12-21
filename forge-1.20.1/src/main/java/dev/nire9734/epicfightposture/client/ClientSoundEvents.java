@@ -1,5 +1,6 @@
 package dev.nire9734.epicfightposture.client;
 
+import dev.nire9734.epicfightposture.GuardBreakSounds;
 import dev.nire9734.epicfightposture.EpicFightPostureIntegration;
 import dev.nire9734.epicfightposture.PostureClientConfig;
 import net.minecraft.core.Holder;
@@ -11,7 +12,7 @@ import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.registries.ForgeRegistries;
 
-/** Applies the local user's execution-volume preference without changing server behavior. */
+/** Applies the local user's EFPI sound-volume preference without changing server behavior. */
 @Mod.EventBusSubscriber(
         modid = EpicFightPostureIntegration.MODID,
         bus = Mod.EventBusSubscriber.Bus.FORGE,
@@ -46,7 +47,8 @@ public final class ClientSoundEvents {
         }
 
         ResourceLocation soundId = ForgeRegistries.SOUND_EVENTS.getKey(sound.value());
-        if (!CE_EXECUTION_1.equals(soundId) && !CE_EXECUTION_2.equals(soundId)) {
+        if (!CE_EXECUTION_1.equals(soundId) && !CE_EXECUTION_2.equals(soundId)
+                && !GuardBreakSounds.isFallbackSound(soundId)) {
             return;
         }
 

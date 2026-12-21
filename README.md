@@ -157,7 +157,6 @@ To capture a new model, start the client with `-Defpi.rigFixtureDirectory=<folde
 | --- | --- | --- |
 | `posture.attack_posture_damage_multiplier` | 1.0 | Posture damage from attacks |
 | `posture.parry_posture_damage_multiplier` | 1.0 | Posture damage from parries |
-| `posture.guard_break_sound_enabled` | true | Play the matching Epic Fight mob/boss neutralize SE for confirmed EFPI PvE breaks unless native EF already played it in the same server-tick batch |
 | `posture.guard_posture_damage_enabled` | true | Paid normal guards and Impact Guard damage the attacker's Posture, with any weapon |
 | `posture.guard_posture_damage_multiplier` | 0.25 | Normal guard damage relative to a parry |
 | `posture.projectile_defense_posture_multiplier` | 0.0 | Parry/guard damage against projectiles, relative to melee |
@@ -192,7 +191,7 @@ Existing `server.toml` values are preserved when updating. To adopt the 3.4.0 Pv
 
 The TOML comments come from `PostureConfigDescriptions`, shared by both loaders.
 
-**Client** – `config/epicfight_posture_integration/client.toml`: `hud.mob_health_bar_visibility` (`ALWAYS`, `DAMAGED_ONLY`, `HIDDEN`) and `sound.execution_sound_volume_multiplier`. Both can also be changed from the in-game config screen.
+**Client** – `config/epicfight_posture_integration/client.toml`: `hud.mob_health_bar_visibility` (`ALWAYS`, `DAMAGED_ONLY`, `HIDDEN`) and `sound.execution_sound_volume_multiplier` (default 0.7, range 0–1, 0 = mute; controls CE execution sounds and EFPI-added guard-break sounds, not native Epic Fight neutralize sounds). Both can also be changed from the in-game config screen. The existing sound key is retained to preserve saved values; there is no server sound setting.
 
 ## Releasing
 

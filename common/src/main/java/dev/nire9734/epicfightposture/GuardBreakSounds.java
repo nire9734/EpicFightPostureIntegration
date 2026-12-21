@@ -18,6 +18,16 @@ import yesman.epicfight.world.capabilities.entitypatch.boss.BossPatch;
 public final class GuardBreakSounds {
     private static final ResourceLocation NORMAL = ResourceLocation.fromNamespaceAndPath("epicfight", "sfx.neutralize_mobs");
     private static final ResourceLocation BOSS = ResourceLocation.fromNamespaceAndPath("epicfight", "sfx.neutralize_bosses");
+    // Separate IDs reference Epic Fight's sound assets without modifying native EF playback volume.
+    public static final String NORMAL_PATH = "sfx.guard_break_mobs";
+    public static final String BOSS_PATH = "sfx.guard_break_bosses";
+    public static final ResourceLocation FALLBACK_NORMAL = ResourceLocation.fromNamespaceAndPath("epicfight_posture_integration", NORMAL_PATH);
+    public static final ResourceLocation FALLBACK_BOSS = ResourceLocation.fromNamespaceAndPath("epicfight_posture_integration", BOSS_PATH);
+
+    public static boolean isFallbackSound(ResourceLocation id) {
+        return FALLBACK_NORMAL.equals(id) || FALLBACK_BOSS.equals(id);
+    }
+
     private static final TagKey<EntityType<?>> FORGE_BOSSES = TagKey.create(Registries.ENTITY_TYPE,
             ResourceLocation.fromNamespaceAndPath("forge", "bosses"));
     private static final TagKey<EntityType<?>> COMMON_BOSSES = TagKey.create(Registries.ENTITY_TYPE,
@@ -50,13 +60,13 @@ public final class GuardBreakSounds {
         batch(level.getServer()).observeNative(entity);
     }
 
-    public static void flush(MinecraftServer server, boolean enabled) {
+    public static void flush(MinecraftServer server) {
         GuardBreakSoundBatch<LivingEntity> batch = remove(server);
-        if (batch == null || !enabled) return;
+        if (batch == null) return;
         batch.drain().forEach((entity, boss) -> HookGuard.run("guard break sound playback", () -> {
             if (!entity.isAlive() || entity.isRemoved() || !(entity.level() instanceof ServerLevel level)
                     || level.getServer() != server) return;
-            ResourceLocation id = boss ? BOSS : NORMAL;
+            ResourceLocation id = boss ? FALLBACK_BOSS : FALLBACK_NORMAL;
             BuiltInRegistries.SOUND_EVENT.getOptional(id).ifPresent(sound ->
                     level.playSound(null, entity.getX(), entity.getY(), entity.getZ(),
                             sound, entity.getSoundSource(), 3.0F, 1.0F));

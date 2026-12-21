@@ -1,6 +1,10 @@
 package dev.nire9734.epicfightposture.neoforge;
 
 import dev.nire9734.epicfightposture.ExecutionRange;
+import dev.nire9734.epicfightposture.GuardBreakSounds;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.sounds.SoundEvent;
+import net.neoforged.neoforge.registries.DeferredRegister;
 import org.slf4j.Logger;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.fml.loading.FMLEnvironment;
@@ -25,9 +29,15 @@ import java.nio.file.Path;
 @Mod(EpicFightPostureNeoForge.MODID)
 public final class EpicFightPostureNeoForge {
     public static final String MODID = "epicfight_posture_integration";
+    private static final DeferredRegister<SoundEvent> SOUNDS = DeferredRegister.create(Registries.SOUND_EVENT, MODID);
+    static {
+        SOUNDS.register(GuardBreakSounds.NORMAL_PATH, () -> SoundEvent.createVariableRangeEvent(GuardBreakSounds.FALLBACK_NORMAL));
+        SOUNDS.register(GuardBreakSounds.BOSS_PATH, () -> SoundEvent.createVariableRangeEvent(GuardBreakSounds.FALLBACK_BOSS));
+    }
     private static final Logger LOGGER = LogUtils.getLogger();
 
     public EpicFightPostureNeoForge(IEventBus modBus, ModContainer modContainer) {
+        SOUNDS.register(modBus);
         prepareConfigDirectory();
         modContainer.registerConfig(ModConfig.Type.COMMON, NeoForgePostureConfig.SPEC,
                 MODID + "/server.toml");
