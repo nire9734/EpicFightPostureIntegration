@@ -3,6 +3,7 @@ package dev.nire9734.epicfightposture.animation.registry;
 import dev.nire9734.epicfightposture.PostureExecutionEligibility;
 import dev.nire9734.epicfightposture.animation.GolemAnimations;
 import net.shelmarow.combat_evolution.execution.ExecutionTypeManager;
+import net.minecraft.core.registries.BuiltInRegistries;
 import yesman.epicfight.api.animation.AnimationManager;
 import yesman.epicfight.api.animation.Joint;
 import yesman.epicfight.api.animation.types.StaticAnimation;
@@ -14,13 +15,15 @@ import yesman.epicfight.world.damagesource.StunType;
 
 import java.util.*;
 
-/** Read-only server inventory. No clip loading, patch replacement, probing playback or CE callbacks. */
+/** Read-only server inventory. Clip loading is limited to explicit discovery; no playback or additional CE callbacks. */
 public final class RuntimeAnimationRegistry {
     private static long generation;
     private static AnimationAssetRegistry registry = new AnimationAssetRegistry(0);
     private static final Map<Armature, SkeletonProfile> skeletonCache = new WeakHashMap<>();
     private static final Set<LivingEntityPatch<?>> observed = Collections.newSetFromMap(new WeakHashMap<>());
     private static boolean active;
+    private static AnimationCandidateIndex candidateIndex;
+    private static long indexRevision = -1;
 
     private RuntimeAnimationRegistry() {}
 
@@ -31,6 +34,8 @@ public final class RuntimeAnimationRegistry {
         registry = new AnimationAssetRegistry(++generation);
         skeletonCache.clear();
         observed.clear();
+        candidateIndex = null;
+        indexRevision = -1;
     }
 
     /** Called after EF and CE server loading / datapack reload. */
@@ -121,6 +126,99 @@ public final class RuntimeAnimationRegistry {
                     new AnimationAssetRegistry.Source(entityId, patch.getClass().getName(), shape.fingerprint())))
                 registry.reject();
         } catch (RuntimeException | LinkageError failure) { registry.reject(); }
+    }
+
+    /** Observe only an actual CE resolver return in a player-initiated action.
+     * No extra callback invocation, no mutation, and no synthetic registered type ID.
+     * Unregistered/ambiguous dynamic types remain observations, never reusable bindings.
+     */
+    public static synchronized void observeResolvedPair(AnimationAssetRegistry.Action action,
+            LivingEntityPatch<?> executor, LivingEntityPatch<?> target, ExecutionTypeManager.Type type) {
+        if (!active || type == null || !registry.observationCapacity()) return;
+        try {
+            if (!serverPatch(executor) || !serverPatch(target)) return;
+            var attack = type.executionAnimation();
+            var victim = type.executedAnimation();
+            if (attack == null || victim == null || attack.isEmpty() || victim.isEmpty()
+                    || attack.registryName() == null || victim.registryName() == null) return;
+            // Only globally registered accessors can become inventory entries.
+            var manager = AnimationManager.getInstance();
+            if (manager.byKey(attack.registryName()) != attack || manager.byKey(victim.registryName()) != victim) return;
+            var ap = profile(executor.getArmature());
+            var vp = profile(target.getArmature());
+            var attackArmature = attack.get().getArmature();
+            var victimArmature = victim.get().getArmature();
+            if (attackArmature == null || attackArmature.isEmpty() || victimArmature == null || victimArmature.isEmpty()
+                    || !ap.fingerprint().equals(profile(attackArmature.get()).fingerprint())
+                    || !vp.fingerprint().equals(profile(victimArmature.get()).fingerprint())) return;
+            var offset = type.offset();
+            if (offset == null || !collect(attack) || !collect(victim)) return;
+            registry.addObservedPair(new AnimationAssetRegistry.ObservedPair(action, attack.registryName().toString(),
+                    victim.registryName().toString(), offset.x, offset.y, offset.z, type.rotationOffset(), type.totalTick(),
+                    source(executor,ap), source(target,vp)));
+        } catch (RuntimeException | LinkageError failure) { registry.reject(); }
+    }
+
+    private static boolean serverPatch(LivingEntityPatch<?> patch) {
+        return patch != null && patch.getOriginal() != null && !patch.getOriginal().level().isClientSide;
+    }
+    private static AnimationAssetRegistry.Source source(LivingEntityPatch<?> patch, SkeletonProfile shape) {
+        return new AnimationAssetRegistry.Source(BuiltInRegistries.ENTITY_TYPE.getKey(patch.getOriginal().getType()).toString(),
+                patch.getClass().getName(), shape.fingerprint());
+    }
+
+    /** Explicit on-demand discovery, not called by gameplay yet. No eligibility or playback change. */
+    public static synchronized Optional<AnimationCandidateIndex.Search> discover(LivingEntityPatch<?> target,
+            LivingEntityPatch<?> executor) {
+        if (!active) return Optional.empty();
+        try {
+            if (!serverPatch(target) || (executor != null && !serverPatch(executor))) return Optional.empty();
+            var shape = profile(target.getArmature());
+            var attacker = executor == null ? null : profile(executor.getArmature());
+            long revision = registry.revision();
+            if (candidateIndex == null || indexRevision != revision) {
+                candidateIndex = new AnimationCandidateIndex(registry.snapshot(), RuntimeAnimationRegistry::readClip);
+                indexRevision = revision;
+            }
+            return Optional.of(candidateIndex.search(shape, attacker, source(target,shape)));
+        } catch (RuntimeException | LinkageError failure) { return Optional.empty(); }
+    }
+
+    private static ClipRequirements readClip(AnimationAssetRegistry.Asset asset) {
+        var accessor = AnimationManager.getInstance().byKey(asset.id());
+        if (accessor == null || accessor.isEmpty() || accessor.registryName() == null
+                || !accessor.registryName().toString().equals(asset.id()))
+            return ClipRequirements.unavailable("animation not registered");
+        var animation = accessor.get();
+        if (animation == null || animation.isInvalid() || animation.getArmature() == null
+                || animation.getArmature().isEmpty()
+                || !profile(animation.getArmature().get()).fingerprint().equals(asset.skeleton())
+                || !animation.getClass().getName().equals(asset.animationClass()))
+            return ClipRequirements.invalid("asset changed or incompatible");
+        // EF may lazily load here. Only shortlisted clips, only explicit server discovery.
+        var clip = animation.getAnimationClip();
+        if (clip == null || clip.getJointTransforms().isEmpty())
+            return ClipRequirements.unavailable("no inspectable clip tracks");
+        double duration = clip.getClipTime();
+        if (!Double.isFinite(duration) || duration <= 0)
+            return ClipRequirements.invalid("invalid clip duration");
+        if (clip.getJointTransforms().size() > 512) return ClipRequirements.unavailable("track inspection budget exceeded");
+        long frameCount = 0;
+        for (var entry : clip.getJointTransforms().entrySet()) {
+            if (entry.getKey() == null || entry.getKey().isBlank() || entry.getValue() == null)
+                return ClipRequirements.invalid("invalid track");
+            var frames = entry.getValue().getKeyframes();
+            if (frames == null || frames.length == 0) return ClipRequirements.invalid("empty track");
+            frameCount += frames.length;
+            if (frameCount > 200_000) return ClipRequirements.unavailable("keyframe inspection budget exceeded");
+            float previous = -Float.MAX_VALUE;
+            for (var frame : frames) {
+                if (frame == null || frame.transform() == null || !Float.isFinite(frame.time()) || frame.time() < previous)
+                    return ClipRequirements.invalid("invalid keyframe times");
+                previous = frame.time();
+            }
+        }
+        return ClipRequirements.available(clip.getJointTransforms().keySet(), duration);
     }
 
     private static SkeletonProfile profile(Armature armature) {

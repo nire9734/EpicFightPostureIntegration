@@ -20,6 +20,8 @@ import net.minecraft.world.phys.Vec3;
 import net.shelmarow.combat_evolution.execution.ExecutionHandler;
 import net.shelmarow.combat_evolution.execution.ExecutionTypeManager;
 import dev.nire9734.epicfightposture.AssassinationDiagnostics;
+import dev.nire9734.epicfightposture.animation.registry.AnimationAssetRegistry;
+import dev.nire9734.epicfightposture.animation.registry.RuntimeAnimationRegistry;
 import dev.nire9734.epicfightposture.compat.AssassinationTargetTolerance;
 import net.minecraft.world.phys.HitResult;
 import dev.nire9734.epicfightposture.neoforge.compat.NeoForgeAutoCompatibility;
@@ -259,6 +261,34 @@ public abstract class NeoForgeExecutionRangeMixin {
         ExecutionTypeManager.Type replacement =
                 GolemExecutionSupport.categoryCandidate(observedCategory.get(), executor, target, selected);
         if (replacement != selected) cir.setReturnValue(replacement);
+    }
+
+    // Observe actual native resolver results only on player-initiated attempts.
+    // These hooks never select/replace a Type nor invoke a resolver an additional time.
+    @WrapOperation(method = "tryExecute", at = @At(value = "INVOKE",
+            target = "Lnet/shelmarow/combat_evolution/execution/ExecutionHandler;getExecutionType(Lyesman/epicfight/world/capabilities/entitypatch/LivingEntityPatch;Lyesman/epicfight/world/capabilities/entitypatch/LivingEntityPatch;)Lnet/shelmarow/combat_evolution/execution/ExecutionTypeManager$Type;"), require = 0)
+    private static ExecutionTypeManager.Type efpi$observeNormalPair(LivingEntityPatch<?> executor, LivingEntityPatch<?> target,
+            Operation<ExecutionTypeManager.Type> original) {
+        var type = original.call(executor, target);
+        try {
+            RuntimeAnimationRegistry.observeResolvedPair(AnimationAssetRegistry.Action.EXECUTION, executor, target, type);
+        } catch (RuntimeException | LinkageError ignored) {
+            // Optional observation must never change CE's selected result.
+        }
+        return type;
+    }
+
+    @WrapOperation(method = "tryAssassinate", at = @At(value = "INVOKE",
+            target = "Lnet/shelmarow/combat_evolution/execution/ExecutionTypeManager;getAssassinationType(Lyesman/epicfight/world/capabilities/entitypatch/LivingEntityPatch;Lyesman/epicfight/world/capabilities/entitypatch/LivingEntityPatch;)Lnet/shelmarow/combat_evolution/execution/ExecutionTypeManager$Type;"), require = 0)
+    private static ExecutionTypeManager.Type efpi$observeRearPair(LivingEntityPatch<?> executor, LivingEntityPatch<?> target,
+            Operation<ExecutionTypeManager.Type> original) {
+        var type = original.call(executor, target);
+        try {
+            RuntimeAnimationRegistry.observeResolvedPair(AnimationAssetRegistry.Action.ASSASSINATION, executor, target, type);
+        } catch (RuntimeException | LinkageError ignored) {
+            // Optional observation must never change CE's selected result.
+        }
+        return type;
     }
 
     // Native start event and placement checks have already passed here.
