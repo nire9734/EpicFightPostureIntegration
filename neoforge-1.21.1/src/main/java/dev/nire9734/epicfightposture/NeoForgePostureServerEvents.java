@@ -1,5 +1,7 @@
 package dev.nire9734.epicfightposture;
 
+import dev.nire9734.epicfightposture.animation.registry.RuntimeAnimationRegistry;
+
 import com.mojang.logging.LogUtils;
 import dev.nire9734.epicfightposture.neoforge.NeoForgePostureConfig;
 import dev.nire9734.epicfightposture.neoforge.NeoForgePostureCoverage;
@@ -175,6 +177,12 @@ public final class NeoForgePostureServerEvents {
 
     private static boolean hasDistinctNeutralize(LivingEntityPatch<?> patch) {
         if (patch == null) return false;
+        try {
+            if (patch.getOriginal() != null) RuntimeAnimationRegistry.observePatch(patch, !patch.uninitialized(),
+                    entityTypeId(patch.getOriginal()).toString());
+        } catch (RuntimeException | LinkageError ignored) {
+            // Inventory observation must not change the fallback.
+        }
         NeoForgeMissingHumanoidNeutralize.installIfNeeded(patch);
         return PostureExecutionEligibility.hasDistinctNeutralize(patch);
     }
@@ -276,6 +284,11 @@ public final class NeoForgePostureServerEvents {
                 exclusion = PostureExecutionEligibility.Reason.CE_OWNED_PATCH;
             }
             try {
+                try {
+                    if (patch != null) RuntimeAnimationRegistry.observePatch(patch, !patch.uninitialized(), entityTypeId(mob).toString());
+                } catch (RuntimeException | LinkageError ignored) {
+                    // Inventory observation must not change eligibility.
+                }
                 if (exclusion == null && patch != null) {
                     NeoForgeMissingHumanoidNeutralize.installIfNeeded(patch);
                 }

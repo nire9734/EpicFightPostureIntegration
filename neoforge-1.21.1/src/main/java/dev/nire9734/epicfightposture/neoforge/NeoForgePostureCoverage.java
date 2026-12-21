@@ -1,6 +1,7 @@
 package dev.nire9734.epicfightposture.neoforge;
 
 import com.mojang.logging.LogUtils;
+import dev.nire9734.epicfightposture.animation.registry.RuntimeAnimationRegistry;
 import dev.nire9734.epicfightposture.PostureCoverageReport;
 import dev.nire9734.epicfightposture.PostureExecutionEligibility;
 import dev.nire9734.epicfightposture.compat.humanoid.RendererDiscoveryReportProcessor;
@@ -12,6 +13,7 @@ import net.neoforged.api.distmarker.Dist;
 import net.neoforged.fml.loading.FMLEnvironment;
 import net.neoforged.fml.loading.FMLPaths;
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.OnDatapackSyncEvent;
 import net.neoforged.neoforge.event.server.ServerStartedEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
@@ -35,6 +37,7 @@ public final class NeoForgePostureCoverage {
         NeoForge.EVENT_BUS.addListener(NeoForgePostureCoverage::onServerStarted);
         NeoForge.EVENT_BUS.addListener(NeoForgePostureCoverage::onServerTick);
         NeoForge.EVENT_BUS.addListener(NeoForgePostureCoverage::onServerStopped);
+        NeoForge.EVENT_BUS.addListener(NeoForgePostureCoverage::onDatapackSync);
     }
 
     public static void observe(LivingEntity entity, LivingEntityPatch<?> patch,
@@ -72,6 +75,7 @@ public final class NeoForgePostureCoverage {
     }
 
     private static void onServerStarted(ServerStartedEvent event) {
+        rebuildAnimationInventory();
         REPORT.reset();
         REPORT.registerEntityIds(BuiltInRegistries.ENTITY_TYPE.keySet().stream()
                 .map(ResourceLocation::toString).toList());
@@ -93,8 +97,21 @@ public final class NeoForgePostureCoverage {
     }
 
     private static void onServerStopped(ServerStoppedEvent event) {
+        RuntimeAnimationRegistry.clear();
         flush(true);
         REPORT.reset();
+    }
+
+    private static void onDatapackSync(OnDatapackSyncEvent event) {
+        if (event.getPlayer() == null) rebuildAnimationInventory();
+    }
+
+    private static void rebuildAnimationInventory() {
+        RuntimeAnimationRegistry.rebuild();
+        var inventory = RuntimeAnimationRegistry.snapshot();
+        LOGGER.info("EFPI animation inventory: generation={}, skeletons={}, assets={}, roles={}, pairs={}, rejected={}, complete={}",
+                inventory.generation(), inventory.skeletons().size(), inventory.assets().size(),
+                inventory.roles().size(), inventory.pairs().size(), inventory.rejected(), inventory.inventoryComplete());
     }
 
     private static void flush(boolean force) {

@@ -1,5 +1,7 @@
 package dev.nire9734.epicfightposture;
 
+import dev.nire9734.epicfightposture.animation.registry.RuntimeAnimationRegistry;
+
 import com.mojang.logging.LogUtils;
 import dev.nire9734.epicfightposture.compat.humanoid.MissingHumanoidNeutralize;
 import dev.nire9734.epicfightposture.compat.humanoid.LightweightHumanoidPatch;
@@ -226,6 +228,12 @@ public final class PostureManager {
         // Repair the Epic Fight datapack provider before testing eligibility.
         // The provider, not a return-value Mixin, is the canonical source read
         // by applyStun and Combat Evolution.
+        try {
+            if (patch.getOriginal() != null) RuntimeAnimationRegistry.observePatch(patch, patch.isInitialized(),
+                    entityTypeId(patch.getOriginal()).toString());
+        } catch (RuntimeException | LinkageError ignored) {
+            // Inventory observation must not change the fallback.
+        }
         MissingHumanoidNeutralize.installIfNeeded(patch);
         return PostureExecutionEligibility.hasDistinctNeutralize(patch);
     }
@@ -346,6 +354,11 @@ public final class PostureManager {
                 exclusion = PostureExecutionEligibility.Reason.CE_OWNED_PATCH;
             }
             try {
+                try {
+                    if (targetPatch != null) RuntimeAnimationRegistry.observePatch(targetPatch, targetPatch.isInitialized(), entityTypeId(entity).toString());
+                } catch (RuntimeException | LinkageError ignored) {
+                    // Inventory observation must not change eligibility.
+                }
                 if (exclusion == null && targetPatch != null) {
                     MissingHumanoidNeutralize.installIfNeeded(targetPatch);
                 }
