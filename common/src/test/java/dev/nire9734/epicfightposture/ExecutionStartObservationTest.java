@@ -183,5 +183,25 @@ class ExecutionStartObservationTest {
         });
         assertFalse(ExecutionStartObservation.registeredHere(outer, "a"));
     }
+    @Test void preStartRunsOnceBeforeNativePlaybackOnlyForNewAdoption() {
+        Object first = new Object(), duplicate = new Object();
+        AtomicInteger before = new AtomicInteger();
+        ExecutionStartObservation.register(first, () -> {
+            insert("ride", first);
+            ExecutionStartObservation.start(first, () -> {
+                assertEquals(1, before.get());
+                ExecutionStartObservation.start(first, () -> playback(first), () -> {}, () -> {}, before::incrementAndGet);
+                playback(first);
+            }, effects::incrementAndGet, () -> {}, before::incrementAndGet);
+        });
+        ExecutionStartObservation.register(duplicate, () -> {
+            insert("ride", duplicate);
+            ExecutionStartObservation.start(duplicate, () -> playback(duplicate),
+                    effects::incrementAndGet, () -> {}, before::incrementAndGet);
+        });
+        ExecutionStartObservation.start(new Object(), () -> {}, () -> {}, () -> {}, before::incrementAndGet);
+        assertEquals(1, before.get());
+    }
 }
+
 

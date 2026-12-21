@@ -3,6 +3,7 @@ package dev.nire9734.epicfightposture.mixin;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import dev.nire9734.epicfightposture.ExecutionStartObservation;
+import dev.nire9734.epicfightposture.ExecutionRideSafety;
 import dev.nire9734.epicfightposture.ExecutionTaskState;
 import dev.nire9734.epicfightposture.ExecutionVictimProtection;
 import dev.nire9734.epicfightposture.ExecutionYawProtection;
@@ -50,7 +51,7 @@ public abstract class ExecutionTaskStartMixin implements ExecutionTaskState.Task
                 () -> HookGuard.run("failed execution start", () -> {
                     ExecutionTaskState.trace(task, "START_FAILED");
                     PostureManager.onExecutionStartFailed(target);
-                }));
+                }), () -> ExecutionRideSafety.beforePlacement(executor, target));
     }
 
     @Inject(method = "onFinish", at = @At("HEAD"))
@@ -79,3 +80,4 @@ public abstract class ExecutionTaskStartMixin implements ExecutionTaskState.Task
         ExecutionStartObservation.playbackReturned(this, 1);
     }
 }
+

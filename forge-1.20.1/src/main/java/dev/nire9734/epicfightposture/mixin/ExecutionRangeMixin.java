@@ -1,6 +1,7 @@
 package dev.nire9734.epicfightposture.mixin;
 
 import dev.nire9734.epicfightposture.ExecutionRange;
+import dev.nire9734.epicfightposture.ExecutionRideSafety;
 import dev.nire9734.epicfightposture.compat.golem.GolemExecutionSupport;
 import dev.nire9734.epicfightposture.compat.golem.GolemExecutionDiagnostics;
 import dev.nire9734.epicfightposture.compat.golem.GolemCategoryFallbackPolicy;
@@ -296,6 +297,25 @@ public abstract class ExecutionRangeMixin {
         if (replacement != selected) cir.setReturnValue(replacement);
     }
 
+    // Native start event and placement checks have already passed here.
+    // Stop behavior exactly as CE requested, then dismount before its teleport.
+    @WrapOperation(method = {"tryExecute", "tryAssassinate"},
+            at = @At(value = "INVOKE", target = "Lnet/shelmarow/combat_evolution/ai/util/BehaviorUtils;stopCurrentBehavior(Lnet/minecraft/world/entity/LivingEntity;)V"), require = 0)
+    private static void efpi$dismountBeforePlacement(LivingEntity target, Operation<Void> original,
+            @Local(argsOnly = true) ServerPlayer executor) {
+        original.call(target);
+        ExecutionRideSafety.beforePlacement(executor, target);
+    }
+
+    @WrapOperation(method = {"entityForceExecute(Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/world/entity/LivingEntity;Z)Z",
+            "entityForceExecute(Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/world/entity/LivingEntity;ZLnet/shelmarow/combat_evolution/execution/ExecutionTypeManager$Type;)Z"},
+            at = @At(value = "INVOKE", target = "Lnet/shelmarow/combat_evolution/ai/util/BehaviorUtils;stopCurrentBehavior(Lnet/minecraft/world/entity/LivingEntity;)V"), require = 0)
+    private static void efpi$dismountBeforeForcedPlacement(LivingEntity target, Operation<Void> original,
+            @Local(argsOnly = true, ordinal = 0) LivingEntity executor) {
+        original.call(target);
+        ExecutionRideSafety.beforePlacement(executor, target);
+    }
+
     // Both observed CE versions pass the final Type's offset into this call.
     // Do not reconstruct the Type: addon metadata and dedicated types stay intact.
     @WrapOperation(method = {"tryExecute", "tryAssassinate"},
@@ -347,3 +367,4 @@ public abstract class ExecutionRangeMixin {
         return ExecutionRange.assassinationCallRange(player, target, range);
     }
 }
+

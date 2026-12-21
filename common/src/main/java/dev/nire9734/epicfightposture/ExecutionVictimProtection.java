@@ -433,13 +433,20 @@ public final class ExecutionVictimProtection {
         else EFFECT_GOAL_SCOPE.run(frame == null ? null : new EffectGoalFrame(frame, goal), scopedTick);
     }
 
+    /** Only the existing exact, registered native attack-goal tick scope. */
+    static boolean nativeAttackMount(Mob mob) {
+        GoalFrame frame = GOAL_SCOPE.owner();
+        return PROJECTILE_SCOPE.owner() == mob && frame != null && frame.mob() == mob && active(mob);
+    }
+
     /** Do not cancel disk-loaded projectiles, unknown phase-goal spawns or animation callbacks outside native attack goals. */
     public static boolean suppressNewProjectile(Entity entity, boolean loadedFromDisk) {
         if (!armed || loadedFromDisk || !(entity instanceof Projectile projectile) || !server(entity)) return false;
         Mob mob = PROJECTILE_SCOPE.owner();
         GoalFrame frame = GOAL_SCOPE.owner();
         return mob != null && frame != null && frame.mob() == mob && checkSafely(() -> {
-            if (projectile.getOwner() != mob || !active(mob)) return false;
+            if (projectile.getOwner() != mob || !active(mob)
+                    || !ExecutionRideSafety.canCancelSpawn(mob, entity)) return false;
             reportOnce(mob, 8, "NATIVE_PROJECTILE_BLOCKED");
             return true;
         });
@@ -460,4 +467,5 @@ public final class ExecutionVictimProtection {
 
     private ExecutionVictimProtection() {}
 }
+
 

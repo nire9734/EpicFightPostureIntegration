@@ -29,6 +29,7 @@
     "ControlledAttackerPlayerHurtMixin",
     "GuardBreakPlaybackEpochMixin",
     "ExecutionIndependentTickMixin",
+    "ExecutionRideMixin",
     "ExecutionIndependentVelocityMixin",
     "ExecutionIndependentServerEffectsMixin",
     "CataclysmScyllaDamageProbeMixin",
@@ -61,5 +62,6 @@
     "client.ExecutionKeyRangeMixin"
   ]
 }
+
 
 

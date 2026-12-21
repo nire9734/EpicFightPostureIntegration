@@ -92,6 +92,11 @@ public final class ExecutionStartObservation {
     }
 
     public static void start(Object task, Runnable original, Runnable confirmed, Runnable failed) {
+        start(task, original, confirmed, failed, () -> {});
+    }
+
+    public static void start(Object task, Runnable original, Runnable confirmed, Runnable failed,
+            Runnable beforeAdoptedStart) {
         Registration registration = REGISTRATION.get();
         if (registration != null && registration.task == task && registration.failed == null) {
             registration.failed = failed;
@@ -104,6 +109,7 @@ public final class ExecutionStartObservation {
         Start frame = new Start(task);
         START.set(frame);
         try {
+            if (adopted) beforeAdoptedStart.run();
             original.run();
         } finally {
             if (parent == null) START.remove();
@@ -128,4 +134,5 @@ public final class ExecutionStartObservation {
 
     private ExecutionStartObservation() {}
 }
+
 

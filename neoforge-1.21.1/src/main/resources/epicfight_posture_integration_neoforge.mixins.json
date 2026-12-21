@@ -19,6 +19,7 @@
     "ControlledAttackerPlayerHurtMixin",
     "GuardBreakPlaybackEpochMixin",
     "ExecutionIndependentTickMixin",
+    "ExecutionRideMixin",
     "ExecutionIndependentVelocityMixin",
     "ExecutionIndependentServerEffectsMixin",
     "CataclysmScyllaDamageProbeMixin",
@@ -51,5 +52,6 @@
     "NeoForgeExecutionKeyRangeMixin"
   ]
 }
+
 
 

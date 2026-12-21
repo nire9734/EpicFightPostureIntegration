@@ -224,6 +224,31 @@ public final class ExecutionIndependentActions {
         }
     }
 
+    /** Forced attack mounting only, before vanilla mutates the rider/vehicle graph. */
+    public static boolean suppressMount(Entity rider, Entity vehicle, boolean forced) {
+        Mob mob = TICK.owner();
+        if (mob == null || !forced || !(rider instanceof net.minecraft.world.entity.player.Player)
+                || vehicle == null || mob.level().isClientSide() || rider.level() != mob.level()
+                || vehicle.level() != mob.level() || rider.getVehicle() == vehicle) return false;
+        try {
+            if (!ExecutionRideSafety.exactVehicle(mob, vehicle) || !protectedNow(mob)
+                    || ExecutionDamageTracker.diagnosticInvocationActive()
+                    || ExecutionEffectDiagnostics.clientEventActive()) return false;
+            boolean nativeOrigin = WALKER.walk(stack -> ExecutionRidePolicy.nativeMount(stack.limit(48)
+                    .map(f -> new ExecutionRidePolicy.Frame(f.getClassName(), f.getMethodName(),
+                            f.getMethodName().equals("<init>") && vehicle instanceof Projectile
+                                    && f.getDeclaringClass().isAssignableFrom(vehicle.getClass()),
+                            f.getDeclaringClass().isAssignableFrom(mob.getClass()))).toList()));
+            if (!ExecutionRidePolicy.blockMount(true, forced, true, true, false, true,
+                    nativeOrigin || ExecutionVictimProtection.nativeAttackMount(mob))) return false;
+            ExecutionVictimProtection.reportIndependent(mob, 4096, "INDEPENDENT_ATTACK_MOUNT_BLOCKED");
+            return true;
+        } catch (RuntimeException | LinkageError failure) {
+            HookGuard.report("execution attack mount", failure);
+            return false;
+        }
+    }
+
     /** New owner-proven projectiles from the victim tick or an audited registered attack Goal.
      * Existing non-projectile adapters keep their separate owner and exact site proof. */
     public static boolean suppressProjectile(Level level, Entity entity) {
@@ -235,6 +260,7 @@ public final class ExecutionIndependentActions {
                 if (projectile.getOwner() != mob) {
                     var id = BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType());
                     if (id == null || !lateOwnerSpawn(mob, entity, id.toString()) || !protectedNow(mob)) return false;
+                    if (!ExecutionRideSafety.canCancelSpawn(mob, entity)) return false;
                     ExecutionVictimProtection.reportIndependent(mob, 2048, "INDEPENDENT_LATE_OWNER_SPAWN_BLOCKED");
                     return true;
                 }
@@ -247,12 +273,14 @@ public final class ExecutionIndependentActions {
                 var id = BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType());
                 if (id == null) return false;
                 if (visualSpawn(mob, entity, id.toString()) && protectedNow(mob)) {
+                    if (!ExecutionRideSafety.canCancelSpawn(mob, entity)) return false;
                     ExecutionVictimProtection.reportIndependent(mob, 512, "INDEPENDENT_VISUAL_SPAWN_BLOCKED");
                     return true;
                 }
                 if (!ExecutionAttackSpawnOwner.matches(entity, mob)
                         || !auditedEffect(mob, "ENTITY_SPAWN", id.toString(), "AUDITED_CASTER")) return false;
             }
+            if (!ExecutionRideSafety.canCancelSpawn(mob, entity)) return false;
             ExecutionVictimProtection.reportIndependent(mob, 128, "INDEPENDENT_PROJECTILE_BLOCKED");
             return true;
         } catch (RuntimeException | LinkageError failure) {
@@ -263,4 +291,5 @@ public final class ExecutionIndependentActions {
 
     private ExecutionIndependentActions() {}
 }
+
 
