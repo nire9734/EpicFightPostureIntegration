@@ -49,12 +49,13 @@ public final class AnimationCandidateIndex {
             return new PairSignature(p.action(),p.attackerId(),p.victimId(),p.x(),p.y(),p.z(),p.yaw(),p.ticks());
         }
     }
+    private static final int MAX_CANDIDATES=512,MAX_CACHED_CLIPS=2048;
     private final Snapshot snapshot;
     private final SkeletonMatchIndex skeletons;
     private final ClipRequirements.Reader reader;
     private final Map<String,List<Guard>> guards = new HashMap<>();
     private final Map<String,List<Bundle>> pairs = new HashMap<>();
-    private final Map<String,ClipRequirements> clips = new HashMap<>();
+    private final Map<String,ClipRequirements> clips = new LinkedHashMap<>(16,.75f,true);
     private final Map<PairSignature,Set<Source>> observedSources = new HashMap<>();
 
     public AnimationCandidateIndex(Snapshot snapshot, ClipRequirements.Reader reader) {
@@ -89,7 +90,8 @@ public final class AnimationCandidateIndex {
         Set<String> attackerJoints = executor == null ? Set.of() : jointNames(executor);
         EnumMap<Action,List<Candidate>> results = new EnumMap<>(Action.class);
         for (Action action : Action.values()) results.put(action,new ArrayList<>());
-        for (var match : matches.candidates()) {
+        int evaluated=0; boolean truncated=false;
+        scan: for (var match : matches.candidates()) {
             var guardEntries=guards.getOrDefault(match.source(),List.of());
             var pairEntries=pairs.getOrDefault(match.source(),List.of());
             if(guardEntries.isEmpty() && pairEntries.isEmpty()) continue;
@@ -101,6 +103,7 @@ public final class AnimationCandidateIndex {
             }
             // One dimension plan per source/target correspondence, not per clip or pair.
             for (Guard guard : guardEntries) {
+                if(evaluated++>=MAX_CANDIDATES){truncated=true;break scan;}
                 boolean nativeHint = nativeSource != null && nativeSource.skeleton().equals(target.fingerprint())
                         && guard.roles().stream().anyMatch(role -> role.evidence()==Evidence.PATCH_OBSERVED
                         && nativeSource.equals(role.source()));
@@ -108,6 +111,7 @@ public final class AnimationCandidateIndex {
                         guard.roles(),match,nativeHint,executor,attackerGeometry,attackerJoints,dimensionBuild));
             }
             for (Bundle bundle : pairEntries) {
+                if(evaluated++>=MAX_CANDIDATES){truncated=true;break scan;}
                 boolean nativeHint = nativeSource != null && nativeSource.skeleton().equals(target.fingerprint())
                         && bundle.pair()!=null
                         && observedSources.getOrDefault(PairSignature.of(bundle.pair()),Set.of()).contains(nativeSource);
@@ -125,7 +129,7 @@ public final class AnimationCandidateIndex {
                 .thenComparing(c->c.observedPair()==null?"":c.observedPair().toString());
         results.values().forEach(list -> list.sort(order));
         return new Search(snapshot.generation(),snapshot.revision(),target.fingerprint(),
-                executor==null?null:executor.fingerprint(),results,matches.assessments(),matches.structurallyFiltered(),snapshot.inventoryComplete());
+                executor==null?null:executor.fingerprint(),results,matches.assessments(),matches.structurallyFiltered(),snapshot.inventoryComplete()&&!truncated);
     }
     private Candidate evaluate(Action action,Asset victim,Asset attacker,Pair pair,ObservedPair observation,
                                List<Role> evidence,SkeletonMatcher.Match match,boolean nativeHint,
@@ -170,7 +174,7 @@ public final class AnimationCandidateIndex {
         return names;
     }
     private ClipRequirements clip(Asset asset) {
-        return clips.computeIfAbsent(asset.id(), ignored -> {
+        ClipRequirements result=clips.computeIfAbsent(asset.id(), ignored -> {
             try {
                 var facts=reader.read(asset);
                 return facts==null?ClipRequirements.unavailable("reader returned no facts"):facts;
@@ -178,5 +182,8 @@ public final class AnimationCandidateIndex {
                 return ClipRequirements.unavailable("reader failed");
             }
         });
+        if(clips.size()>MAX_CACHED_CLIPS)clips.remove(clips.keySet().iterator().next());
+        return result;
     }
 }
+

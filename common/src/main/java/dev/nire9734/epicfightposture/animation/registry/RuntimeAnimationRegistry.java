@@ -24,6 +24,9 @@ public final class RuntimeAnimationRegistry {
     private static boolean active;
     private static AnimationCandidateIndex candidateIndex;
     private static long indexRevision = -1;
+    private static final AnimationEligibilityCache eligibilityCache = new AnimationEligibilityCache(512);
+    private static final Map<AnimationAssetRegistry.Asset,Optional<String>> clipDigests = new LinkedHashMap<>(16,.75f,true);
+    private static long digestRevision=-1;
 
     private RuntimeAnimationRegistry() {}
 
@@ -36,6 +39,7 @@ public final class RuntimeAnimationRegistry {
         observed.clear();
         candidateIndex = null;
         indexRevision = -1;
+        eligibilityCache.clear(); clipDigests.clear(); digestRevision=-1;
     }
 
     /** Called after EF and CE server loading / datapack reload. */
@@ -184,6 +188,43 @@ public final class RuntimeAnimationRegistry {
         } catch (RuntimeException | LinkageError failure) { return Optional.empty(); }
     }
 
+    /** Explicit shadow assessment using server-owned, reviewed model descriptors
+     * and catalogue. No client claims, legacy eligibility or tick-path changes. */
+    public static synchronized Optional<AnimationEligibility.Result> assess(
+            LivingEntityPatch<?> target,LivingEntityPatch<?> executor,
+            AnimationEligibility.Context context,AnimationEligibility.Catalogue catalogue) {
+        if(!active||context==null||catalogue==null)return Optional.empty();
+        try {
+            if(!serverPatch(target)||!serverPatch(executor))return Optional.empty();
+            var t=profile(target.getArmature());var a=profile(executor.getArmature());
+            if(!source(target,t).equals(context.target())||!source(executor,a).equals(context.executor()))return Optional.empty();
+            long revision=registry.revision();
+            if(digestRevision!=revision){clipDigests.clear();digestRevision=revision;}
+            return Optional.of(eligibilityCache.get(new AnimationEligibility.Stamp(generation,revision),context,catalogue,
+                    ()->discover(target,executor).orElse(null),RuntimeAnimationRegistry::clipDigest));
+        }catch(RuntimeException|LinkageError failure){return Optional.empty();}
+    }
+    public static synchronized AnimationEligibilityCache.Stats eligibilityStats(){return eligibilityCache.stats();}
+    private static String clipDigest(AnimationAssetRegistry.Asset asset){
+        var known=clipDigests.get(asset);if(known!=null)return known.orElse(null);
+        String digest=null;
+        try{
+            var accessor=AnimationManager.getInstance().byKey(asset.id());
+            if(accessor!=null&&!accessor.isEmpty()&&accessor.registryName()!=null&&accessor.registryName().toString().equals(asset.id())){
+                var animation=accessor.get();
+                if(animation!=null&&!animation.isInvalid()&&animation.getArmature()!=null&&!animation.getArmature().isEmpty()
+                        &&profile(animation.getArmature().get()).fingerprint().equals(asset.skeleton())
+                        &&animation.getClass().getName().equals(asset.animationClass())){
+                    var inspected=EpicFightClipAdapter.inspect(asset.skeleton(),animation.getAnimationClip());
+                    if(inspected.available())digest=AnimationEvidenceDigest.clip(inspected.clip());
+                }
+            }
+        }catch(RuntimeException|LinkageError failure){/* unsupported clip */}
+        if(digest!=null)clipDigests.put(asset,Optional.of(digest));
+        if(clipDigests.size()>2048)clipDigests.remove(clipDigests.keySet().iterator().next());
+        return digest;
+    }
+
     /** Explicit detached victim-clip preview. Neither discovery nor this API enables posture or playback. */
     public static synchronized PoseRetargeter.Result previewRetarget(AnimationCandidateIndex.Search search,
             AnimationCandidateIndex.Candidate candidate) {
@@ -277,4 +318,5 @@ public final class RuntimeAnimationRegistry {
         for (Joint child : joint.getSubJoints()) capture(child, joint.getName(), bones, seen, count);
     }
 }
+
 
