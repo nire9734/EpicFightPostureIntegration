@@ -21,7 +21,7 @@ public final class ExecutionRideSafety {
 
     static boolean canCancelSpawn(Mob actor, Entity entity) {
         if (ExecutionRidePolicy.canCancelSpawn(entity.getPassengers().size() > 0)) return true;
-        LOGGER.info("EFPI RIDE stage=SPAWN_PRESERVED targetId={} vehicle={} vehicleId={} passengers={} tick={}",
+        if (ExecutionDiagnostics.enabled()) LOGGER.info("EFPI RIDE stage=SPAWN_PRESERVED targetId={} vehicle={} vehicleId={} passengers={} tick={}",
                 actor.getId(), entity.getType(), entity.getId(), entity.getPassengers().size(), actor.tickCount);
         return false;
     }
@@ -34,10 +34,10 @@ public final class ExecutionRideSafety {
                     || !(executor.level() instanceof ServerLevel level) || !level.getServer().isSameThread()
                     || !ExecutionRidePolicy.dismount(true, executor.level() == victim.level(),
                         executor.getVehicle() == victim, true, executor.isAlive() && victim.isAlive())) return;
-            LOGGER.info("EFPI RIDE stage=DISMOUNT_ENTER executorId={} targetId={} ride={}",
+            if (ExecutionDiagnostics.enabled()) LOGGER.info("EFPI RIDE stage=DISMOUNT_ENTER executorId={} targetId={} ride={}",
                     executor.getId(), victim.getId(), describe(executor));
             executor.stopRiding();
-            LOGGER.info("EFPI RIDE stage=DISMOUNT_RETURN executorId={} targetId={} ride={}",
+            if (ExecutionDiagnostics.enabled()) LOGGER.info("EFPI RIDE stage=DISMOUNT_RETURN executorId={} targetId={} ride={}",
                     executor.getId(), victim.getId(), describe(executor));
         });
     }

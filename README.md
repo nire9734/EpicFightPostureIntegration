@@ -137,6 +137,8 @@ The golem-specific assassination method checks compatibility, absence of a mob a
 
 Neither file affects gameplay. For Posture outcomes on a dedicated server, read the server's report.
 
+**Execution diagnostics (3.4.1):** detailed execution, guard-break control, animation, damage, effect and ride logs are off by default. Enable them on the relevant client/server JVM with `-Defpi.executionDiagnostics=true`. Existing narrower options `-Defpi.executionEffectDiagnostics=true` and `-Defpi.golemExecutionDiagnostics=true` remain supported. These switches only change diagnostic output; control and damage authorization remain active. Operators (permission level 2+) can still run `/efpi posture break` against a visible supported mob within 32 blocks, even with diagnostics disabled. Error and compatibility warning logs remain enabled.
+
 **Assassination diagnostics:** opt in with the JVM argument `-Defpi.assassinationDiagnostics=true` (off by default). The normal JAR emits bounded `[EFPI ASSASSIN_DIAG]` traces and a client actionbar. `C`/`S` identify logical sides; `TARGET` and `CROSSHAIR_MATCH` describe target selection; `GEOMETRY` records distance, threshold, `metric=SURFACE` or `ANCHOR`, angle and effective limit; `CAN_ASSASSINATE`, `CAN_EXECUTE`, `ELIGIBILITY`, `REPLY`, `HUD` and `ATTEMPT`/`ATTEMPT_AIMED` show the later stages when available. `GRACE_OBSERVE`/`GRACE_CLEAR` report angle grace. Samples are rate-limited, and absent stages are not proof of failure. The actionbar reflects cached eligibility, not a fresh server check. For reports, reproduce with exact EF/CE versions and share the filtered diagnostic lines from `logs/latest.log`, not the complete log.
 
 ### Rig regression fixtures

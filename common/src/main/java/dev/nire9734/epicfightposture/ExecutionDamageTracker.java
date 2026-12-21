@@ -42,10 +42,11 @@ public final class ExecutionDamageTracker {
             this.executor = executor;
             this.victim = victim;
             this.source = source;
-            before = victim.getHealth();
-            absorptionBefore = victim.getAbsorptionAmount();
-            phase = (Object) source instanceof IDamageSourceData data ? data.getSourcePhaseIndex() : -1;
-            finished = source.is(net.shelmarow.combat_evolution.damage_source.CEDamageTypeTags.EXECUTION_FINISHED);
+            boolean trace = ExecutionDiagnostics.enabled();
+            before = trace ? victim.getHealth() : Float.NaN;
+            absorptionBefore = trace ? victim.getAbsorptionAmount() : Float.NaN;
+            phase = trace && (Object) source instanceof IDamageSourceData data ? data.getSourcePhaseIndex() : -1;
+            finished = trace && source.is(net.shelmarow.combat_evolution.damage_source.CEDamageTypeTags.EXECUTION_FINISHED);
         }
     }
 
@@ -56,7 +57,7 @@ public final class ExecutionDamageTracker {
             if (!ExecutionTaskState.isExecutionDamage(source)) return null;
             var task = ExecutionTaskState.confirmedDamageTask(executor, victim, source);
             if (task == null) {
-                LOGGER.info("EFPI EXEC DAMAGE outcome=UNCONFIRMED_STRIKE executor={} target={} targetId={} tick={}",
+                if (ExecutionDiagnostics.enabled()) LOGGER.info("EFPI EXEC DAMAGE outcome=UNCONFIRMED_STRIKE executor={} target={} targetId={} tick={}",
                         executor.getId(), victim.getType(), victim.getId(), victim.tickCount);
                 return null;
             }
@@ -83,7 +84,7 @@ public final class ExecutionDamageTracker {
             return result;
         } finally {
             if (parent == null) ACTIVE.remove(); else ACTIVE.set(parent);
-            if (frame != null) {
+            if (frame != null && ExecutionDiagnostics.enabled()) {
                 final AttackResult observed = result;
                 final boolean completed = returned;
                 HookGuard.run("execution strike observation result", () -> report(frame, observed, completed));
@@ -125,6 +126,11 @@ public final class ExecutionDamageTracker {
     }
 
     public static boolean observing() { return currentFrame() != null; }
+
+    /** Pure return-site probes can skip their argument preparation as well. */
+    public static boolean diagnosticsObserving() {
+        return ExecutionDiagnostics.enabled() && observing();
+    }
 
     // Diagnostic-only context. No authorizing or revalidation side effects.
     static boolean diagnosticInvocationActive() { return ACTIVE.get() != null; }
@@ -172,6 +178,7 @@ public final class ExecutionDamageTracker {
      */
     public static void nativeReturnSite(Entity target, DamageSource source,
                                         String boundary, int site, boolean accepted) {
+        if (!ExecutionDiagnostics.enabled()) return;
         Frame frame = matching(target, source);
         if (frame == null || frame.nativeDepth != 1 || frame.nativeCalls != 1 || frame.ambiguous) return;
         HookGuard.run("execution native return-site observation", () ->
@@ -183,6 +190,7 @@ public final class ExecutionDamageTracker {
     /** Diagnostic evidence only, restricted to the same native strike. */
     static void nativeDefenseDecision(Entity target, DamageSource source, String adapter,
             ExecutionDefenseAuthorization.Defense defense, String result) {
+        if (!ExecutionDiagnostics.enabled()) return;
         Frame frame = matching(target, source);
         if (frame == null || frame.nativeDepth != 1) return;
         HookGuard.run("execution defense adapter observation", () ->

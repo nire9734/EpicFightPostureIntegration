@@ -13,8 +13,7 @@ import yesman.epicfight.world.capabilities.item.WeaponCategory;
 
 /** Opt-in bounded diagnostic for golem execution compatibility. */
 public final class GolemExecutionDiagnostics {
-    private static final boolean ENABLED = Boolean.parseBoolean(
-            System.getProperty("efpi.golemExecutionDiagnostics", "false"));
+    private static final boolean ENABLED = dev.nire9734.epicfightposture.ExecutionDiagnostics.golemEnabled();
     private static final Logger LOG = LogUtils.getLogger();
     private static final Map<String, Integer> LAST = new HashMap<>();
     private static final int LIMIT = 32;

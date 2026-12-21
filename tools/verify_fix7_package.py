@@ -19,6 +19,23 @@ with zipfile.ZipFile(jar) as z:
     for mixin in mixins:
         assert prefix + mixin.replace(".", "/") + ".class" in names, mixin
     print("Packaged mixins:", len(mixins), "/", len(mixins))
+    # 3.4.1 control/diagnostics resources must be present on both loaders.
+    rules = ("attack_effect_candidates.txt", "attack_goal_starts.txt",
+             "attack_visual_spawns.txt", "attack_late_owner_spawns.txt",
+             "attack_helper_particles.txt", "attack_particles.txt")
+    resource_root = pathlib.Path(__file__).resolve().parents[1] / "common/src/main/resources/efpi"
+    for filename in rules:
+        packaged = z.read("efpi/" + filename)
+        assert packaged == (resource_root / filename).read_bytes(), ("rule content mismatch", filename)
+        rows = [line for line in packaged.decode("utf-8").splitlines()
+                if line.strip() and not line.lstrip().startswith("#")]
+        assert rows, ("empty attack rules", filename)
+    for cls in ("ExecutionDiagnostics", "ExecutionDamageTracker", "ExecutionTaskState",
+                "ExecutionVictimProtection", "ExecutionVictimWindow", "GuardBreakControlWindow",
+                "ExecutionIndependentActions", "ExecutionEffectRules", "ExecutionGoalStartRules",
+                "ExecutionRideSafety", "PostureDebugCommands", "client/ClientExecutionProtection"):
+        assert "dev/nire9734/epicfightposture/" + cls + ".class" in names, cls
+    print("3.4.1 control classes and six attack rule resources packaged")
     assert "ExecutionYawProtectionMixin" in mixins
     assert "dev/nire9734/epicfightposture/ExecutionYawLease.class" in names
     assert "dev/nire9734/epicfightposture/ExecutionYawProtection.class" in names
@@ -63,6 +80,10 @@ assert suites, "missing JUnit XML"
 totals = {k: sum(int(s.attrib.get(k, "0")) for s in suites)
           for k in ("tests", "failures", "errors", "skipped")}
 assert totals["failures"] == 0 and totals["errors"] == 0
+suite_names = {s.attrib.get("name", "") for s in suites}
+for expected in ("GolemAttackerRigPolicyTest", "GolemCategoryFallbackPolicyTest",
+                 "GuardBreakControlWindowTest", "PostureEngineTest"):
+    assert any(name.endswith("." + expected) for name in suite_names), ("missing regression suite", expected)
 print("JUnit totals:", totals)
 for suite in suites:
     name = suite.attrib.get("name", "")

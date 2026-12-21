@@ -61,4 +61,17 @@ class GuardBreakControlWindowTest {
                 new GuardBreakPlayback.Sample(player, 10, clip, false, true, .1F, 2F, true)));
         assertFalse(new GuardBreakControlWindow(0).retain(-1, true, sample(10, false, 0)));
     }
+
+    @Test void arbitrationReadCannotRefreshEndOrReviveLease() {
+        var w = new GuardBreakControlWindow(0);
+        assertTrue(w.retain(0, true, sample(10, true, 0)));
+        assertFalse(w.canRetain(1, true, sample(12, false, 0)));
+        assertTrue(w.canRetain(1, true, sample(11, false, 0)));
+        // A read of the promoted clip must not consume the native transition.
+        assertTrue(w.retain(1, true, sample(11, false, 0)));
+        assertFalse(w.canRetain(2, true, sample(12, false, 0)));
+        assertTrue(w.canRetain(2, true, sample(11, false, .1F)));
+        assertFalse(w.retain(2, true, sample(12, false, 0)));
+        assertFalse(w.canRetain(3, true, sample(11, false, .2F)));
+    }
 }

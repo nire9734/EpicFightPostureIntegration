@@ -27,6 +27,7 @@ class PostureEngineTest {
         boolean eligible = true;
         boolean executing;
         boolean activeTask;
+        boolean confirmedTaskAbsent;
         boolean independentExecutionPlayback;
         boolean independentExecutionStalled;
         boolean executionVictimAnimationActive;
@@ -72,6 +73,7 @@ class PostureEngineTest {
         @Override public boolean isEligible(Mob m) { return m.eligible && !m.blacklisted && m.alive; }
         @Override public boolean isExecuting(Mob m) { return m.executing; }
         @Override public boolean hasActiveExecutionTask(Mob m) { return m.activeTask; }
+        @Override public boolean hasConfirmedAbsentExecutionTask(Mob m) { return m.confirmedTaskAbsent; }
         @Override public boolean hasIndependentExecutionPlayback(Mob m) { return m.independentExecutionPlayback; }
         @Override public NeutralizeWatchdog.Sample independentExecutionSample(Mob m) {
             if (!m.independentExecutionPlayback) return NeutralizeWatchdog.Sample.inactive();
@@ -905,5 +907,51 @@ class PostureEngineTest {
         assertEquals(token, host.releasedGeneration);
         assertFalse(engine.ownsGuardBreakGeneration(mob, token));
     }
-}
 
+    @Test void reentrantDebugBreakCannotStartAnotherNativeStun() {
+        host.stopCallback = () -> assertEquals(PostureEngine.DebugBreakResult.BREAK_IN_PROGRESS, engine.debugBreak(mob));
+        host.neutralizeCallback = () -> assertEquals(PostureEngine.DebugBreakResult.BREAK_IN_PROGRESS, engine.debugBreak(mob));
+        assertEquals(PostureEngine.DebugBreakResult.SUCCESS, engine.debugBreak(mob));
+        assertEquals(1, host.controlConfirmations);
+        assertEquals(1, state().completedBreaks);
+        assertFalse(state().breakInProgress);
+    }
+
+    @Test void reentrantCombatPressureCannotReenterBreakTransaction() {
+        host.stopCallback = () -> engine.onParried(mob, false);
+        host.neutralizeCallback = () -> engine.applyAttack(mob, 20, 20, 20, 100);
+        assertEquals(PostureEngine.DebugBreakResult.SUCCESS, engine.debugBreak(mob));
+        assertEquals(1, host.controlConfirmations);
+        assertEquals(1, state().completedBreaks);
+    }
+
+    @Test void staleNativeSignalRecoversOnlyAfterProvenRegistryAbsenceAndGrace() {
+        engine.onExecutionConfirmed(mob);
+        mob.executing = true;
+        tick(200);
+        assertEquals(PostureState.EXECUTING, state().postureState);
+        mob.confirmedTaskAbsent = true;
+        tick(PostureTuning.MAX_POST_EXECUTION_ANIMATION_WAIT_TICKS - 1);
+        assertEquals(PostureState.EXECUTING, state().postureState);
+        tick(1);
+        assertEquals(PostureState.RECOVERING, state().postureState);
+        assertTrue(mob.executing); // EFPI must never clear CE's state.
+    }
+
+    @Test void liveTaskOrUnknownRegistryDoesNotConsumeStaleSignalGrace() {
+        engine.onExecutionConfirmed(mob);
+        mob.executing = true;
+        mob.confirmedTaskAbsent = true;
+        tick(50);
+        mob.activeTask = true;
+        tick(200);
+        assertEquals(PostureState.EXECUTING, state().postureState);
+        mob.activeTask = false;
+        mob.confirmedTaskAbsent = false;
+        tick(200);
+        assertEquals(PostureState.EXECUTING, state().postureState);
+        mob.executing = false;
+        tick(1);
+        assertEquals(PostureState.RECOVERING, state().postureState);
+    }
+}

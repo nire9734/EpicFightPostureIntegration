@@ -44,10 +44,9 @@ public final class PostureDebugCommands {
             PostureEngine.DebugBreakResult result;
             if (!target.isAlive() || target.isRemoved() || target.getHealth() <= 0.0F) {
                 result = PostureEngine.DebugBreakResult.NOT_ALIVE;
-            } else if (ExecutionVictimProtection.active(target)) {
-                result = PostureEngine.DebugBreakResult.EXECUTING;
             } else {
-                result = breakPosture.apply(target);
+                result = ExecutionVictimProtection.debugProtectionReason(target);
+                if (result == null) result = breakPosture.apply(target);
             }
             String name = target.getDisplayName().getString();
             if (result == PostureEngine.DebugBreakResult.SUCCESS) {
@@ -61,6 +60,7 @@ public final class PostureDebugCommands {
                 case EXECUTING -> "Target is being executed.";
                 case ALREADY_BROKEN -> "Target is already guard-broken.";
                 case RECOVERING -> "Target is recovering from a guard break.";
+                case BREAK_IN_PROGRESS -> "Native guard break is already in progress.";
                 case BREAK_REJECTED -> "Native guard break was rejected or interrupted.";
                 case SUCCESS -> throw new IllegalStateException("Unreachable");
             };

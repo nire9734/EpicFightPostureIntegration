@@ -1,6 +1,7 @@
 package dev.nire9734.epicfightposture.client;
 
 import dev.nire9734.epicfightposture.HookGuard;
+import dev.nire9734.epicfightposture.ExecutionDiagnostics;
 import dev.nire9734.epicfightposture.SpecialRenderFailures;
 import java.util.UUID;
 import java.util.WeakHashMap;
@@ -22,6 +23,7 @@ public final class ClientSpecialPlaybackDiagnostics {
     private static final WeakHashMap<LivingEntity, ClientPlaybackTraceWindow> WINDOWS = new WeakHashMap<>();
 
     static void sync(int id, UUID uuid, boolean broken, boolean present) {
+        if (!ExecutionDiagnostics.enabled()) return;
         HookGuard.run("client playback sync trace", () -> LOGGER.info(
                 "EFPI CLIENT ANIM stage=POSTURE_SYNC targetId={} uuid={} broken={} present={}",
                 id, uuid, broken, present));
@@ -29,7 +31,7 @@ public final class ClientSpecialPlaybackDiagnostics {
 
     /** Always returns the pre-existing gate result, even if observation fails. */
     public static boolean gate(LivingEntity entity, boolean allowed) {
-        if (entity == null || !entity.level().isClientSide()) return allowed;
+        if (!ExecutionDiagnostics.enabled() || entity == null || !entity.level().isClientSide()) return allowed;
         var state = ClientPostureStore.get(entity.getId(), entity.getUUID());
         if (!allowed && (state == null || !state.broken)
                 && !ClientExecutionProtection.hasAny() && WINDOWS.isEmpty()) return allowed;
@@ -67,7 +69,7 @@ public final class ClientSpecialPlaybackDiagnostics {
      * Report already-computed matrices, not a second animator/pose evaluation.
      */
     static void draw(LivingEntity entity, Runnable renderBody) {
-        if (entity == null || !entity.level().isClientSide()) return;
+        if (!ExecutionDiagnostics.enabled() || entity == null || !entity.level().isClientSide()) return;
         HookGuard.run("client playback draw trace", () -> {
             var window = WINDOWS.get(entity);
             if (window == null || !window.takeDraw()) return;

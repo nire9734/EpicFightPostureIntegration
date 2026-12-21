@@ -30,7 +30,8 @@ public final class ResurrectionExecutionArbitration {
             return false;
         }
         return living instanceof Player player ? players.ownsActiveGuardBreak(player)
-                : mobs.ownsActiveGuardBreak(living);
+                : mobs.ownsActiveGuardBreak(living)
+                        && ExecutionVictimProtection.ownsGuardBreakForArbitration(living);
     }
 
     private ResurrectionExecutionArbitration() {}

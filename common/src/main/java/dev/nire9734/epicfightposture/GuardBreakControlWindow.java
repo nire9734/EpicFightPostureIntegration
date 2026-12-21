@@ -17,31 +17,36 @@ final class GuardBreakControlWindow {
     GuardBreakControlWindow(long started) { this.started = started; }
 
     boolean withinLifetime(long now, boolean owned) {
-        if (ended || !owned || now < started
-                || now - started >= NeutralizeWatchdog.MAX_ABNORMAL_TICKS) ended = true;
+        if (!withinLifetimeReadOnly(now, owned)) ended = true;
         return !ended;
     }
 
-    boolean retain(long now, boolean owned, GuardBreakPlayback.Sample sample) {
-        if (!withinLifetime(now, owned)) return false;
-        if (sample == null || !sample.active() || sample.player() == null || sample.realClip() == null
+    private boolean withinLifetimeReadOnly(long now, boolean owned) {
+        return !ended && owned && now >= started
+                && now - started < NeutralizeWatchdog.MAX_ABNORMAL_TICKS;
+    }
+
+    /** Arbitration may inspect the existing grant without refreshing or ending it. */
+    boolean canRetain(long now, boolean owned, GuardBreakPlayback.Sample sample) {
+        if (!withinLifetimeReadOnly(now, owned) || sample == null || !sample.active()
+                || sample.player() == null || sample.realClip() == null
                 || sample.repeating() || !Float.isFinite(sample.elapsed())
-                || !Float.isFinite(sample.duration()) || sample.duration() <= 0F) {
+                || !Float.isFinite(sample.duration()) || sample.duration() <= 0F) return false;
+        if (player == null) return true;
+        boolean sameIdentity = player.get() == sample.player() && realClip.get() == sample.realClip();
+        // The link-to-real promotion is the only permitted epoch change.
+        boolean forwardLink = link && !sample.link() && sample.epoch() == epoch + 1L;
+        boolean samePlayback = link == sample.link() && sample.epoch() == epoch
+                && sample.elapsed() + 0.00001F >= elapsed;
+        return sameIdentity && (forwardLink || samePlayback);
+    }
+
+    boolean retain(long now, boolean owned, GuardBreakPlayback.Sample sample) {
+        if (!canRetain(now, owned, sample)) {
             ended = true;
             return false;
         }
-        if (player != null) {
-            boolean sameIdentity = player.get() == sample.player() && realClip.get() == sample.realClip();
-            // ServerAnimator promotes its link to the same real clip through
-            // one setPlayAnimation invocation. Any other epoch change ends ownership.
-            boolean forwardLink = link && !sample.link() && sample.epoch() == epoch + 1L;
-            boolean samePlayback = link == sample.link() && sample.epoch() == epoch
-                    && sample.elapsed() + 0.00001F >= elapsed;
-            if (!sameIdentity || (!forwardLink && !samePlayback)) {
-                ended = true;
-                return false;
-            }
-        } else {
+        if (player == null) {
             player = new WeakReference<>(sample.player());
             realClip = new WeakReference<>(sample.realClip());
         }

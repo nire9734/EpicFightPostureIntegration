@@ -1391,3 +1391,7 @@ and unverified paths remain limitations. No early attack termination.
 Both loader CI and runtime checks required; on success proceed to
 FINAL.2 runtime review and FINAL.3 final audit, restricting further
 fixes to verified release-blocking regressions.
+
+## FIX.FINAL — integration.20
+
+Approved final audit fixes based on c2a6a0a25cc6aad0a259b9f4b5b67b3165de050f. PvE Resurrection arbitration now requires the strict existing control grant and a read-only epoch sample (PvP keeps its existing ownership mechanism). Debug commands distinguish guard breaks and in-progress native stuns; the native transaction has a re-entry guard. Native defense bypass requires a committed start receipt on the exact task, and the outgoing execution-tag exception requires an exact confirmed strike. A stale CE UUID can release EFPI's Posture lock after its existing grace only if the observed registry proves absence; a live or unknown task is never forcibly stopped. Diagnostics are opt-in, with shared `-Defpi.executionDiagnostics=true` and existing narrow flags; gameplay remains independent. NeoForge includes both shared golem regression suites, and CI verifies the new control classes and rule resources. FINAL-006 (same-name execution tail ownership) remains deferred. Full CI and representative live verification remain required before release.

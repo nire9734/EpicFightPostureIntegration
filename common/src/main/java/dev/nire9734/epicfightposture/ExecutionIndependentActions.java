@@ -61,6 +61,7 @@ public final class ExecutionIndependentActions {
     }
 
     private static void report(Mob mob, int flag, String action) {
+        if (!ExecutionDiagnostics.enabled()) return;
         if (!mob.level().isClientSide()) ExecutionVictimProtection.reportIndependent(mob, flag, action);
         else if (ClientExecutionProtection.markReported(mob.getId(), mob.getUUID(), flag))
             LOGGER.info("EFPI EXEC PROTECTION side=client action={} target={} targetId={} tick={}",

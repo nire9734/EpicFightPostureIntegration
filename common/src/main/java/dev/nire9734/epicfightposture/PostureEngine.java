@@ -29,7 +29,7 @@ public final class PostureEngine<E> {
 
     /** Operator command outcome; never reports success for an unconfirmed stun. */
     public enum DebugBreakResult {
-        SUCCESS, NOT_ALIVE, UNSUPPORTED, EXECUTING, ALREADY_BROKEN, RECOVERING, BREAK_REJECTED
+        SUCCESS, NOT_ALIVE, UNSUPPORTED, EXECUTING, ALREADY_BROKEN, RECOVERING, BREAK_IN_PROGRESS, BREAK_REJECTED
     }
 
     /**
@@ -45,6 +45,7 @@ public final class PostureEngine<E> {
             return DebugBreakResult.EXECUTING;
         if (!host.isEligible(entity)) return DebugBreakResult.UNSUPPORTED;
         PostureRuntimeState existing = states.get(entity);
+        if (existing != null && existing.breakInProgress) return DebugBreakResult.BREAK_IN_PROGRESS;
         if ((existing != null && existing.postureState == PostureState.BROKEN)
                 || host.isNeutralizeActiveForOwnership(entity))
             return DebugBreakResult.ALREADY_BROKEN;
@@ -150,7 +151,7 @@ public final class PostureEngine<E> {
     }
 
     private boolean reduce(E entity, PostureRuntimeState state, float damage, PostureSettings settings) {
-        if (isExecutionDamageProtected(entity) || !state.acceptsPostureDamage()) return false;
+        if (state.breakInProgress || isExecutionDamageProtected(entity) || !state.acceptsPostureDamage()) return false;
         float resistance = PostureBalance.breakResistanceMultiplier(
                 state.completedBreaks, settings.breakResistanceStep(), settings.breakResistanceMax());
         float previous = state.current;
@@ -170,7 +171,16 @@ public final class PostureEngine<E> {
     }
 
     private boolean breakPosture(E entity, PostureRuntimeState state, PostureSettings settings) {
-        if (!canCommitBreak(entity, state)) return false;
+        if (state.breakInProgress || !canCommitBreak(entity, state)) return false;
+        state.breakInProgress = true;
+        try {
+            return commitNativeBreak(entity, state, settings);
+        } finally {
+            state.breakInProgress = false;
+        }
+    }
+
+    private boolean commitNativeBreak(E entity, PostureRuntimeState state, PostureSettings settings) {
         host.traceExecutionPosture(entity, "GUARD_BREAK_ATTEMPT");
         state.prepareBreak(settings.regenDelayTicks());
         host.stopUsingItem(entity);
@@ -326,22 +336,29 @@ public final class PostureEngine<E> {
         if (state.postureState == PostureState.EXECUTING) {
             // UUID is a continuation signal only, never a start confirmation.
             boolean playbackActive = host.isExecutionPlaybackActive(entity);
-            if (host.hasActiveExecutionTask(entity) || host.isExecuting(entity)) {
+            boolean nativeSignal = host.isExecuting(entity);
+            if (host.hasActiveExecutionTask(entity)
+                    || (nativeSignal && !host.hasConfirmedAbsentExecutionTask(entity))) {
                 state.postExecutionAnimationWaitTicks = 0;
                 state.current = 0.0F;
                 return;
             }
-            if (playbackActive) {
+            // A UUID without a registry entry is not proof of a live task.
+            // Keep a bounded grace for playback or a stale native flag, without
+            // mutating the native task map, animation or UUID.
+            if (playbackActive || nativeSignal) {
                 if (state.postExecutionAnimationWaitTicks == 0)
-                    host.traceExecutionPosture(entity, "POST_TASK_PLAYBACK_WAIT");
+                    host.traceExecutionPosture(entity, playbackActive
+                            ? "POST_TASK_PLAYBACK_WAIT" : "STALE_EXECUTION_SIGNAL_WAIT");
                 // CE can release its task before the nonlethal victim clip ends.
                 // A stalled or looping add-on animation must not lock Posture forever.
                 // Count only consecutive server ticks after the task has ended.
                 if (++state.postExecutionAnimationWaitTicks
                         < PostureTuning.MAX_POST_EXECUTION_ANIMATION_WAIT_TICKS) return;
-                host.observeExecution(entity, "VICTIM_ANIMATION_TIMEOUT");
+                host.observeExecution(entity, playbackActive ? "VICTIM_ANIMATION_TIMEOUT" : "STALE_EXECUTION_SIGNAL_TIMEOUT");
             }
-            host.traceExecutionPosture(entity, playbackActive ? "PLAYBACK_TIMEOUT_RECOVERY" : "PLAYBACK_ENDED_RECOVERY");
+            host.traceExecutionPosture(entity, playbackActive ? "PLAYBACK_TIMEOUT_RECOVERY"
+                    : nativeSignal ? "STALE_EXECUTION_SIGNAL_RECOVERY" : "PLAYBACK_ENDED_RECOVERY");
             host.clearExecutionPlayback(entity);
             beginRecovery(entity, state);
             host.syncNow(entity);

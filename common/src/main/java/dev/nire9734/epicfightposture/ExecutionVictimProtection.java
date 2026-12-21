@@ -129,7 +129,7 @@ public final class ExecutionVictimProtection {
             Lease lease = new Lease(victim, generation, owner, sample);
             if (!lease.guardWindow.retain(victim.level().getGameTime(), owner.test(victim, generation),
                     sample.apply(victim, generation))) {
-                LOGGER.info("EFPI CONTROL stage=GUARD_BREAK_NOT_GRANTED targetId={} tick={}",
+                if (ExecutionDiagnostics.enabled()) LOGGER.info("EFPI CONTROL stage=GUARD_BREAK_NOT_GRANTED targetId={} tick={}",
                         victim.getId(), victim.tickCount);
                 return;
             }
@@ -190,6 +190,27 @@ public final class ExecutionVictimProtection {
         return null;
     }
 
+    /** Strict read-only PvE arbitration; no grant creation, refresh or sync. */
+    public static boolean ownsGuardBreakForArbitration(LivingEntity victim) {
+        if (!armed || !server(victim)) return false;
+        Lease lease = VICTIMS.get(victim);
+        if (lease == null || !lease.guardBreak()) return false;
+        return checkSafely(() -> lease.victim.get() == victim && lease.level.get() == victim.level()
+                && !victim.isRemoved() && victim.isAlive()
+                && lease.guardOwner.test(victim, lease.generation)
+                && lease.guardWindow.canRetain(victim.level().getGameTime(), true,
+                        lease.guardSample.apply(victim, lease.generation)));
+    }
+
+    /** Report the active protection kind to the operator command. */
+    static PostureEngine.DebugBreakResult debugProtectionReason(LivingEntity victim) {
+        if (!active(victim)) return null;
+        Lease lease = VICTIMS.get(victim);
+        return lease != null && lease.guardBreak() && !ExecutionTaskState.hasActiveTask(victim)
+                ? PostureEngine.DebugBreakResult.ALREADY_BROKEN
+                : PostureEngine.DebugBreakResult.EXECUTING;
+    }
+
     /** Called only by the existing adopted-task confirmation callbacks. */
     public static void confirmed(ExecutionTask task) {
         HookGuard.run("execution victim protection confirmation", () -> {
@@ -221,7 +242,7 @@ public final class ExecutionVictimProtection {
         armed = true;
         lease.lastSync = victim.level().getGameTime();
         publish(victim, true);
-        if (lease.guardBreak() || (prior != null && prior.guardBreak()))
+        if (ExecutionDiagnostics.enabled() && (lease.guardBreak() || (prior != null && prior.guardBreak())))
             LOGGER.info("EFPI CONTROL stage={} targetId={} tick={} token={}",
                     lease.guardBreak() ? "GUARD_BREAK_START" : "GUARD_BREAK_TO_EXECUTION",
                     victim.getId(), victim.tickCount, lease.effectTrace.task());
@@ -233,7 +254,7 @@ public final class ExecutionVictimProtection {
         if (victim != null && VICTIMS.get(victim) == lease) {
             VICTIMS.remove(victim);
             publish(victim, false);
-            if (lease.guardBreak()) LOGGER.info("EFPI CONTROL stage=GUARD_BREAK_END targetId={} tick={} token={}",
+            if (ExecutionDiagnostics.enabled() && lease.guardBreak()) LOGGER.info("EFPI CONTROL stage=GUARD_BREAK_END targetId={} tick={} token={}",
                     victim.getId(), victim.tickCount, lease.effectTrace.task());
         }
         if (executor != null && EXECUTORS.get(executor) == lease) EXECUTORS.remove(executor);
@@ -298,6 +319,7 @@ public final class ExecutionVictimProtection {
     }
 
     private static void reportOnce(LivingEntity mob, int flag, String action) {
+        if (!ExecutionDiagnostics.enabled()) return;
         Lease lease = VICTIMS.get(mob);
         if (lease == null || (lease.reported & flag) != 0) return;
         lease.reported |= flag;
@@ -341,9 +363,11 @@ public final class ExecutionVictimProtection {
                     attacker != null && attacker.level() == damaged.level(),
                     ExecutionVictimProtection::active, () -> {
                         Lease lease = VICTIMS.get(attacker);
-                        // Preserve the existing execution exemption, but do not
-                        // let a CE tag exempt outgoing damage during a guard break.
-                        return lease != null && !lease.guardBreak() && ExecutionTaskState.isExecutionDamage(source);
+                        // Only an exact confirmed CE strike can exempt outgoing
+                        // damage; a tag alone is not ownership evidence.
+                        return lease != null && !lease.guardBreak()
+                                && source instanceof yesman.epicfight.world.damagesource.EpicFightDamageSource epic
+                                && checkSafely(() -> ExecutionTaskState.confirmedDamageTask(attacker, damaged, epic) != null);
                     })) return false;
             reportOnce(attacker, 1, "DAMAGE_BLOCKED");
             return true;
@@ -403,6 +427,7 @@ public final class ExecutionVictimProtection {
                 || !active(frame.mob())) return false;
         Lease lease = VICTIMS.get(frame.mob());
         if (lease == null) return false;
+        if (!ExecutionDiagnostics.enabled()) return true;
         String goal = wrapped.getGoal().getClass().getName();
         if (lease.blockedGoalStarts.size() < 64 && lease.blockedGoalStarts.add(goal))
             LOGGER.info("EFPI CONTROL stage=CUSTOM_GOAL_START_BLOCKED task={} target={} targetId={} tick={} phase={} goal={}",

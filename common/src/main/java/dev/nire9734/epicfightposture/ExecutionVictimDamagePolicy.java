@@ -11,9 +11,9 @@ final class ExecutionVictimDamagePolicy {
     }
 
     static <T> boolean suppress(T damaged, T attacker, boolean sameLevel,
-            Predicate<T> protectedVictim, BooleanSupplier executionDamage) {
+            Predicate<T> protectedVictim, BooleanSupplier confirmedExecutionDamage) {
         return attacker != null && damaged != attacker && sameLevel
-                && protectedVictim.test(attacker) && !executionDamage.getAsBoolean();
+                && protectedVictim.test(attacker) && !confirmedExecutionDamage.getAsBoolean();
     }
 
     private ExecutionVictimDamagePolicy() {}

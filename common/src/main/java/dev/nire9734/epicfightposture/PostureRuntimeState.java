@@ -8,6 +8,7 @@ final class PostureRuntimeState {
     float max;
     float current;
     int brokenTicks;
+    boolean breakInProgress;
     NeutralizeWatchdog neutralizeWatchdog;
     NeutralizeWatchdog independentExecutionWatchdog;
     int regenDelay;

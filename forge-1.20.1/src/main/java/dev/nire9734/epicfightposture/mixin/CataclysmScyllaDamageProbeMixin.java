@@ -18,7 +18,7 @@ public abstract class CataclysmScyllaDamageProbeMixin {
             "hurt(Lnet/minecraft/world/damagesource/DamageSource;F)Z"},
             at = @At(value = "RETURN", ordinal = 0), remap = false, require = 0)
     private void efpi$scyllaReturn0(DamageSource source, float amount, CallbackInfoReturnable<Boolean> cir) {
-        if (ExecutionDamageTracker.observing()) {
+        if (ExecutionDamageTracker.diagnosticsObserving()) {
             Entity target = (Entity)(Object)this;
             ExecutionDamageTracker.nativeReturnSite(target, source, CataclysmDamageProbeVersion.boundary(target.getClass()),
                     0, Boolean.TRUE.equals(cir.getReturnValue()));
@@ -29,7 +29,7 @@ public abstract class CataclysmScyllaDamageProbeMixin {
             "hurt(Lnet/minecraft/world/damagesource/DamageSource;F)Z"},
             at = @At(value = "RETURN", ordinal = 1), remap = false, require = 0)
     private void efpi$scyllaReturn1(DamageSource source, float amount, CallbackInfoReturnable<Boolean> cir) {
-        if (ExecutionDamageTracker.observing()) {
+        if (ExecutionDamageTracker.diagnosticsObserving()) {
             Entity target = (Entity)(Object)this;
             ExecutionDamageTracker.nativeReturnSite(target, source, CataclysmDamageProbeVersion.boundary(target.getClass()),
                     1, Boolean.TRUE.equals(cir.getReturnValue()));
@@ -40,7 +40,7 @@ public abstract class CataclysmScyllaDamageProbeMixin {
             "hurt(Lnet/minecraft/world/damagesource/DamageSource;F)Z"},
             at = @At(value = "RETURN", ordinal = 2), remap = false, require = 0)
     private void efpi$scyllaReturn2(DamageSource source, float amount, CallbackInfoReturnable<Boolean> cir) {
-        if (ExecutionDamageTracker.observing()) {
+        if (ExecutionDamageTracker.diagnosticsObserving()) {
             Entity target = (Entity)(Object)this;
             ExecutionDamageTracker.nativeReturnSite(target, source, CataclysmDamageProbeVersion.boundary(target.getClass()),
                     2, Boolean.TRUE.equals(cir.getReturnValue()));
@@ -51,7 +51,7 @@ public abstract class CataclysmScyllaDamageProbeMixin {
             "hurt(Lnet/minecraft/world/damagesource/DamageSource;F)Z"},
             at = @At(value = "RETURN", ordinal = 3), remap = false, require = 0)
     private void efpi$scyllaReturn3(DamageSource source, float amount, CallbackInfoReturnable<Boolean> cir) {
-        if (ExecutionDamageTracker.observing()) {
+        if (ExecutionDamageTracker.diagnosticsObserving()) {
             Entity target = (Entity)(Object)this;
             ExecutionDamageTracker.nativeReturnSite(target, source, CataclysmDamageProbeVersion.boundary(target.getClass()),
                     3, Boolean.TRUE.equals(cir.getReturnValue()));
@@ -62,7 +62,7 @@ public abstract class CataclysmScyllaDamageProbeMixin {
             "hurt(Lnet/minecraft/world/damagesource/DamageSource;F)Z"},
             at = @At(value = "RETURN", ordinal = 4), remap = false, require = 0)
     private void efpi$scyllaReturn4(DamageSource source, float amount, CallbackInfoReturnable<Boolean> cir) {
-        if (ExecutionDamageTracker.observing()) {
+        if (ExecutionDamageTracker.diagnosticsObserving()) {
             Entity target = (Entity)(Object)this;
             ExecutionDamageTracker.nativeReturnSite(target, source, CataclysmDamageProbeVersion.boundary(target.getClass()),
                     4, Boolean.TRUE.equals(cir.getReturnValue()));
@@ -73,7 +73,7 @@ public abstract class CataclysmScyllaDamageProbeMixin {
             "hurt(Lnet/minecraft/world/damagesource/DamageSource;F)Z"},
             at = @At(value = "RETURN", ordinal = 5), remap = false, require = 0)
     private void efpi$scyllaReturn5(DamageSource source, float amount, CallbackInfoReturnable<Boolean> cir) {
-        if (ExecutionDamageTracker.observing()) {
+        if (ExecutionDamageTracker.diagnosticsObserving()) {
             Entity target = (Entity)(Object)this;
             ExecutionDamageTracker.nativeReturnSite(target, source, CataclysmDamageProbeVersion.boundary(target.getClass()),
                     5, Boolean.TRUE.equals(cir.getReturnValue()));

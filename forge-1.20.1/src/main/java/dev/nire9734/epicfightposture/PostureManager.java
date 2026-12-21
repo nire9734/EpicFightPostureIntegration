@@ -371,6 +371,11 @@ public final class PostureManager {
         }
 
         @Override
+        public boolean hasConfirmedAbsentExecutionTask(LivingEntity entity) {
+            return ExecutionTaskState.confirmedTaskAbsent(entity);
+        }
+
+        @Override
         public boolean hasActiveExecutionTask(LivingEntity entity) {
             return ExecutionTaskState.hasActiveTask(entity);
         }

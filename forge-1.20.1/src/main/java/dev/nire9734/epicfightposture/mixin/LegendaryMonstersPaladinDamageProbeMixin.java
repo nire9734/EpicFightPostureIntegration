@@ -18,7 +18,7 @@ public abstract class LegendaryMonstersPaladinDamageProbeMixin {
             "hurt(Lnet/minecraft/world/damagesource/DamageSource;F)Z"},
             at = @At(value = "RETURN", ordinal = 0), remap = false, require = 0)
     private void efpi$nativeReturn0(DamageSource source, float amount, CallbackInfoReturnable<Boolean> cir) {
-        if (ExecutionDamageTracker.observing()) {
+        if (ExecutionDamageTracker.diagnosticsObserving()) {
             ExecutionDamageTracker.nativeReturnSite((Entity) (Object) this, source, "LM_PALADIN_HURT", 0,
                     Boolean.TRUE.equals(cir.getReturnValue()));
         }
@@ -28,7 +28,7 @@ public abstract class LegendaryMonstersPaladinDamageProbeMixin {
             "hurt(Lnet/minecraft/world/damagesource/DamageSource;F)Z"},
             at = @At(value = "RETURN", ordinal = 1), remap = false, require = 0)
     private void efpi$nativeReturn1(DamageSource source, float amount, CallbackInfoReturnable<Boolean> cir) {
-        if (ExecutionDamageTracker.observing()) {
+        if (ExecutionDamageTracker.diagnosticsObserving()) {
             ExecutionDamageTracker.nativeReturnSite((Entity) (Object) this, source, "LM_PALADIN_HURT", 1,
                     Boolean.TRUE.equals(cir.getReturnValue()));
         }
@@ -38,7 +38,7 @@ public abstract class LegendaryMonstersPaladinDamageProbeMixin {
             "hurt(Lnet/minecraft/world/damagesource/DamageSource;F)Z"},
             at = @At(value = "RETURN", ordinal = 2), remap = false, require = 0)
     private void efpi$nativeReturn2(DamageSource source, float amount, CallbackInfoReturnable<Boolean> cir) {
-        if (ExecutionDamageTracker.observing()) {
+        if (ExecutionDamageTracker.diagnosticsObserving()) {
             ExecutionDamageTracker.nativeReturnSite((Entity) (Object) this, source, "LM_PALADIN_HURT", 2,
                     Boolean.TRUE.equals(cir.getReturnValue()));
         }
@@ -48,7 +48,7 @@ public abstract class LegendaryMonstersPaladinDamageProbeMixin {
             "hurt(Lnet/minecraft/world/damagesource/DamageSource;F)Z"},
             at = @At(value = "RETURN", ordinal = 3), remap = false, require = 0)
     private void efpi$nativeReturn3(DamageSource source, float amount, CallbackInfoReturnable<Boolean> cir) {
-        if (ExecutionDamageTracker.observing()) {
+        if (ExecutionDamageTracker.diagnosticsObserving()) {
             ExecutionDamageTracker.nativeReturnSite((Entity) (Object) this, source, "LM_PALADIN_HURT", 3,
                     Boolean.TRUE.equals(cir.getReturnValue()));
         }
@@ -58,7 +58,7 @@ public abstract class LegendaryMonstersPaladinDamageProbeMixin {
             "hurt(Lnet/minecraft/world/damagesource/DamageSource;F)Z"},
             at = @At(value = "RETURN", ordinal = 4), remap = false, require = 0)
     private void efpi$nativeReturn4(DamageSource source, float amount, CallbackInfoReturnable<Boolean> cir) {
-        if (ExecutionDamageTracker.observing()) {
+        if (ExecutionDamageTracker.diagnosticsObserving()) {
             ExecutionDamageTracker.nativeReturnSite((Entity) (Object) this, source, "LM_PALADIN_HURT", 4,
                     Boolean.TRUE.equals(cir.getReturnValue()));
         }

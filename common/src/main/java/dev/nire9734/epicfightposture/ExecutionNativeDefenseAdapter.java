@@ -29,7 +29,7 @@ public final class ExecutionNativeDefenseAdapter {
         List<ExecutionNativeDefenseOrigin.Frame> frames = WALKER.walk(stream -> stream.limit(32)
                 .map(f -> new ExecutionNativeDefenseOrigin.Frame(f.getClassName(), f.getMethodName())).toList());
         boolean direct = ExecutionNativeDefenseOrigin.direct(frames, targetClass, adapterClass, handlerMarker);
-        if (!direct) HookGuard.run("execution native origin observation", () ->
+        if (!direct && ExecutionDiagnostics.enabled()) HookGuard.run("execution native origin observation", () ->
                 LOGGER.info("EFPI EXEC NATIVE ORIGIN result=UNPROVEN_ORIGIN frames={}", frames));
         return direct;
     }

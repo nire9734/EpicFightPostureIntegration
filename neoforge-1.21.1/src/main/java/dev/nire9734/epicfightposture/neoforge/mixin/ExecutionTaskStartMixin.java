@@ -30,6 +30,7 @@ public abstract class ExecutionTaskStartMixin implements ExecutionTaskState.Task
     @Override public LivingEntity efpi$executor() { return executor; }
     @Override public ExecutionTypeManager.Type efpi$executionType() { return executionType; }
     @Unique private boolean efpi$committed;
+    @Override public boolean efpi$startConfirmed() { return efpi$committed; }
 
     @WrapMethod(method = "onStart")
     private void efpi$observeStart(Operation<Void> original) {

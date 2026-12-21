@@ -20,7 +20,7 @@ class ExecutionVictimDamagePolicyTest {
         assertTrue(ExecutionVictimDamagePolicy.suppress(other, victim, true, e -> e == victim, () -> false));
     }
 
-    @Test void executionDamageAndSelfDamageRemainNative() {
+    @Test void confirmedExecutionDamageAndSelfDamageRemainNative() {
         assertFalse(ExecutionVictimDamagePolicy.suppress(executor, victim, true, e -> e == victim, () -> true));
         assertFalse(ExecutionVictimDamagePolicy.suppress(victim, victim, true, e -> e == victim, () -> false));
     }

@@ -25,6 +25,7 @@ public final class ExecutionTaskState {
         LivingEntity efpi$target();
         LivingEntity efpi$executor();
         ExecutionTypeManager.Type efpi$executionType();
+        default boolean efpi$startConfirmed() { return false; }
     }
 
     // Some CE versions expose getTask publicly; the older compile baseline does not.
@@ -74,15 +75,28 @@ public final class ExecutionTaskState {
         }
     }
 
+    /** A missing/unknown registry is not evidence of absence. */
+    public static boolean confirmedTaskAbsent(LivingEntity entity) {
+        if (entity == null || !ExecutionStartObservation.hasObservedTaskRegistry()) return false;
+        try {
+            return taskFor(entity.getUUID()) == null && ExecutionStartObservation.hasObservedTaskRegistry();
+        } catch (RuntimeException | LinkageError failure) {
+            HookGuard.report("CE task absence probe", failure);
+            return false;
+        }
+    }
+
     /** Strict pair and animation identity for a synchronous execution strike observation. */
     static ExecutionTask confirmedDamageTask(LivingEntity executor, LivingEntity victim,
             yesman.epicfight.world.damagesource.EpicFightDamageSource source) {
         if (executor == victim || executor.level() != victim.level() || victim.isRemoved()
-                || !victim.isAlive() || !(victim.level() instanceof net.minecraft.server.level.ServerLevel)
+                || executor.isRemoved() || !executor.isAlive() || !victim.isAlive()
+                || !(victim.level() instanceof net.minecraft.server.level.ServerLevel level)
+                || !level.getServer().isSameThread()
                 || source.getEntity() != executor || !isExecutionDamage(source)) return null;
         Object candidate = taskFor(victim.getUUID());
         if (!(candidate instanceof ExecutionTask task) || !((Object) task instanceof TaskView view)
-                || task.isFinished() || view.efpi$target() != victim || view.efpi$executor() != executor)
+                || !view.efpi$startConfirmed() || task.isFinished() || view.efpi$target() != victim || view.efpi$executor() != executor)
             return null;
         var animation = source.getAnimation();
         return animation != null && animation.registryName().equals(view.efpi$executionType()
@@ -156,6 +170,7 @@ public final class ExecutionTaskState {
 
     /** Rate limit pressure diagnostics to one record per victim per 20 ticks. */
     public static void traceIndependentProtection(LivingEntity victim) {
+        if (!ExecutionDiagnostics.enabled()) return;
         int now = victim.tickCount;
         Integer last = LAST_INDEPENDENT_TRACE.get(victim);
         if (last == null || now - last >= 20 || now < last) {
@@ -165,6 +180,7 @@ public final class ExecutionTaskState {
     }
 
     public static void tracePosture(LivingEntity victim, String stage) {
+        if (!ExecutionDiagnostics.enabled()) return;
         HookGuard.run("execution posture trace", () -> {
             PlaybackLease lease = PLAYBACK.get(victim);
             LOGGER.info("EFPI EXEC POSTURE stage={} target={} targetId={} uuid={} tick={} gameTime={} activeTask={} expectedExecutor={} expectedVictim={} executor={} victim={} executorRide={}",
@@ -200,6 +216,7 @@ public final class ExecutionTaskState {
                 LOGGER.warn("EFPI EXEC TRACE stage={} task view unavailable", stage);
                 return;
             }
+            if (!ExecutionDiagnostics.enabled()) return;
             var executor = view.efpi$executor();
             var victim = view.efpi$target();
             var type = view.efpi$executionType();

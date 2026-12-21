@@ -17,8 +17,7 @@ import java.util.stream.Collectors;
 /** Observes candidate origins, not permission to cancel an effect. Never changes gameplay. */
 public final class ExecutionEffectDiagnostics {
     private static final Logger LOGGER = LoggerFactory.getLogger("EFPI Execution Effects");
-    private static final boolean ENABLED = !"false".equalsIgnoreCase(
-            System.getProperty("efpi.executionEffectDiagnostics", "true"));
+    private static final boolean ENABLED = ExecutionDiagnostics.effectsEnabled();
     private static final StackWalker WALKER = StackWalker.getInstance(StackWalker.Option.RETAIN_CLASS_REFERENCE);
     private static final ExecutionNativeAiScope<Mob> CLIENT_EVENT = new ExecutionNativeAiScope<>();
     static boolean clientEventActive() { return CLIENT_EVENT.owner() != null; }

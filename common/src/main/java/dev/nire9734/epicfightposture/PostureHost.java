@@ -33,6 +33,9 @@ public interface PostureHost<E> {
     /** An actual, unfinished CE task owns this exact target. Not a UUID-only signal. */
     default boolean hasActiveExecutionTask(E entity) { return false; }
 
+    /** True only if the observed native registry proves no entry for the target. */
+    default boolean hasConfirmedAbsentExecutionTask(E entity) { return false; }
+
     /** Read-only evidence of an independent execution system; never adopts CE ownership. */
     default boolean hasIndependentExecutionPlayback(E entity) { return false; }
 
