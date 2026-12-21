@@ -26,28 +26,42 @@ public final class EpicFightClipAdapter {
         try{return ENTRIES.get(t) instanceof Map<?,?> map && map.isEmpty();}
         catch(IllegalAccessException|RuntimeException|LinkageError failure){return false;}
     }
+    /** Detached source channels for diagnostics, using exactly the converter's validation boundary. */
+    public record Inspection(PoseRetargeter.Clip clip,PoseRetargeter.Status failure,String reason) {
+        public boolean available(){return clip!=null&&failure==null;}
+    }
+    private static Inspection inspectionFailure(PoseRetargeter.Status status,String reason){
+        return new Inspection(null,status,reason);
+    }
     public static PoseRetargeter.Result convert(RetargetPlan plan,String sourceFingerprint,AnimationClip original) {
-        if(plan==null||original==null||!plan.sourceFingerprint().equals(sourceFingerprint))
+        if(plan==null||!plan.sourceFingerprint().equals(sourceFingerprint))
             return PoseRetargeter.failure(PoseRetargeter.Status.INVALID_CLIP,"clip or plan source unavailable");
+        var inspected=inspect(sourceFingerprint,original);
+        return inspected.available()?PoseRetargeter.convert(plan,inspected.clip())
+                :PoseRetargeter.failure(inspected.failure(),inspected.reason());
+    }
+    public static Inspection inspect(String sourceFingerprint,AnimationClip original) {
+        if(sourceFingerprint==null||original==null)
+            return inspectionFailure(PoseRetargeter.Status.INVALID_CLIP,"clip or source unavailable");
         try {
             var tracks=original.getJointTransforms();
             if(original.getClass()!=AnimationClip.class||tracks.isEmpty()||tracks.size()>PoseRetargeter.MAX_TRACKS)
-                return PoseRetargeter.failure(PoseRetargeter.Status.UNSUPPORTED_TRANSFORM,"nonstandard or oversized clip");
+                return inspectionFailure(PoseRetargeter.Status.UNSUPPORTED_TRANSFORM,"nonstandard or oversized clip");
             Map<String,List<PoseRetargeter.Key>> copy=new TreeMap<>();
             long count=0;
             for(var entry:tracks.entrySet()) {
                 if(entry.getValue()==null||entry.getValue().getClass()!=TransformSheet.class)
-                    return PoseRetargeter.failure(PoseRetargeter.Status.UNSUPPORTED_TRANSFORM,"nonstandard transform sheet");
+                    return inspectionFailure(PoseRetargeter.Status.UNSUPPORTED_TRANSFORM,"nonstandard transform sheet");
                 var frames=entry.getValue().getKeyframes();
                 if(frames==null||frames.length==0)
-                    return PoseRetargeter.failure(PoseRetargeter.Status.INVALID_CLIP,"empty track");
+                    return inspectionFailure(PoseRetargeter.Status.INVALID_CLIP,"empty track");
                 count+=frames.length;
                 if(count>PoseRetargeter.MAX_KEYS)
-                    return PoseRetargeter.failure(PoseRetargeter.Status.INVALID_CLIP,"key budget exceeded");
+                    return inspectionFailure(PoseRetargeter.Status.INVALID_CLIP,"key budget exceeded");
                 List<PoseRetargeter.Key> keys=new ArrayList<>(frames.length);
                 for(var frame:frames) {
                     if(frame==null||frame.getClass()!=Keyframe.class||!plain(frame.transform()))
-                        return PoseRetargeter.failure(PoseRetargeter.Status.UNSUPPORTED_TRANSFORM,
+                        return inspectionFailure(PoseRetargeter.Status.UNSUPPORTED_TRANSFORM,
                                 "unknown or auxiliary joint transform at "+entry.getKey());
                     var t=frame.transform();var p=t.translation();var r=t.rotation();var s=t.scale();
                     keys.add(new PoseRetargeter.Key(frame.time(),new SkeletonVec3(p.x,p.y,p.z),
@@ -55,9 +69,9 @@ public final class EpicFightClipAdapter {
                 }
                 copy.put(entry.getKey(),keys);
             }
-            return PoseRetargeter.convert(plan,new PoseRetargeter.Clip(sourceFingerprint,original.getClipTime(),copy));
+            return new Inspection(new PoseRetargeter.Clip(sourceFingerprint,original.getClipTime(),copy),null,"plain source clip");
         } catch(RuntimeException|LinkageError failure) {
-            return PoseRetargeter.failure(PoseRetargeter.Status.INVALID_CLIP,"clip channel inspection or conversion failed");
+            return inspectionFailure(PoseRetargeter.Status.INVALID_CLIP,"clip channel inspection or conversion failed");
         }
     }
     /** Fresh, detached EF data for diagnostics only. No registration, baking, animation instance or playback. */

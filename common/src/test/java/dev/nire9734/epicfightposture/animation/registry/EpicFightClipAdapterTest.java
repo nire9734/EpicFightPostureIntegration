@@ -20,6 +20,9 @@ class EpicFightClipAdapterTest {
     @Test void nativeClipPreviewIsDetachedAndRejectsAuxiliaryEntries() {
         var plan=PoseRetargeterTest.plan(Math.PI/2,1);
         var original=one(JointTransform.fromPrimitives(1,0,0,0,0,0,1,1,1,1));
+        var inspected=EpicFightClipAdapter.inspect(plan.sourceFingerprint(),original);
+        assertTrue(inspected.available(),inspected.reason());
+        assertEquals(1f,inspected.clip().tracks().get("arm").get(0).translation().x());
         var result=EpicFightClipAdapter.convert(plan,plan.sourceFingerprint(),original);
         assertTrue(result.previewReady(),result.reason());
         var preview=EpicFightClipAdapter.materializePreview(result);
@@ -32,6 +35,7 @@ class EpicFightClipAdapterTest {
         var auxiliary=identity();
         auxiliary.jointLocal(identity(),OpenMatrix4f::mul);
         var rejected=EpicFightClipAdapter.convert(plan,plan.sourceFingerprint(),one(auxiliary));
+        assertFalse(EpicFightClipAdapter.inspect(plan.sourceFingerprint(),one(auxiliary)).available());
         assertEquals(PoseRetargeter.Status.UNSUPPORTED_TRANSFORM,rejected.status());
         assertNull(rejected.clip());
         assertThrows(IllegalArgumentException.class,()->EpicFightClipAdapter.materializePreview(rejected));
@@ -40,6 +44,17 @@ class EpicFightClipAdapterTest {
         var source=EpicFightSkeletonMatchTest.read("biped");var target=EpicFightSkeletonMatchTest.read("enderman");
         var build=RetargetPlan.prepare(source,target);
         assertTrue(build.ready(),build.reason());
+        var clip=loadRawBipedGuardBreak(source);float duration=clip.getClipTime();
+        var result=EpicFightClipAdapter.convert(build.plan(),source.fingerprint(),clip);
+        assertTrue(result.previewReady(),result.reason());
+        assertEquals(target.fingerprint(),result.clip().skeleton());
+        assertEquals(20,result.clip().tracks().size());
+        assertEquals(154,result.clip().tracks().values().stream().mapToInt(List::size).sum());
+        assertFalse(result.clip().tracks().containsKey("Head_Top"));
+        assertTrue(result.reviews().contains(PoseRetargeter.Review.ROOT_MOTION));
+        assertEquals(duration,EpicFightClipAdapter.materializePreview(result).getClipTime());
+    }
+    static AnimationClip loadRawBipedGuardBreak(SkeletonProfile source) throws Exception {
         Map<String,OpenMatrix4f> inverse=new HashMap<>();
         for(var b:source.bones()) {
             float[] flat=new float[16];
@@ -47,7 +62,7 @@ class EpicFightClipAdapterTest {
             inverse.put(b.name(),OpenMatrix4f.invert(OpenMatrix4f.load(new OpenMatrix4f(),flat),null));
         }
         var clip=new AnimationClip();float duration=0;int count=0;
-        try(var stream=getClass().getResourceAsStream("/assets/epicfight/animmodels/animations/biped/skill/guard_break1.json")) {
+        try(var stream=EpicFightClipAdapterTest.class.getResourceAsStream("/assets/epicfight/animmodels/animations/biped/skill/guard_break1.json")) {
             assertNotNull(stream);
             var tracks=JsonParser.parseReader(new InputStreamReader(stream,StandardCharsets.UTF_8))
                     .getAsJsonObject().getAsJsonArray("animation");
@@ -72,13 +87,6 @@ class EpicFightClipAdapterTest {
         }
         clip.setClipTime(duration);
         assertEquals(20,clip.getJointTransforms().size());assertEquals(154,count);assertEquals(2f,duration);
-        var result=EpicFightClipAdapter.convert(build.plan(),source.fingerprint(),clip);
-        assertTrue(result.previewReady(),result.reason());
-        assertEquals(target.fingerprint(),result.clip().skeleton());
-        assertEquals(20,result.clip().tracks().size());
-        assertEquals(154,result.clip().tracks().values().stream().mapToInt(List::size).sum());
-        assertFalse(result.clip().tracks().containsKey("Head_Top"));
-        assertTrue(result.reviews().contains(PoseRetargeter.Review.ROOT_MOTION));
-        assertEquals(duration,EpicFightClipAdapter.materializePreview(result).getClipTime());
+        return clip;
     }
 }
