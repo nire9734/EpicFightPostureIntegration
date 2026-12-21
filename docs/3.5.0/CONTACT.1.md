@@ -18,7 +18,7 @@ player/target relative placement and live root motion are downstream work.
 Both supplied EF versions (20.15.4 Forge and 21.17.3.1 NeoForge) expose
 the plain bind-relative clip format and use linear translation/scale
 and normalized/sign-adjusted quaternion interpolation. Joint transforms
-compose parent * localBind * T * R * S for plain channels. ContactPoseSampler
+compose parent * localBind * T * R_EF * S for plain channels. ContactPoseSampler
 uses this convention with every ancestor and INCLUDES the root bind
 translation (unlike MATCH's root-independent dimensions). Missing animated
 tracks retain bind transforms. Unknown tracks, invalid geometry, incomplete
@@ -112,6 +112,23 @@ and the Java analyzer: Biped 1965 and Enderman 2096 region-sample segments,
 zero support intervals with unknown intent; timelines comparable.
 This is not native EF execution or in-game naturalness verification.
 Native tests and complete Gradle builds require CI.
+
+## CONTACT.1 CI correction
+
+Run 50758228265 failed one native FK assertion on each loader (Forge line
+100, 545/546 passed; NeoForge 519/520 passed). Windows bootstrap passed.
+Disassembly of OpenMatrix4f.fromQuaternion in EF 20.15.4 and 21.17.3.1
+confirms m01 = 2(xy-zw), m10 = 2(xy+zw), with mXY column-major.
+Therefore R_EF(q) = R_conventional(q)^T. The initial sampler incorrectly
+used the conventional active rotation directly. Fix at the FK boundary
+only by inverting the interpolated quaternion before creating basis
+columns. Raw clip components, retargeted clips, interpolation and global
+SkeletonQuat operations remain unchanged. A basis-change conjugation
+C*q*C^-1 remains valid under the transpose convention for orthogonal C.
+The original raw smoke established data flow, not EF rotation equivalence.
+Retain the failed native comparison unchanged and add an independent
+asymmetric 90-degree rotation and scaled child/mesh test (180 degrees alone
+could not detect this sign error). The new test failed against the old\nsampler and passed after the fix; all seven synthetic CONTACT.1 tests\npassed locally with the assertion shim. No tolerance relaxation or test removal.\nNative parity still requires the new loader CI.
 
 ## Next
 

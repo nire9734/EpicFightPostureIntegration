@@ -49,6 +49,22 @@ class SupportContactAnalyzerTest {
         assertEquals(1,fk.binds().get("root").position().y(),1e-6);
         assertEquals(0,fk.binds().get("foot").position().y(),1e-6);
     }
+    @Test void nativeQuaternionDirectionRotatesChildAndSurfaceClockwise() {
+        var rig=rig();float h=(float)Math.sqrt(.5);
+        var clip=clip(rig,Map.of("root",List.of(rotate(0,SkeletonQuat.IDENTITY),
+                new PoseRetargeter.Key(1,SkeletonVec3.ZERO,new SkeletonQuat(0,0,h,h),v(2,1,1)))));
+        var fk=new ContactPoseSampler(rig,clip);
+        var half=fk.sample(.5).get("hand").position();
+        assertEquals(1.5*Math.sqrt(.5),half.x(),1e-5);
+        assertEquals(1-1.5*Math.sqrt(.5),half.y(),1e-5);
+        var end=fk.sample(1).get("hand").position();
+        assertEquals(0,end.x(),1e-5);assertEquals(-1,end.y(),1e-5);
+        var report=analyze(rig,clip,surface(rig,region("hand",point("tip",v(1,1,0),"hand"))),ground());
+        assertTrue(report.analyzed(),report.reason());
+        var last=report.segments().get(report.segments().size()-1);
+        assertEquals(-1,last.lowestEnd().y(),1e-5);
+        assertTrue(last.penetrating());
+    }
     @Test void parentRotationCanMoveContactFromFootToBodyAndHand() {
         var rig=rig();var q=new SkeletonQuat(0,0,1,0);
         var clip=clip(rig,Map.of("root",List.of(rotate(0,SkeletonQuat.IDENTITY),rotate(.5f,q),rotate(1,q))));

@@ -71,7 +71,10 @@ final class ContactPoseSampler {
         float t=a==b?0:(float)((time-a.time())/(b.time()-a.time()));
         var p=SkeletonVec3.lerp(a.translation(),b.translation(),t);
         var s=SkeletonVec3.lerp(a.scale(),b.scale(),t);
-        var q=nlerp(a.rotation(),b.rotation(),t);
+        // EF OpenMatrix4f.fromQuaternion stores the transpose of the conventional
+        // active rotation matrix in its column-major fields (both supported EF JARs).
+        // Clip keys retain EF components; invert ONLY at the FK matrix boundary.
+        var q=nlerp(a.rotation(),b.rotation(),t).inverse();
         var basis=new Basis(vec(q.rotate(new SkeletonVec3(s.x(),0,0))),
                 vec(q.rotate(new SkeletonVec3(0,s.y(),0))),vec(q.rotate(new SkeletonVec3(0,0,s.z()))));
         return new Frame(basis,vec(p));
