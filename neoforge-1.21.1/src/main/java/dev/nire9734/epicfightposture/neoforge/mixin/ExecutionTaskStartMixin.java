@@ -5,6 +5,7 @@ import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import dev.nire9734.epicfightposture.ExecutionStartObservation;
 import dev.nire9734.epicfightposture.ExecutionRideSafety;
 import dev.nire9734.epicfightposture.ExecutionTaskState;
+import dev.nire9734.epicfightposture.ExecutionMotionTrace;
 import dev.nire9734.epicfightposture.ExecutionVictimProtection;
 import dev.nire9734.epicfightposture.ExecutionYawProtection;
 import dev.nire9734.epicfightposture.HookGuard;
@@ -30,6 +31,7 @@ public abstract class ExecutionTaskStartMixin implements ExecutionTaskState.Task
     @Override public LivingEntity efpi$executor() { return executor; }
     @Override public ExecutionTypeManager.Type efpi$executionType() { return executionType; }
     @Unique private boolean efpi$committed;
+    @Unique private ExecutionMotionTrace efpi$motionTrace;
     @Override public boolean efpi$startConfirmed() { return efpi$committed; }
 
     @WrapMethod(method = "onStart")
@@ -47,6 +49,7 @@ public abstract class ExecutionTaskStartMixin implements ExecutionTaskState.Task
                     ExecutionTaskState.rememberConfirmed(task);
                     ExecutionVictimProtection.confirmed(task);
                     ExecutionYawProtection.confirmed(target);
+                    efpi$motionTrace = ExecutionMotionTrace.begin(task);
                     NeoForgePostureServerEvents.onExecutionConfirmed(target);
                 }),
                 () -> HookGuard.run("failed execution start", () -> {
@@ -55,9 +58,18 @@ public abstract class ExecutionTaskStartMixin implements ExecutionTaskState.Task
                 }), () -> ExecutionRideSafety.beforePlacement(executor, target));
     }
 
+    @Inject(method = "onTick", at = @At("HEAD"))
+    private void efpi$traceMotionTick(CallbackInfo ci) {
+        if (efpi$motionTrace != null) efpi$motionTrace.tick((ExecutionTask) (Object) this);
+    }
+
     @Inject(method = "onFinish", at = @At("HEAD"))
     private void efpi$traceFinish(CallbackInfo ci) {
         ExecutionTaskState.trace((ExecutionTask) (Object) this, "FINISH_ENTER");
+        if (efpi$motionTrace != null) {
+            efpi$motionTrace.finish((ExecutionTask) (Object) this);
+            efpi$motionTrace = null;
+        }
     }
 
     @Inject(method = "onFinish", at = @At("RETURN"))

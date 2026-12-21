@@ -204,3 +204,9 @@ The TOML comments come from `PostureConfigDescriptions`, shared by both loaders.
 ## License
 
 GPL-3.0-only. See [LICENSE](LICENSE).
+
+### Native execution motion diagnostics (3.5.0)
+
+Set the JVM option `-Defpi.executionMotionDiagnostics=true` on the integrated or dedicated server to record `EFPI MOTION` lines in `latest.log`. It is independent of the existing execution diagnostics flag. Only adopted CE tasks with confirmed start are observed; ordinary combat and denied starts do not create a trace. START is after native placement/playback, TICK is sampled at CE task tick entry (at most once per game time and 240 samples per task), and FINISH is at native finish entry. LIMIT/INVALIDATED are explicit incomplete observations. The trace reports registered clip IDs, actual clip/elapsed time, both entity positions and displacement from START, velocity, relative position, AABB, vanilla entity/body/head yaw, EF patch yaw and turning lock, and native ground/fluid flags.
+
+These are observed world-space entity values, **not** a decoded action-coordinate track, ground-contact proof, or client camera/render measurement. A server entity yaw is only the server's received orientation. A trace neither changes gameplay nor certifies an animation for automatic compatibility. Use flat-ground and edge cases of the same weapon/type, with normal and large camera movement, and compare the server trace with video. No addon assets are copied or redistributed.
