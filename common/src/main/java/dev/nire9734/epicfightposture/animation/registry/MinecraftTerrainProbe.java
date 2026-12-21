@@ -49,6 +49,23 @@ public final class MinecraftTerrainProbe implements WorldProbe {
                 &&b.minX()<=actual.minX()+eps&&b.minY()<=actual.minY()+eps&&b.minZ()<=actual.minZ()+eps
                 &&b.maxX()>=actual.maxX()-eps&&b.maxY()>=actual.maxY()-eps&&b.maxZ()>=actual.maxZ()-eps;
     }
+    /** Detached search entry point. Reviewer must verify provider motion and
+     * contact/placement policy; this adapter only adds live actor geometry. */
+    public static PairTerrainSearch.Result searchCurrent(ServerLevel level,LivingEntity attacker,LivingEntity victim,
+            PairTerrainSearch.Plan original,java.util.List<PairTerrainSearch.Plan> alternatives,
+            PairTerrainSearch.Policy policy,Limits limits,PairTerrainSearch.Reviewer reviewer){
+        if(level==null||attacker==null||victim==null||attacker==victim||reviewer==null
+                ||!level.getServer().isSameThread()||attacker.level()!=level||victim.level()!=level)
+            return new PairTerrainSearch.Result(PairTerrainSearch.Outcome.INVALID_INPUT,null,java.util.List.of(),0,"invalid live actors");
+        var start=new PairTerrainSearch.Start(new Point(attacker.getX(),attacker.getY(),attacker.getZ()),
+                new Point(victim.getX(),victim.getY(),victim.getZ()));
+        return PairTerrainSearch.search(original,alternatives,start,policy,limits,
+                ()->new MinecraftTerrainProbe(level,attacker,victim),candidate->{
+                    if(!matchesCurrent(candidate.attackerTerrain(),attacker)||!matchesCurrent(candidate.victimTerrain(),victim))
+                        return new PairTerrainSearch.Review(false,"live origin or body changed");
+                    return reviewer.review(candidate);
+                });
+    }
     @Override public Region inspect(Actor role,Box region){
         try {
             if(role==null||!level.getServer().isSameThread()||attacker.level()!=level||victim.level()!=level
