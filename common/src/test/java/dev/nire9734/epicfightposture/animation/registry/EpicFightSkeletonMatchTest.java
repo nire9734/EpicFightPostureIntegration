@@ -13,7 +13,7 @@ import static dev.nire9734.epicfightposture.animation.registry.SkeletonMatcher.S
  * This is a raw model fixture test, not the live EF loader or playback pipeline.
  */
 class EpicFightSkeletonMatchTest {
-    private static SkeletonProfile read(String model) throws Exception {
+    static SkeletonProfile read(String model) throws Exception {
         String path="/assets/epicfight/animmodels/entity/"+model+".json";
         try(var stream=EpicFightSkeletonMatchTest.class.getResourceAsStream(path)) {
             assertNotNull(stream,path);

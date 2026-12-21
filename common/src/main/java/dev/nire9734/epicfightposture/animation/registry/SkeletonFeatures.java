@@ -15,6 +15,7 @@ public final class SkeletonFeatures {
         Vec add(Vec v) { return new Vec(x + v.x, y + v.y, z + v.z); }
         Vec scale(double s) { return new Vec(x*s, y*s, z*s); }
         double dot(Vec v) { return x*v.x + y*v.y + z*v.z; }
+        Vec cross(Vec v) { return new Vec(y*v.z-z*v.y,z*v.x-x*v.z,x*v.y-y*v.x); }
         double length() { return Math.hypot(Math.hypot(x,y),z); }
         Vec unit() { return scale(1.0/length()); }
         boolean bounded() {
@@ -26,6 +27,13 @@ public final class SkeletonFeatures {
         static final Basis IDENTITY = new Basis(new Vec(1,0,0), new Vec(0,1,0), new Vec(0,0,1));
         Vec transform(Vec v) { return x.scale(v.x()).add(y.scale(v.y())).add(z.scale(v.z())); }
         Basis multiply(Basis b) { return new Basis(transform(b.x), transform(b.y), transform(b.z)); }
+        Vec inverseTransform(Vec v) {
+            double determinant=x.dot(y.cross(z));
+            if (!valid() || !Double.isFinite(determinant) || determinant==0)
+                throw new IllegalArgumentException("non-invertible basis");
+            return new Vec(v.dot(y.cross(z))/determinant, v.dot(z.cross(x))/determinant,
+                    v.dot(x.cross(y))/determinant);
+        }
         double normalizedDeterminant() {
             Vec a=x.unit(), b=y.unit(), c=z.unit();
             return a.x()*(b.y()*c.z()-b.z()*c.y()) - a.y()*(b.x()*c.z()-b.z()*c.x())
@@ -38,7 +46,7 @@ public final class SkeletonFeatures {
         }
     }
     record Node(String name, String parent, List<String> children, String shape,
-                int depth, Vec edge, Vec position, Basis localBasis) {}
+                int depth, Vec edge, Vec position, Basis localBasis, Basis worldBasis) {}
 
     private final SkeletonProfile profile;
     private final Map<String,Node> nodes;
@@ -105,7 +113,7 @@ public final class SkeletonFeatures {
             for(String child:kids) signatures.add(walk(child,d+1,world,pos));
             Collections.sort(signatures);
             String shape=hash(String.join(",",signatures));
-            nodes.put(name,new Node(name,bone.parent(),kids,shape,d,edge,pos,local));
+            nodes.put(name,new Node(name,bone.parent(),kids,shape,d,edge,pos,local,world));
             return shape;
         }
         static void increment(List<Integer> values,int i) {

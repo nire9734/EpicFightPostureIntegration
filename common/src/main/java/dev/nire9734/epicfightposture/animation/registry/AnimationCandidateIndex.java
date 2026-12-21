@@ -7,13 +7,14 @@ import static dev.nire9734.epicfightposture.animation.registry.AnimationAssetReg
 public final class AnimationCandidateIndex {
     public enum Status {
         EXACT_BIND, RETARGET_REQUIRED, OBSERVATION_ONLY, GEOMETRY_REVIEW,
-        MISSING_TRACKS, CLIP_UNAVAILABLE, ATTACKER_UNVERIFIED
+        MISSING_TRACKS, CLIP_UNAVAILABLE, ATTACKER_UNVERIFIED, RETARGET_PLAN_DEFERRED
     }
     /** Exactly one of registeredPair/observedPair for a paired action. No synthetic CE keys. */
     public record Candidate(Action action, Asset victim, Asset attacker, Pair registeredPair,
                             ObservedPair observedPair, List<Role> evidence, SkeletonMatcher.Match match,
                             ClipRequirements victimClip, ClipRequirements attackerClip,
-                            Status status, boolean nativeHint, String reason) {
+                            Status status, boolean nativeHint, String reason, RetargetPlan dimensionPlan,
+                            RetargetPlan.TrackCoverage dimensionTracks) {
         public Candidate { evidence = List.copyOf(evidence); }
         public boolean preliminaryCandidate() {
             return status == Status.EXACT_BIND || status == Status.RETARGET_REQUIRED;
@@ -89,19 +90,29 @@ public final class AnimationCandidateIndex {
         EnumMap<Action,List<Candidate>> results = new EnumMap<>(Action.class);
         for (Action action : Action.values()) results.put(action,new ArrayList<>());
         for (var match : matches.candidates()) {
-            for (Guard guard : guards.getOrDefault(match.source(),List.of())) {
+            var guardEntries=guards.getOrDefault(match.source(),List.of());
+            var pairEntries=pairs.getOrDefault(match.source(),List.of());
+            if(guardEntries.isEmpty() && pairEntries.isEmpty()) continue;
+            RetargetPlan.Build dimensionBuild=null;
+            if (match.status()!=SkeletonMatcher.Status.EXACT_BIND && !match.geometryReviewRequired()) {
+                var reference=snapshot.skeletons().get(match.source());
+                dimensionBuild=reference==null?new RetargetPlan.Build(RetargetPlan.BuildStatus.STRUCTURE_UNSUPPORTED,
+                        null,"reference skeleton unavailable"):RetargetPlan.prepare(reference,target);
+            }
+            // One dimension plan per source/target correspondence, not per clip or pair.
+            for (Guard guard : guardEntries) {
                 boolean nativeHint = nativeSource != null && nativeSource.skeleton().equals(target.fingerprint())
                         && guard.roles().stream().anyMatch(role -> role.evidence()==Evidence.PATCH_OBSERVED
                         && nativeSource.equals(role.source()));
                 results.get(Action.GUARD_BREAK).add(evaluate(Action.GUARD_BREAK,guard.asset(),null,null,null,
-                        guard.roles(),match,nativeHint,executor,attackerGeometry,attackerJoints));
+                        guard.roles(),match,nativeHint,executor,attackerGeometry,attackerJoints,dimensionBuild));
             }
-            for (Bundle bundle : pairs.getOrDefault(match.source(),List.of())) {
+            for (Bundle bundle : pairEntries) {
                 boolean nativeHint = nativeSource != null && nativeSource.skeleton().equals(target.fingerprint())
                         && bundle.pair()!=null
                         && observedSources.getOrDefault(PairSignature.of(bundle.pair()),Set.of()).contains(nativeSource);
                 results.get(bundle.action()).add(evaluate(bundle.action(),bundle.victim(),bundle.attacker(),
-                        bundle.pair(),bundle.observed(),List.of(),match,nativeHint,executor,attackerGeometry,attackerJoints));
+                        bundle.pair(),bundle.observed(),List.of(),match,nativeHint,executor,attackerGeometry,attackerJoints,dimensionBuild));
             }
         }
         Comparator<Candidate> order = Comparator.comparingInt((Candidate c) -> switch(c.status()) {
@@ -118,15 +129,21 @@ public final class AnimationCandidateIndex {
     }
     private Candidate evaluate(Action action,Asset victim,Asset attacker,Pair pair,ObservedPair observation,
                                List<Role> evidence,SkeletonMatcher.Match match,boolean nativeHint,
-                               SkeletonProfile executor,boolean attackerGeometry,Set<String> attackerJoints) {
+                               SkeletonProfile executor,boolean attackerGeometry,Set<String> attackerJoints,
+                               RetargetPlan.Build dimensionBuild) {
         ClipRequirements v = ClipRequirements.unavailable("not inspected"), a = null;
         Status status;
         String reason;
+        RetargetPlan dimensionPlan=dimensionBuild!=null && dimensionBuild.ready()?dimensionBuild.plan():null;
+        RetargetPlan.TrackCoverage dimensionTracks=null;
         if (match.geometryReviewRequired()) {
             status=Status.GEOMETRY_REVIEW; reason="bind geometry needs review";
         } else if (attacker!=null && (!attackerGeometry || !attacker.skeleton().equals(executor.fingerprint()))) {
             // Do not retarget player-side animation independently. PAIR.1 owns that work.
             status=Status.ATTACKER_UNVERIFIED; reason="attacker bind skeleton not verified exact";
+        } else if (match.status()!=SkeletonMatcher.Status.EXACT_BIND && dimensionPlan==null) {
+            status=Status.RETARGET_PLAN_DEFERRED;
+            reason=dimensionBuild==null?"dimension plan unavailable":dimensionBuild.reason();
         } else {
             v=clip(victim);
             if (attacker!=null) a=clip(attacker);
@@ -135,6 +152,8 @@ public final class AnimationCandidateIndex {
             } else if (!match.correspondence().keySet().containsAll(v.tracks())
                     || (a!=null && !attackerJoints.containsAll(a.tracks()))) {
                 status=Status.MISSING_TRACKS; reason="unmapped or unknown animated joint";
+            } else if (dimensionPlan!=null && !(dimensionTracks=dimensionPlan.checkTracks(v.tracks())).complete()) {
+                status=Status.MISSING_TRACKS; reason="dimension plan does not cover animated joints";
             } else if (observation!=null) {
                 status=Status.OBSERVATION_ONLY; reason="dynamic native result has no reusable provider binding";
             } else {
@@ -142,7 +161,8 @@ public final class AnimationCandidateIndex {
                 reason="preliminary track coverage only; provider, motion, events, pair/contact and playback unverified";
             }
         }
-        return new Candidate(action,victim,attacker,pair,observation,evidence,match,v,a,status,nativeHint,reason);
+        return new Candidate(action,victim,attacker,pair,observation,evidence,match,v,a,status,nativeHint,reason,
+                dimensionPlan,dimensionTracks);
     }
     private static Set<String> jointNames(SkeletonProfile profile) {
         Set<String> names = new HashSet<>();
