@@ -76,6 +76,13 @@ public final class TerrainPathValidator {
      * is required at both ends; explicitly evidenced airborne/carried spans
      * only skip ground testing in their interior, never obstacles or fluids. */
     public static Result validate(Trace attacker,Trace victim,Limits limits,WorldProbe world){
+        return validateWindow(attacker,victim,limits,world,true,true,true,true);
+    }
+    /** Internal lookahead only: endpoint support may be skipped solely when
+     * the reviewed physical trace explicitly marks a carried/airborne phase.
+     * Full pre-placement validation still always requires both endpoints. */
+    static Result validateWindow(Trace attacker,Trace victim,Limits limits,WorldProbe world,
+                                 boolean attackerStart,boolean attackerEnd,boolean victimStart,boolean victimEnd){
         Budget budget=new Budget();
         try {
             if(attacker==null||victim==null||limits==null||world==null)
@@ -89,7 +96,9 @@ public final class TerrainPathValidator {
                 // Endpoints remain checked even for a fully airborne/carried interval.
                 for(int i:new int[]{0,t.knots.size()-1}){
                     Knot k=t.knots.get(i); Box body=t.relativeBody.move(k.origin);
-                    Result r=check(role,k.elapsed,k.elapsed,body,body.minY,body.minY,true,limits,world,budget);
+                    boolean first=i==0;
+                    boolean needsGround=role==Actor.ATTACKER?(first?attackerStart:attackerEnd):(first?victimStart:victimEnd);
+                    Result r=check(role,k.elapsed,k.elapsed,body,body.minY,body.minY,needsGround,limits,world,budget);
                     if(r!=null)return r;
                 }
                 for(int i=0;i<t.spans.size();i++){
