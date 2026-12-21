@@ -40,7 +40,8 @@ public final class RetargetPlan {
         public TranslationTrack { keys=List.copyOf(keys); }
         public boolean applied(){return status==TranslationStatus.APPLIED;}
     }
-    private record Conversion(SkeletonFeatures.Basis source, SkeletonFeatures.Basis target) {}
+    record Conversion(SkeletonFeatures.Basis source, SkeletonFeatures.Basis target) {}
+    Conversion conversion(String sourceJoint){return conversions.get(sourceJoint);}
 
     private final String sourceFingerprint,targetFingerprint;
     private final Map<String,JointBinding> bindings;
@@ -152,8 +153,8 @@ public final class RetargetPlan {
     /**
      * Convert a BIND-RELATIVE joint-local translation delta, not an absolute
      * pivot or entity position. World-basis mapping preserves bind-space vector
-     * direction while scaling the incoming segment length. Anatomical rotation
-     * of the animated pose is deferred to RETARGET.2. No source mutation.
+     * direction while scaling the incoming segment length. Rotation and scale of the animated pose are handled in PoseRetargeter.
+     * No source mutation.
      */
     public Translation compensateTranslation(String sourceJoint,SkeletonVec3 delta) {
         var binding=sourceJoint==null?null:bindings.get(sourceJoint);
@@ -167,10 +168,22 @@ public final class RetargetPlan {
                 return new Translation(TranslationStatus.APPLIED,binding.targetJoint(),SkeletonVec3.ZERO,"zero helper translation");
             return new Translation(TranslationStatus.HELPER_DEFERRED,binding.targetJoint(),null,"no measurable segment for helper translation");
         }
-        var frame=conversions.get(sourceJoint);
+        return convertDelta(binding,delta,binding.lengthRatio());
+    }
+    /** Preview only: root model-space displacement is preserved unscaled, and
+     * the caller must mark root motion as unverified. */
+    Translation previewTranslation(String sourceJoint,SkeletonVec3 delta) {
+        var binding=sourceJoint==null?null:bindings.get(sourceJoint);
+        if(binding==null || binding.kind()!=SegmentKind.ROOT) return compensateTranslation(sourceJoint,delta);
+        if(delta==null || !bounded(delta.x(),delta.y(),delta.z()))
+            return new Translation(TranslationStatus.INVALID_DELTA,binding.targetJoint(),null,"invalid root delta");
+        return convertDelta(binding,delta,1);
+    }
+    private Translation convertDelta(JointBinding binding,SkeletonVec3 delta,double ratio) {
+        var frame=conversions.get(binding.sourceJoint());
         try {
             var world=frame.source().transform(new SkeletonFeatures.Vec(delta.x(),delta.y(),delta.z()));
-            var local=frame.target().inverseTransform(world.scale(binding.lengthRatio()));
+            var local=frame.target().inverseTransform(world.scale(ratio));
             if(!bounded(local.x(),local.y(),local.z()))
                 return new Translation(TranslationStatus.INVALID_DELTA,binding.targetJoint(),null,"unbounded converted delta");
             return new Translation(TranslationStatus.APPLIED,binding.targetJoint(),

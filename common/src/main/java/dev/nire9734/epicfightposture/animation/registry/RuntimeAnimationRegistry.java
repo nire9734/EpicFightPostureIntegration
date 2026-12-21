@@ -184,6 +184,35 @@ public final class RuntimeAnimationRegistry {
         } catch (RuntimeException | LinkageError failure) { return Optional.empty(); }
     }
 
+    /** Explicit detached victim-clip preview. Neither discovery nor this API enables posture or playback. */
+    public static synchronized PoseRetargeter.Result previewRetarget(AnimationCandidateIndex.Search search,
+            AnimationCandidateIndex.Candidate candidate) {
+        if (!active || search == null || candidate == null || search.generation() != generation
+                || search.revision() != registry.revision()
+                || !search.byAction().getOrDefault(candidate.action(), List.of()).contains(candidate))
+            return PoseRetargeter.failure(PoseRetargeter.Status.STALE_CANDIDATE, "inventory changed or candidate absent");
+        var plan = candidate.dimensionPlan();
+        if (candidate.status() != AnimationCandidateIndex.Status.RETARGET_REQUIRED || plan == null
+                || !plan.targetFingerprint().equals(search.targetSkeleton()))
+            return PoseRetargeter.failure(PoseRetargeter.Status.INVALID_CLIP, "candidate has no applicable preview plan");
+        try {
+            var asset = candidate.victim();
+            var accessor = AnimationManager.getInstance().byKey(asset.id());
+            if (accessor == null || accessor.isEmpty() || accessor.registryName() == null
+                    || !accessor.registryName().toString().equals(asset.id()))
+                return PoseRetargeter.failure(PoseRetargeter.Status.INVALID_CLIP, "animation not registered");
+            var animation = accessor.get();
+            if (animation == null || animation.isInvalid() || animation.getArmature() == null
+                    || animation.getArmature().isEmpty()
+                    || !profile(animation.getArmature().get()).fingerprint().equals(asset.skeleton())
+                    || !animation.getClass().getName().equals(asset.animationClass()))
+                return PoseRetargeter.failure(PoseRetargeter.Status.INVALID_CLIP, "asset changed or incompatible");
+            return EpicFightClipAdapter.convert(plan, asset.skeleton(), animation.getAnimationClip());
+        } catch (RuntimeException | LinkageError failure) {
+            return PoseRetargeter.failure(PoseRetargeter.Status.INVALID_CLIP, "asset preview unavailable");
+        }
+    }
+
     private static ClipRequirements readClip(AnimationAssetRegistry.Asset asset) {
         var accessor = AnimationManager.getInstance().byKey(asset.id());
         if (accessor == null || accessor.isEmpty() || accessor.registryName() == null
@@ -248,3 +277,4 @@ public final class RuntimeAnimationRegistry {
         for (Joint child : joint.getSubJoints()) capture(child, joint.getName(), bones, seen, count);
     }
 }
+
