@@ -41,6 +41,12 @@ class ContactCorrectionTest {
             assertEquals(-height,result.curve().at(.5).rootOffset().y(),1e-6);
             assertTrue(result.after().segments().stream().allMatch(x->x.contact()==Contact.STATIONARY&&!x.penetrating()));
             assertEquals(height,target.tracks().get("root").get(0).translation().y(),1e-6);
+            var converted = new PoseRetargeter.Result(PoseRetargeter.Status.PREVIEW_READY,target,Set.of(),"fixture");
+            var preview = PreviewPoseClip.prepareCorrected(rig,converted,result);
+            assertEquals(0,preview.sample(.5f).getJointTransformData().get("root").translation().y,1e-5);
+            assertEquals(0,preview.sample(.5f).getJointTransformData().get("root").translation().y,1e-5);
+            var wrong = new PoseRetargeter.Result(PoseRetargeter.Status.PREVIEW_READY,source,Set.of(),"fixture");
+            assertThrows(IllegalArgumentException.class,()->PreviewPoseClip.prepareCorrected(rig,wrong,result));
             assertFalse(result.curve().matches(source));
             assertThrows(UnsupportedOperationException.class,()->result.curve().nodes().clear());
         }
@@ -82,6 +88,11 @@ class ContactCorrectionTest {
         assertTrue(corrected.previewReady(),corrected.reason());
         double angle=corrected.curve().at(.5).angles().get("limb");
         assertTrue(angle<-.15&&angle>=-.3);
+        var converted = new PoseRetargeter.Result(PoseRetargeter.Status.PREVIEW_READY,target,Set.of(),"fixture");
+        var preview = PreviewPoseClip.prepareCorrected(rig,converted,corrected);
+        var rotation = preview.sample(.5f).getJointTransformData().get("limb").rotation();
+        assertEquals(-Math.sin(angle*.5),rotation.z(),1e-5);
+        assertEquals(Math.cos(angle*.5),rotation.w(),1e-5);
         assertTrue(corrected.after().segments().stream().allMatch(x->x.contact()==Contact.STATIONARY&&!x.penetrating()));
         assertTrue(corrected.maxResidual()<=.02);
     }

@@ -51,6 +51,28 @@ final class ClientPreviewSelection {
         return index.search(target,executor,null).candidates(action).stream().map(c -> c.victim().id()).distinct().limit(8).toList();
     }
 
+    /** Only declared guard assets or registered CE victim sides, never executor clips. */
+    static boolean isVictimRole(String id) {
+        for (var a : Arrays.<AssetAccessor<? extends StaticAnimation>>asList(
+                Animations.BIPED_COMMON_NEUTRALIZED, Animations.ENDERMAN_NEUTRALIZED,
+                Animations.VEX_NEUTRALIZED, Animations.SPIDER_NEUTRALIZED,
+                Animations.DRAGON_NEUTRALIZED, Animations.WITHER_NEUTRALIZED, GolemAnimations.GOLEM_NEUTRALIZED)) {
+            if (a != null && a.registryName() != null && id.equals(a.registryName().toString())) return true;
+        }
+        var execution = ExecutionTypeManager.getExecutionTypeKeys();
+        var assassination = ExecutionTypeManager.getAssassinationTypeKeys();
+        if (execution.size()+assassination.size()>MAX_PAIRS*2) return false;
+        for (var key : execution) {
+            var type = ExecutionTypeManager.getExecutionType(key);
+            if (type != null && type.executedAnimation() != null && id.equals(type.executedAnimation().registryName().toString())) return true;
+        }
+        for (var key : assassination) {
+            var type = ExecutionTypeManager.getAssassinationType(key);
+            if (type != null && type.executedAnimation() != null && id.equals(type.executedAnimation().registryName().toString())) return true;
+        }
+        return false;
+    }
+
     private boolean collect(AssetAccessor<? extends StaticAnimation> accessor) {
         if (accessor == null || accessor.isEmpty() || accessor.registryName() == null) return false;
         String id = accessor.registryName().toString();

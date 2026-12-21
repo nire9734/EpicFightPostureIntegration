@@ -36,6 +36,7 @@
   },
   "client": [
     "AnimationPreviewRendererMixin",
+    "CombatPoseSampleMixin",
     "ExecutionEffectClientEventMixin",
     "ExecutionIndependentClientEffectsMixin",
     "NeoForgeHealthBarMixin",

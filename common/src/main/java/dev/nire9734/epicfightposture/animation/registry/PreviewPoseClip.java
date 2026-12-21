@@ -7,11 +7,15 @@ import java.util.*;
 /** Detached, finite render-only preparation. Does not register a playable animation. */
 public final class PreviewPoseClip {
     private final AnimationClip clip;
+    private final ContactPoseOverlay contact;
     private final Set<String> tracks;
     private final String fingerprint;
     private final Set<PoseRetargeter.Review> reviews;
 
-    private PreviewPoseClip(PoseRetargeter.Result result) {
+    private PreviewPoseClip(PoseRetargeter.Result result) { this(result,null); }
+
+    private PreviewPoseClip(PoseRetargeter.Result result, ContactPoseOverlay contact) {
+        this.contact = contact;
         clip = EpicFightClipAdapter.materializePreview(result);
         tracks = Set.copyOf(result.clip().tracks().keySet());
         fingerprint = result.clip().skeleton();
@@ -44,6 +48,15 @@ public final class PreviewPoseClip {
                 comparison, converted.reviews(), "uncorrected local-channel comparison only"));
     }
 
+    /** Only a solver-validated curve for the exact converted clip may be applied.
+     * Not used automatically when geometry/support evidence is absent. */
+    public static PreviewPoseClip prepareCorrected(SkeletonProfile target, PoseRetargeter.Result converted,
+                                                   ContactCorrection.Result correction) {
+        if (converted == null || !converted.previewReady() || correction == null || !correction.previewReady())
+            throw new IllegalArgumentException("validated conversion and contact result required");
+        return new PreviewPoseClip(converted,new ContactPoseOverlay(target,converted.clip(),correction.curve()));
+    }
+
     public float seconds() { return clip.getClipTime(); }
     public String fingerprint() { return fingerprint; }
     public Set<PoseRetargeter.Review> reviews() { return reviews; }
@@ -55,6 +68,7 @@ public final class PreviewPoseClip {
         Pose pose = clip.getPoseInTime(time);
         if (pose == null || !pose.getJointTransformData().keySet().equals(tracks))
             throw new IllegalArgumentException("EF pose track mismatch");
+        if (contact != null) contact.apply(pose,time);
         for (var transform : pose.getJointTransformData().values()) {
             if (transform == null) throw new IllegalArgumentException("missing EF joint transform");
             var p = transform.translation(); var q = transform.rotation(); var s = transform.scale();

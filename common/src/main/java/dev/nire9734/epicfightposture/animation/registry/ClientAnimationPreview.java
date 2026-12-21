@@ -38,6 +38,8 @@ public final class ClientAnimationPreview {
                 .then(Commands.literal("auto_guard").executes(c -> start(null,true,Action.GUARD_BREAK)))
                 .then(Commands.literal("auto_execution").executes(c -> start(null,true,Action.EXECUTION)))
                 .then(Commands.literal("auto_assassination").executes(c -> start(null,true,Action.ASSASSINATION)))
+                .then(Commands.literal("live").then(Commands.argument("clip", StringArgumentType.greedyString())
+                        .executes(c -> ClientCombatPoseTrial.arm(StringArgumentType.getString(c, "clip")))))
                 .then(Commands.literal("stop").executes(c -> { clear(); return message("Preview stopped.",true); })));
     }
 
@@ -130,7 +132,7 @@ public final class ClientAnimationPreview {
         }
     }
 
-    public static void clear() { active = null; drew = false; }
+    public static void clear() { active = null; drew = false; ClientCombatPoseTrial.clear(); }
     private static int message(String text,boolean ok) {
         var player = Minecraft.getInstance().player;
         if (player != null) player.displayClientMessage(Component.literal("[EFPI] "+text), false);

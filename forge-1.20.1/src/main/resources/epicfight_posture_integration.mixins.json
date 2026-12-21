@@ -46,6 +46,7 @@
   ],
   "client": [
     "client.AnimationPreviewRendererMixin",
+    "client.CombatPoseSampleMixin",
     "client.ExecutionEffectClientEventMixin",
     "client.ExecutionIndependentClientEffectsMixin",
     "client.BridgeHealthBarMixin",
