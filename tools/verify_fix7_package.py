@@ -3,14 +3,28 @@ import hashlib
 import json
 import pathlib
 import sys
+import tomllib
 import xml.etree.ElementTree as ET
 import zipfile
 
 loader, jar = sys.argv[1:3]
 jar = pathlib.Path(jar)
+root = pathlib.Path(__file__).resolve().parents[1]
+edition = "forge-1.20.1" if loader == "forge" else "neoforge-1.21.1"
+properties = dict(line.split("=", 1) for line in (root / edition / "gradle.properties").read_text().splitlines()
+                  if "=" in line and not line.lstrip().startswith("#"))
+version = properties["mod_version"].strip()
+expected_name = f"epicfight-posture-integration-{edition}-{version}.jar"
+assert jar.name == expected_name, (jar.name, expected_name)
+print("Release JAR filename:", expected_name)
 print("JAR SHA256:", hashlib.sha256(jar.read_bytes()).hexdigest(), jar.name)
 with zipfile.ZipFile(jar) as z:
     names = set(z.namelist())
+    metadata_path = "META-INF/mods.toml" if loader == "forge" else "META-INF/neoforge.mods.toml"
+    metadata = tomllib.loads(z.read(metadata_path).decode("utf-8"))
+    mod = next(m for m in metadata["mods"] if m["modId"] == properties["mod_id"].strip())
+    assert mod["version"] == version, (mod["version"], version)
+    print("Packaged mod version:", version)
     config_name = ("epicfight_posture_integration.mixins.json" if loader == "forge"
                    else "epicfight_posture_integration_neoforge.mixins.json")
     config = json.loads(z.read(config_name))
@@ -33,9 +47,11 @@ with zipfile.ZipFile(jar) as z:
     for cls in ("ExecutionDiagnostics", "ExecutionDamageTracker", "ExecutionTaskState",
                 "ExecutionVictimProtection", "ExecutionVictimWindow", "GuardBreakControlWindow",
                 "ExecutionIndependentActions", "ExecutionEffectRules", "ExecutionGoalStartRules",
-                "ExecutionRideSafety", "PostureDebugCommands", "client/ClientExecutionProtection"):
+                "ExecutionRideSafety", "PostureDebugCommands", "client/ClientExecutionProtection",
+                "GuardBreakSoundBatch", "GuardBreakSounds"):
         assert "dev/nire9734/epicfightposture/" + cls + ".class" in names, cls
     print("3.4.1 control classes and six attack rule resources packaged")
+    assert "GuardBreakSoundObservationMixin" in mixins
     assert "ExecutionYawProtectionMixin" in mixins
     assert "dev/nire9734/epicfightposture/ExecutionYawLease.class" in names
     assert "dev/nire9734/epicfightposture/ExecutionYawProtection.class" in names

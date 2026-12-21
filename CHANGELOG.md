@@ -2,9 +2,27 @@
 
 Each release lists **Added**, **Changed**, **Fixed** and **Removed** items. A **Note** marks anything that requires action when updating.
 
-## Unreleased (3.4.1 candidate)
+## 3.4.1
 
-- Forge: optional Resurrection execution arbitration for confirmed active EFPI-owned guard breaks (PvE and PvP). Preserves the right-click event, CE/MEA execution selection, native-only guard breaks and Resurrection's own settings. Disable with `compatibility.resurrection_execution_compatibility = false`. The Forge 0.20.12.2 method signature has been inspected; runtime verification and the NeoForge Resurrection port are pending.
+**Note:** Update the server and clients together. Both editions use the final 3.4.1 version label. Existing settings are retained; the new mob guard-break sound setting defaults to enabled.
+
+### Added
+- Mob guard breaks now play Epic Fight's neutralize sound when EFPI confirms the break. Bosses use the boss sound if their entity type is in `forge:bosses` or `c:bosses`, or their Epic Fight patch implements `BossPatch`; other mobs use the normal sound. Disable EFPI's additional sound with `posture.guard_break_sound_enabled = false`. Native neutralize sounds are not canceled.
+- Operator command `/efpi posture break` (permission level 2+) triggers a supported visible mob's regular guard-break path within 32 blocks, without HP damage.
+- Shared, opt-in execution diagnostics for animation, damage, control, effects and riding: `-Defpi.executionDiagnostics=true`.
+
+### Fixed
+- Iron golem execution compatibility, including custom execution selection and native victim animation synchronization on both loaders.
+- Compatibility with Epic Fight 20.15.3+ parry behavior and Ignis posture eligibility, including More Hitboxes admission.
+- Prevented EFPI from repeatedly guard breaking a mob during an active execution or assassination.
+- Improved protection from independently running victim attacks during EFPI-owned guard breaks and executions, including attributable damage, fresh attack starts, movement and audited attack-only sound, particle and entity spawning paths. Ordinary AI, boss phase transitions and unrelated effects are preserved where possible.
+- Improved confirmed execution damage handling against native defenses, with bounded optional compatibility adapters for inspected Legendary Monsters and Cataclysm paths.
+- Improved execution start observation, victim playback, riding/control cleanup and recovery from stale EFPI-owned state. Native CE tasks and unrelated ownership are not forcibly terminated.
+- Optional Resurrection execution arbitration on Forge and NeoForge during confirmed active EFPI-owned guard breaks, while preserving CE/MEA selection, native-only breaks and Resurrection settings. Disable with `compatibility.resurrection_execution_compatibility = false`.
+
+### Compatibility notes
+- Additional execution animations retain their own sound design; EFPI does not replace missing CE-specific sounds in third-party animations.
+- Third-party attack effects and defense adapters are intentionally bounded to proven owners and audited paths. Unknown or changed mod versions may retain some independent effects or defenses; complete suppression of all third-party behavior is not guaranteed.
 
 ## 3.4.0
 

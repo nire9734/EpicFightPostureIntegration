@@ -98,6 +98,7 @@ public final class NeoForgeServerSettings {
                 Map.entry("EXECUTION_RANGE_SCALING_ENABLED", false),
                 Map.entry("PVP_POSTURE_ENABLED", false),
                 Map.entry("PVP_ASSASSINATION_ENABLED", false),
+                Map.entry("GUARD_BREAK_SOUND_ENABLED", true),
                 Map.entry("GUARD_POSTURE_DAMAGE_ENABLED", true)));
     public static LocalSettings acceptedSettings() { return local; }
     public static Double acceptedNumber(String key) { return local.number(key); }
@@ -176,6 +177,7 @@ public final class NeoForgeServerSettings {
                 Map.entry("EXECUTION_RANGE_SCALING_ENABLED", NeoForgePostureConfig.EXECUTION_RANGE_SCALING_ENABLED.get()),
                 Map.entry("PVP_POSTURE_ENABLED", NeoForgePostureConfig.PVP_POSTURE_ENABLED.get()),
                 Map.entry("PVP_ASSASSINATION_ENABLED", NeoForgePostureConfig.PVP_ASSASSINATION_ENABLED.get()),
+                Map.entry("GUARD_BREAK_SOUND_ENABLED", NeoForgePostureConfig.GUARD_BREAK_SOUND_ENABLED.get()),
                 Map.entry("GUARD_POSTURE_DAMAGE_ENABLED", NeoForgePostureConfig.GUARD_POSTURE_DAMAGE_ENABLED.get()));
             var candidate = new LocalSettings(blacklist, attack, parry, allow, deny, numbers, switches);
             ServerSettingsBudget.validate(blacklist, allow, deny, candidate.range(), ServerSettingsBudget.NEOFORGE_LIMIT);

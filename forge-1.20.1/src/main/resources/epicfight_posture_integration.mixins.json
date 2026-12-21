@@ -28,6 +28,7 @@
     "ExecutionVictimAiMixin",
     "ControlledAttackerPlayerHurtMixin",
     "GuardBreakPlaybackEpochMixin",
+    "GuardBreakSoundObservationMixin",
     "ExecutionIndependentTickMixin",
     "ExecutionRideMixin",
     "ExecutionIndependentVelocityMixin",

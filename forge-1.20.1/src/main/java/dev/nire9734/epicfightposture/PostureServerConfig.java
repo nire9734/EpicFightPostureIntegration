@@ -38,6 +38,7 @@ public final class PostureServerConfig {
 
     public static final ForgeConfigSpec.DoubleValue ATTACK_POSTURE_DAMAGE_MULTIPLIER;
     public static final ForgeConfigSpec.DoubleValue PARRY_POSTURE_DAMAGE_MULTIPLIER;
+    public static final ForgeConfigSpec.BooleanValue GUARD_BREAK_SOUND_ENABLED;
     public static final ForgeConfigSpec.BooleanValue GUARD_POSTURE_DAMAGE_ENABLED;
     public static final ForgeConfigSpec.DoubleValue GUARD_POSTURE_DAMAGE_MULTIPLIER;
     public static final ForgeConfigSpec.DoubleValue PROJECTILE_DEFENSE_POSTURE_MULTIPLIER;
@@ -119,6 +120,7 @@ public final class PostureServerConfig {
                 Map.entry("EXECUTION_RANGE_SCALING_ENABLED", false),
                 Map.entry("PVP_POSTURE_ENABLED", false),
                 Map.entry("PVP_ASSASSINATION_ENABLED", false),
+                Map.entry("GUARD_BREAK_SOUND_ENABLED", true),
                 Map.entry("GUARD_POSTURE_DAMAGE_ENABLED", true)));
     public static LocalSettings acceptedSettings() { return local; }
     public static Double acceptedNumber(String key) { return local.number(key); }
@@ -135,6 +137,9 @@ public final class PostureServerConfig {
         PARRY_POSTURE_DAMAGE_MULTIPLIER = BUILDER
                 .comment(PostureConfigDescriptions.PARRY_MULTIPLIER)
                 .defineInRange("parry_posture_damage_multiplier", 1.0D, 0.0D, 100.0D);
+        GUARD_BREAK_SOUND_ENABLED = BUILDER
+                .comment(PostureConfigDescriptions.GUARD_BREAK_SOUND_ENABLED)
+                .define("guard_break_sound_enabled", true);
         GUARD_POSTURE_DAMAGE_ENABLED = BUILDER
                 .comment(PostureConfigDescriptions.GUARD_ENABLED)
                 .define("guard_posture_damage_enabled", true);
@@ -533,6 +538,7 @@ public final class PostureServerConfig {
                 Map.entry("EXECUTION_RANGE_SCALING_ENABLED", EXECUTION_RANGE_SCALING_ENABLED.get()),
                 Map.entry("PVP_POSTURE_ENABLED", PVP_POSTURE_ENABLED.get()),
                 Map.entry("PVP_ASSASSINATION_ENABLED", PVP_ASSASSINATION_ENABLED.get()),
+                Map.entry("GUARD_BREAK_SOUND_ENABLED", GUARD_BREAK_SOUND_ENABLED.get()),
                 Map.entry("GUARD_POSTURE_DAMAGE_ENABLED", GUARD_POSTURE_DAMAGE_ENABLED.get()));
             var candidate = new LocalSettings(blacklist, attack, parry, allow, deny, numbers, switches);
             ServerSettingsBudget.validate(blacklist, allow, deny, candidate.range(), ServerSettingsBudget.FORGE_LIMIT);

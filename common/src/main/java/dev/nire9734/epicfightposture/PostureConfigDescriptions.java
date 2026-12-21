@@ -11,6 +11,8 @@ public final class PostureConfigDescriptions {
             "Posture damage from attacks (1.0 = normal, 0.0 = none).";
     public static final String PARRY_MULTIPLIER =
             "Posture damage from parries (1.0 = normal, 0.0 = none).";
+    public static final String GUARD_BREAK_SOUND_ENABLED =
+            "Play Epic Fight neutralize sounds for confirmed mob Posture breaks when Epic Fight has not already played one.";
     public static final String GUARD_ENABLED =
             "Let successful normal guards and Impact Guard damage the attacker's Posture.";
     public static final String GUARD_MULTIPLIER =

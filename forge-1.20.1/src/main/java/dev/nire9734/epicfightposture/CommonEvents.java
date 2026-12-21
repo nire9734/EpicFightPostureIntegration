@@ -4,6 +4,8 @@ import dev.nire9734.epicfightposture.sync.PostureSyncEvents;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraftforge.event.entity.living.LivingDamageEvent;
 import net.minecraftforge.event.RegisterCommandsEvent;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.server.ServerStoppedEvent;
 import net.minecraftforge.event.entity.living.LivingAttackEvent;
 import net.minecraftforge.event.entity.EntityJoinLevelEvent;
 import net.minecraftforge.event.entity.EntityLeaveLevelEvent;
@@ -66,6 +68,18 @@ public final class CommonEvents {
                 PostureSyncEvents.syncPeriodic(entity);
             }
         });
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void onGuardBreakSoundTick(TickEvent.ServerTickEvent event) {
+        if (event.phase == TickEvent.Phase.END)
+            HookGuard.run("guard break sound flush", () -> GuardBreakSounds.flush(
+                    event.getServer(), PostureServerConfig.acceptedFlag("GUARD_BREAK_SOUND_ENABLED")));
+    }
+
+    @SubscribeEvent
+    public static void onGuardBreakSoundStop(ServerStoppedEvent event) {
+        GuardBreakSounds.clear(event.getServer());
     }
 
     @SubscribeEvent

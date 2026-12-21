@@ -1,6 +1,6 @@
-# 3.4.1 integration validation candidate
+# 3.4.1 integration validation history
 
-This is a test branch, not a release. The version label is `3.4.1-integration.3` for both loaders.
+This document records the integration candidates and release preparation. The initial candidate was `3.4.1-integration.3`; the final release build label is `3.4.1` on both loaders. Publication requires successful final CI and accepted final live checks.
 
 - Main baseline: `f65b88286718fb683e25f93405b7da010e277c24`
 - First parent (current execution-state fix, includes golem, parry, and Ignis/More Hitboxes admission): `de801d9edfa15518684aafefbf9bffc79c82c575`
@@ -1395,3 +1395,13 @@ fixes to verified release-blocking regressions.
 ## FIX.FINAL — integration.20
 
 Approved final audit fixes based on c2a6a0a25cc6aad0a259b9f4b5b67b3165de050f. PvE Resurrection arbitration now requires the strict existing control grant and a read-only epoch sample (PvP keeps its existing ownership mechanism). Debug commands distinguish guard breaks and in-progress native stuns; the native transaction has a re-entry guard. Native defense bypass requires a committed start receipt on the exact task, and the outgoing execution-tag exception requires an exact confirmed strike. A stale CE UUID can release EFPI's Posture lock after its existing grace only if the observed registry proves absence; a live or unknown task is never forcibly stopped. Diagnostics are opt-in, with shared `-Defpi.executionDiagnostics=true` and existing narrow flags; gameplay remains independent. NeoForge includes both shared golem regression suites, and CI verifies the new control classes and rule resources. FINAL-006 (same-name execution tail ownership) remains deferred. Full CI and representative live verification remain required before release.
+
+
+## SOUND / release preparation
+
+Baseline: `d8f67883bff669530a191167ba9217c77853f893` (integration.20).
+CE's standard execution events play both CE-specific sounds; Dawn Day 20.15.1.22.0's light greatsword execution defines its own grab and hit sounds instead. The reported CE sound absence resolved after removing Dawn Day in the live test. No execution sound injection or third-party audio modification is introduced.
+
+For EFPI-confirmed PvE guard breaks, enqueue one fallback sound per exact entity and drain the server-tick batch at the end of the server tick. Both conventional boss tags and the native EF BossPatch interface are positive boss evidence. Unknown mobs use the normal sound. Observe EF's native HurtableEntityPatch neutralize sound path without canceling it; when either native neutralize sound is observed for that exact mob in the same batch, drop the fallback. Unrelated sounds, mobs, PvP and native-only breaks remain unaffected. The optional observer targets the inspected EF method; other mods' independent sound paths or future asynchronous native playback are not covered by duplicate avoidance. Server stop clears the batch. The setting is server-only, defaults true and does not change packet layout.
+
+Release label and archive filenames no longer include integration suffixes. The package verifier checks the version-derived distributable filename, new shared classes and observer registration in both editions. Final CI and representative in-world checks (normal/boss sounds, config off, no duplicate native neutralize sound, normal executions) are required before publication. Existing deferred limitations are not promoted to guarantees.

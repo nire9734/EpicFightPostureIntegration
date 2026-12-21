@@ -47,6 +47,8 @@ cd neoforge-1.21.1 && ./gradlew clean build   # Java 21, Gradle 9.2.1 bootstrap
 
 The wrappers download and verify their pinned Gradle versions; on Windows use `gradlew.bat`. `build` runs the tests, and JARs are written to each project's `build/libs/`.
 
+For 3.4.1, the distributable JARs are `epicfight-posture-integration-forge-1.20.1-3.4.1.jar` and `epicfight-posture-integration-neoforge-1.21.1-3.4.1.jar`. Do not distribute the Forge slim intermediate or source/Javadoc jars. Both release builds are checked by CI before publication.
+
 CI (`.github/workflows/build-neoforge-port.yml`) runs on pull requests, pushes to `main`, version-named release branches (for example `3.4.0`), and `diagnostics/assassination`; it also supports manual dispatch. Shared tests cover range and placement math, rear-angle grace, target retention, automatic patch preparation and PvP recovery. Build success and pure math tests do not establish in-world collision, animation, or third-party compatibility.
 
 ## Architecture
@@ -155,6 +157,7 @@ To capture a new model, start the client with `-Defpi.rigFixtureDirectory=<folde
 | --- | --- | --- |
 | `posture.attack_posture_damage_multiplier` | 1.0 | Posture damage from attacks |
 | `posture.parry_posture_damage_multiplier` | 1.0 | Posture damage from parries |
+| `posture.guard_break_sound_enabled` | true | Play the matching Epic Fight mob/boss neutralize SE for confirmed EFPI PvE breaks unless native EF already played it in the same server-tick batch |
 | `posture.guard_posture_damage_enabled` | true | Paid normal guards and Impact Guard damage the attacker's Posture, with any weapon |
 | `posture.guard_posture_damage_multiplier` | 0.25 | Normal guard damage relative to a parry |
 | `posture.projectile_defense_posture_multiplier` | 0.0 | Parry/guard damage against projectiles, relative to melee |

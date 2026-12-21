@@ -56,9 +56,10 @@ jobs:
             echo 'SRG intermediate not retained; production-class verification remains open'
           fi
       - name: Verify Forge release jar contents
+        id: verify_forge_release
         working-directory: forge-1.20.1/build/libs
         run: |
-          jar=$(ls *.jar | grep -v -- '-slim.jar$' | grep -v -- '-sources.jar$')
+          jar=$(ls *.jar | grep -v -- '-slim.jar$' | grep -v -- '-sources.jar$' | grep -v -- '-javadoc.jar$')
           test "$(echo "$jar" | wc -l)" -eq 1
           unzip -l "$jar" > listing.txt
           grep -q 'META-INF/jarjar/metadata.json' listing.txt
@@ -69,6 +70,7 @@ jobs:
           unzip -p "$jar" META-INF/jarjar/metadata.json
           python3 ../../../tools/verify_fix7_package.py forge "$jar" /tmp/efpi-srg/efpi-health-contract.json
           rm listing.txt
+          echo "jar=$jar" >> "$GITHUB_OUTPUT"
       - name: Upload Forge regression test results on failure
         if: failure()
         uses: actions/upload-artifact@v6
@@ -83,9 +85,7 @@ jobs:
         uses: actions/upload-artifact@v6
         with:
           name: epicfight-posture-integration-forge-1.20.1
-          path: |
-            forge-1.20.1/build/libs/*.jar
-            !forge-1.20.1/build/libs/*-slim.jar
+          path: forge-1.20.1/build/libs/${{ steps.verify_forge_release.outputs.jar }}
           if-no-files-found: error
           retention-days: 30
 
@@ -105,11 +105,13 @@ jobs:
         working-directory: neoforge-1.21.1
         run: ./gradlew clean build --stacktrace
       - name: Verify NeoForge release jar contents
+        id: verify_neoforge_release
         working-directory: neoforge-1.21.1/build/libs
         run: |
           jar=$(ls *.jar | grep -v -- '-slim.jar$' | grep -v -- '-sources.jar$' | grep -v -- '-javadoc.jar$')
           test "$(echo "$jar" | wc -l)" -eq 1
           python3 ../../../tools/verify_fix7_package.py neoforge "$jar"
+          echo "jar=$jar" >> "$GITHUB_OUTPUT"
       - name: Upload NeoForge regression test results on failure
         if: failure()
         uses: actions/upload-artifact@v6
@@ -126,7 +128,7 @@ jobs:
         uses: actions/upload-artifact@v6
         with:
           name: epicfight-posture-integration-neoforge-1.21.1
-          path: neoforge-1.21.1/build/libs/*.jar
+          path: neoforge-1.21.1/build/libs/${{ steps.verify_neoforge_release.outputs.jar }}
           if-no-files-found: error
           retention-days: 30
 
