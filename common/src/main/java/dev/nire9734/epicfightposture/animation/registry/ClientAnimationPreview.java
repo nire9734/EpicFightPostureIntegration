@@ -38,6 +38,8 @@ public final class ClientAnimationPreview {
                 .then(Commands.literal("auto_guard").executes(c -> start(null,true,Action.GUARD_BREAK)))
                 .then(Commands.literal("auto_execution").executes(c -> start(null,true,Action.EXECUTION)))
                 .then(Commands.literal("auto_assassination").executes(c -> start(null,true,Action.ASSASSINATION)))
+                .then(Commands.literal("live_auto").executes(c -> ClientCombatPoseTrial.armAuto(true)))
+                .then(Commands.literal("live_original").executes(c -> ClientCombatPoseTrial.armAuto(false)))
                 .then(Commands.literal("live").then(Commands.argument("clip", StringArgumentType.greedyString())
                         .executes(c -> ClientCombatPoseTrial.arm(StringArgumentType.getString(c, "clip")))))
                 .then(Commands.literal("stop").executes(c -> { clear(); return message("Preview stopped.",true); })));

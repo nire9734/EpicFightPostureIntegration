@@ -187,6 +187,62 @@ public final class RuntimeAnimationRegistry {
         } catch (RuntimeException | LinkageError failure) { return Optional.empty(); }
     }
 
+    /** Operator-only diagnostic: actual server bind/roles and bounded conversion evidence.
+     * No inferred model hashes, catalogue installation, gameplay or eligibility changes. */
+    public static synchronized List<String> audit(LivingEntityPatch<?> target,LivingEntityPatch<?> executor) {
+        if(!active||!serverPatch(target)||!serverPatch(executor))return List.of("server inventory or patches unavailable");
+        try {
+            var t=profile(target.getArmature());var a=profile(executor.getArmature());
+            var search=discover(target,executor).orElse(null);
+            if(search==null)return List.of("server candidate discovery unavailable");
+            long revision=registry.revision();
+            if(digestRevision!=revision){clipDigests.clear();digestRevision=revision;}
+            List<String> lines=new ArrayList<>();
+            lines.add("target="+source(target,t)+" executor="+source(executor,a));
+            try {
+            var neutralize=target.getHitAnimation(StunType.NEUTRALIZE);
+            var player=target.getAnimator()==null?null:target.getAnimator().getPlayerFor(null);
+            var real=player==null||player.isEmpty()?null:player.getRealAnimation();
+            lines.add("nativeNeutralize="+(neutralize==null?"none":neutralize.registryName())
+                    +" distinct="+PostureExecutionEligibility.hasDistinctNeutralize(target)
+                    +" realAnimation="+(real==null?"none":real.registryName())
+                    +" guardPlaying="+PostureExecutionEligibility.isGuardBreakPlaying(target)
+                    +" executionVictimPlaying="+PostureExecutionEligibility.isExecutionVictimAnimationActive(target));
+            }catch(RuntimeException|LinkageError failure){lines.add("native playback probe unavailable");}
+            lines.add("generation="+search.generation()+" revision="+search.revision()+" complete="+search.inventoryComplete()
+                    +" filtered="+search.structurallyFiltered()+" preliminaryAllThree="+search.allThreePreliminary());
+            var context=new AnimationEligibility.Context(source(target,t),source(executor,a),null,null,null,
+                    AnimationEligibility.Policy.PRESERVE_NATIVE);
+            var verdict=AnimationEligibility.evaluate(new AnimationEligibility.Stamp(generation,registry.revision()),
+                    context,new AnimationEligibility.Catalogue(0,Map.of()),search,RuntimeAnimationRegistry::clipDigest);
+            lines.add("newEligibility="+verdict.outcome()+" (model/provider review unavailable; legacy policy unchanged)");
+            for(var action:AnimationAssetRegistry.Action.values()){
+                var candidates=search.byAction().getOrDefault(action,List.of());
+                lines.add(action+" candidates="+candidates.size()+" preliminary="+search.candidates(action).size());
+                // At most one conversion per action. List the best three, including rejection reasons.
+                for(var c:candidates.stream().limit(3).toList()){
+                    String pair=c.registeredPair()!=null?c.registeredPair().typeId():
+                            c.observedPair()!=null?"observed-only":"none";
+                    lines.add(action+" choice="+AnimationEligibility.Choice.of(c).digest()+" victim="+c.victim().id()
+                            +" attacker="+(c.attacker()==null?"none":c.attacker().id())+" pair="+pair
+                            +" status="+c.status()+" native="+c.nativeHint()+" reason="+c.reason());
+                }
+                var best=search.candidates(action).stream().findFirst().orElse(null);
+                if(best==null)continue;
+                String raw=clipDigest(best.victim());
+                String attacker=best.attacker()==null?null:clipDigest(best.attacker());
+                String conversion="not required";
+                if(best.status()==AnimationCandidateIndex.Status.RETARGET_REQUIRED){
+                    var result=previewRetarget(search,best);
+                    conversion=result.previewReady()?"PREVIEW_READY "+AnimationEvidenceDigest.clip(result.clip()):
+                            result.status()+" "+result.reason();
+                }
+                lines.add(action+" bestSourceClip="+raw+" attackerClip="+attacker+" conversion="+conversion);
+            }
+            return List.copyOf(lines);
+        }catch(RuntimeException|LinkageError failure){return List.of("audit unavailable: "+failure.getClass().getSimpleName());}
+    }
+
     /** Explicit shadow assessment using server-owned, reviewed model descriptors
      * and catalogue. No client claims, legacy eligibility or tick-path changes. */
     public static synchronized Optional<AnimationEligibility.Result> assess(

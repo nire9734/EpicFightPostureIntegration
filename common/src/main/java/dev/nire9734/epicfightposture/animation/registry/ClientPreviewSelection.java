@@ -52,25 +52,31 @@ final class ClientPreviewSelection {
     }
 
     /** Only declared guard assets or registered CE victim sides, never executor clips. */
-    static boolean isVictimRole(String id) {
+    static boolean isVictimRole(String id) { return victimRoles().contains(id); }
+
+    /** Bounded role list assembled once at explicit trial start, never per render. */
+    static Set<String> victimRoles() {
+        Set<String> roles = new HashSet<>();
         for (var a : Arrays.<AssetAccessor<? extends StaticAnimation>>asList(
                 Animations.BIPED_COMMON_NEUTRALIZED, Animations.ENDERMAN_NEUTRALIZED,
                 Animations.VEX_NEUTRALIZED, Animations.SPIDER_NEUTRALIZED,
                 Animations.DRAGON_NEUTRALIZED, Animations.WITHER_NEUTRALIZED, GolemAnimations.GOLEM_NEUTRALIZED)) {
-            if (a != null && a.registryName() != null && id.equals(a.registryName().toString())) return true;
+            if (a != null && a.registryName() != null) roles.add(a.registryName().toString());
         }
         var execution = ExecutionTypeManager.getExecutionTypeKeys();
         var assassination = ExecutionTypeManager.getAssassinationTypeKeys();
-        if (execution.size()+assassination.size()>MAX_PAIRS*2) return false;
+        if (execution.size()+assassination.size()>MAX_PAIRS*2) return Set.copyOf(roles);
         for (var key : execution) {
             var type = ExecutionTypeManager.getExecutionType(key);
-            if (type != null && type.executedAnimation() != null && id.equals(type.executedAnimation().registryName().toString())) return true;
+            if (type != null && type.executedAnimation() != null && type.executedAnimation().registryName()!=null)
+                roles.add(type.executedAnimation().registryName().toString());
         }
         for (var key : assassination) {
             var type = ExecutionTypeManager.getAssassinationType(key);
-            if (type != null && type.executedAnimation() != null && id.equals(type.executedAnimation().registryName().toString())) return true;
+            if (type != null && type.executedAnimation() != null && type.executedAnimation().registryName()!=null)
+                roles.add(type.executedAnimation().registryName().toString());
         }
-        return false;
+        return Set.copyOf(roles);
     }
 
     private boolean collect(AssetAccessor<? extends StaticAnimation> accessor) {
