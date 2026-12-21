@@ -45,6 +45,7 @@
     "HealthDataCommitMixin"
   ],
   "client": [
+    "client.AnimationPreviewRendererMixin",
     "client.ExecutionEffectClientEventMixin",
     "client.ExecutionIndependentClientEffectsMixin",
     "client.BridgeHealthBarMixin",

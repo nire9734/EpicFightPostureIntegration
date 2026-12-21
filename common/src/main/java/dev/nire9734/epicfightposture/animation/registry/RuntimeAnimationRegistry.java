@@ -5,7 +5,6 @@ import dev.nire9734.epicfightposture.animation.GolemAnimations;
 import net.shelmarow.combat_evolution.execution.ExecutionTypeManager;
 import net.minecraft.core.registries.BuiltInRegistries;
 import yesman.epicfight.api.animation.AnimationManager;
-import yesman.epicfight.api.animation.Joint;
 import yesman.epicfight.api.animation.types.StaticAnimation;
 import yesman.epicfight.api.asset.AssetAccessor;
 import yesman.epicfight.api.model.Armature;
@@ -295,28 +294,8 @@ public final class RuntimeAnimationRegistry {
         if (armature == null) throw new IllegalArgumentException("missing armature");
         var cached = skeletonCache.get(armature);
         if (cached != null) return cached;
-        int count = armature.getJointNumber();
-        if (count <= 0 || count > 512) throw new IllegalArgumentException("joint count");
-        List<SkeletonProfile.Bone> bones = new ArrayList<>();
-        Set<Joint> seen = Collections.newSetFromMap(new IdentityHashMap<>());
-        capture(armature.rootJoint, null, bones, seen, count);
-        if (bones.size() != count) throw new IllegalArgumentException("incomplete armature");
-        var result = SkeletonProfile.of(bones);
+        var result = EpicFightSkeletonReader.inspect(armature);
         skeletonCache.put(armature, result);
         return result;
     }
-
-    private static void capture(Joint joint, String parent, List<SkeletonProfile.Bone> bones,
-                                Set<Joint> seen, int count) {
-        if (joint == null || !seen.add(joint) || seen.size() > count)
-            throw new IllegalArgumentException("malformed hierarchy");
-        var m = joint.getLocalTransform();
-        if (m == null) throw new IllegalArgumentException("missing transform");
-        bones.add(new SkeletonProfile.Bone(joint.getId(), joint.getName(), parent,
-                List.of(m.m00, m.m01, m.m02, m.m03, m.m10, m.m11, m.m12, m.m13,
-                        m.m20, m.m21, m.m22, m.m23, m.m30, m.m31, m.m32, m.m33)));
-        for (Joint child : joint.getSubJoints()) capture(child, joint.getName(), bones, seen, count);
-    }
 }
-
-
