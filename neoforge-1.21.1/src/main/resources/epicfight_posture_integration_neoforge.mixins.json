@@ -28,7 +28,8 @@
     "ExecutionEffectSoundEntityMixin",
     "ExecutionEffectSoundLevelMixin",
     "ExecutionVictimGoalMixin",
-    "ExecutionYawProtectionMixin"
+    "ExecutionYawProtectionMixin",
+    "ExecutionPlayerHeadingMixin"
   ],
   "injectors": {
     "defaultRequire": 1

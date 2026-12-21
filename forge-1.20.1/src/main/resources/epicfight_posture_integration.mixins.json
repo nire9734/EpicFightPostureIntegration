@@ -39,6 +39,7 @@
     "ExecutionEffectSoundLevelMixin",
     "ExecutionVictimGoalMixin",
     "ExecutionYawProtectionMixin",
+    "ExecutionPlayerHeadingMixin",
     "LivingEntityDamageObservationMixin",
     "PlayerDamageObservationMixin",
     "HealthDataCommitMixin"

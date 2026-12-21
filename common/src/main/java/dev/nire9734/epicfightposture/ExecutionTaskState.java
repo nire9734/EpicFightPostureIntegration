@@ -109,11 +109,14 @@ public final class ExecutionTaskState {
     private static final Map<LivingEntity, PlaybackLease> EXECUTOR_PLAYBACK = new WeakHashMap<>();
 
     private static final class PlaybackLease {
-        final WeakReference<LivingEntity> executor;
+        final WeakReference<LivingEntity> executor, victim;
+        final WeakReference<ExecutionTask> task;
         final String expectedExecutor, expectedVictim;
         boolean lastExecutor = true, lastVictim = true;
-        PlaybackLease(LivingEntity executor, String expectedExecutor, String expectedVictim) {
+        PlaybackLease(ExecutionTask task, LivingEntity executor, LivingEntity victim, String expectedExecutor, String expectedVictim) {
+            this.task = new WeakReference<>(task);
             this.executor = new WeakReference<>(executor);
+            this.victim = new WeakReference<>(victim);
             this.expectedExecutor = expectedExecutor;
             this.expectedVictim = expectedVictim;
         }
@@ -127,12 +130,29 @@ public final class ExecutionTaskState {
             var type = view.efpi$executionType();
             forgetPlayback(target);
             LivingEntity executor = view.efpi$executor();
-            PlaybackLease lease = new PlaybackLease(executor,
+            PlaybackLease lease = new PlaybackLease(task, executor, target,
                     type.executionAnimation().registryName().toString(),
                     type.executedAnimation().registryName().toString());
             PLAYBACK.put(target, lease);
             EXECUTOR_PLAYBACK.put(executor, lease);
         });
+    }
+
+    /** Server-only exact CE executor authority for the narrow native model-yaw release hook.
+     * Never creates or extends a playback lease. Do not authorize by animation class alone. */
+    static boolean confirmedExecutorClip(LivingEntity executor, String clip) {
+        if (executor == null || executor.isRemoved() || !executor.isAlive()
+                || !(executor.level() instanceof net.minecraft.server.level.ServerLevel level)
+                || !level.getServer().isSameThread()) return false;
+        PlaybackLease lease = EXECUTOR_PLAYBACK.get(executor);
+        if (lease == null || lease.executor.get() != executor || !lease.expectedExecutor.equals(clip)) return false;
+        LivingEntity victim = lease.victim.get();
+        ExecutionTask task = lease.task.get();
+        return victim != null && !victim.isRemoved() && victim.level() == level
+                && PLAYBACK.get(victim) == lease && task != null
+                && taskFor(victim.getUUID()) == task && !task.isFinished()
+                && (Object) task instanceof TaskView view && view.efpi$startConfirmed()
+                && view.efpi$executor() == executor && view.efpi$target() == victim;
     }
 
     /** Null means no confirmed task identity available; callers may use the legacy probe. */

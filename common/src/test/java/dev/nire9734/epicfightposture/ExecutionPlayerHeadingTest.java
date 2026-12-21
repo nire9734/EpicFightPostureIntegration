@@ -1,0 +1,19 @@
+package dev.nire9734.epicfightposture;
+
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+
+class ExecutionPlayerHeadingTest {
+    @Test void serverRequiresConfirmedTaskAndActiveAction() {
+        assertFalse(ExecutionPlayerHeading.retain(false, true, false, true));
+        assertFalse(ExecutionPlayerHeading.retain(false, true, true, false));
+        assertTrue(ExecutionPlayerHeading.retain(false, true, true, true));
+    }
+
+    @Test void clientUsesActiveNativeClipAndReleasesAtEnd() {
+        assertTrue(ExecutionPlayerHeading.retain(true, true, false, true));
+        assertFalse(ExecutionPlayerHeading.retain(true, false, false, true));
+        assertFalse(ExecutionPlayerHeading.retain(false, false, true, true));
+        assertFalse(ExecutionPlayerHeading.retain(true, true, false, false));
+    }
+}
