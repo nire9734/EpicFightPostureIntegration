@@ -119,7 +119,17 @@ public final class SupportContactAnalyzer {
     private SupportContactAnalyzer(){}
 
     public static Result analyze(SkeletonProfile skeleton,PoseRetargeter.Clip clip,Surface surface,Options options) {
+        return analyze(skeleton,clip,surface,options,null,false);
+    }
+    // Same geometry and grid for corrected poses, not a separate approximation.
+    static Result analyze(SkeletonProfile skeleton,PoseRetargeter.Clip clip,Surface surface,Options options,
+                          ContactCorrection.Curve correction) {
+        return analyze(skeleton,clip,surface,options,correction,false);
+    }
+    static Result analyze(SkeletonProfile skeleton,PoseRetargeter.Clip clip,Surface surface,Options options,
+                          ContactCorrection.Curve correction,boolean midpoints) {
         try {
+            if(correction!=null&&!correction.matches(clip))return failure(Status.INVALID_INPUT,"overlay/clip mismatch");
             if(skeleton==null||clip==null||surface==null||options==null||!skeleton.fingerprint().equals(surface.skeleton()))
                 return failure(Status.INVALID_INPUT,"surface/skeleton mismatch or missing input");
             if(options.windows().stream().anyMatch(w->w.end()>clip.seconds()+EPS))
@@ -136,6 +146,11 @@ public final class SupportContactAnalyzer {
                 if((floor==null||t-floor>EPS)&&(ceil==null||ceil-t>EPS))times.add(t);
                 if(times.size()>MAX_SAMPLES)return failure(Status.BUDGET_EXCEEDED,"key/sample budget");
             }
+            if(midpoints) {
+                if(times.size()*2L-1>MAX_SAMPLES)return failure(Status.BUDGET_EXCEEDED,"midpoint sample budget");
+                var grid=new ArrayList<>(times);
+                for(int i=1;i<grid.size();i++)times.add((grid.get(i-1)+grid.get(i))*.5);
+            }
             long influenceCount=0;
             for(var r:surface.regions())for(var p:r.points())influenceCount+=p.weights().size();
             if((influenceCount+skeleton.bones().size())*times.size()>MAX_WORK)
@@ -145,7 +160,7 @@ public final class SupportContactAnalyzer {
             List<Segment> segments=new ArrayList<>();
             List<List<Vec>> previous=null;double last=0;
             for(double time:times) {
-                var posed=positions(regions,sampler.sample(time));
+                var posed=positions(regions,correction==null?sampler.sample(time):correction.sample(sampler,time));
                 if(previous!=null) {
                     var phase=phase(options.windows(),last,time);
                     for(int i=0;i<regions.size();i++)

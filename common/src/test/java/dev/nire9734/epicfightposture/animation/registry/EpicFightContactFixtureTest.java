@@ -68,6 +68,17 @@ class EpicFightContactFixtureTest {
         assertFalse(corresponding.isEmpty());
         var comparison=compare(ra,rb,corresponding);
         assertTrue(comparison.comparable(),comparison.reason());assertTrue(comparison.mismatches().isEmpty());
+        // Actual raw assets lack authoritative contact intent and semantic point
+        // mapping. A proposed mesh point correspondence alone must not authorize
+        // even a detached correction.
+        var selected=corresponding.entrySet().iterator().next();
+        var ar=a.regions().stream().filter(r->r.id().equals(selected.getKey())).findFirst().orElseThrow();
+        var br=b.regions().stream().filter(r->r.id().equals(selected.getValue())).findFirst().orElseThrow();
+        var anchor=new ContactCorrection.Anchor(ar.id(),ar.points().get(0).id(),br.id(),br.points().get(0).id());
+        var correction=ContactCorrection.correct(source,inspected.clip(),a,target,converted.clip(),b,options,
+                List.of(anchor),new ContactCorrection.Limits(.3,3,3,.02,.025,.1,List.of()));
+        assertEquals(ContactCorrection.Outcome.NO_TRUSTED_SUPPORT,correction.outcome());
+        assertNull(correction.curve());
     }
     @Test void plainForwardKinematicsMatchesNativeEfAtInterpolatedTime() {
         var skeleton=SkeletonProfile.of(List.of(
@@ -110,3 +121,4 @@ class EpicFightContactFixtureTest {
         }
     }
 }
+
