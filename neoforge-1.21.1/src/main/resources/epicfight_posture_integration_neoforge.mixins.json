@@ -29,6 +29,7 @@
     "ExecutionEffectSoundLevelMixin",
     "ExecutionVictimGoalMixin",
     "ExecutionYawProtectionMixin",
+    "ExecutionSkillInputMixin",
     "ExecutionPlayerHeadingMixin"
   ],
   "injectors": {

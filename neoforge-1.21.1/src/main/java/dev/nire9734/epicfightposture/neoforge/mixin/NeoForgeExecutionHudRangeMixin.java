@@ -8,6 +8,7 @@ import net.neoforged.neoforge.common.ModConfigSpec.BooleanValue;
 import org.spongepowered.asm.mixin.Unique;
 import yesman.epicfight.client.world.capabilites.entitypatch.player.LocalPlayerPatch;
 import dev.nire9734.epicfightposture.ExecutionRange;
+import dev.nire9734.epicfightposture.client.ExecutionInputRouter;
 import dev.nire9734.epicfightposture.compat.AssassinationTargetTolerance;
 import net.shelmarow.combat_evolution.execution.ExecutionHandler;
 import dev.nire9734.epicfightposture.AssassinationDiagnostics;
@@ -74,6 +75,7 @@ public abstract class NeoForgeExecutionHudRangeMixin {
 
     @Inject(method = "setServerAssassinationEligibility(IZ)V", at = @At("RETURN"), require = 0)
     private static void efpi$traceServerReply(int targetId, boolean eligible, CallbackInfo ci) {
+        ExecutionInputRouter.observeReply(targetId,eligible);
         if (!AssassinationDiagnostics.ENABLED) return;
         try {
             AssassinationDiagnostics.record(Minecraft.getInstance().player, "REPLY",
