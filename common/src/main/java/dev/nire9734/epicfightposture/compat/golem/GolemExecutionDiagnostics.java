@@ -40,7 +40,8 @@ public final class GolemExecutionDiagnostics {
         if (!(executor instanceof Player) || target == null || target.getType() != EntityType.IRON_GOLEM
                 || executor.level().isClientSide()) return;
         // Fixed upper bound; no entity or world references retained. Rate-limit repeated stage/reason pairs.
-        String key = stage + ":" + reason;
+        String weapon = executor.getMainHandItem().getItem().toString();
+        String key = stage + ":" + reason + ":" + weapon;
         int tick = executor.tickCount;
         Integer last = LAST.get(key);
         if (last != null && tick >= last && tick - last < 10) return;
@@ -50,8 +51,8 @@ public final class GolemExecutionDiagnostics {
                 + (type.executionAnimation() == null ? "null" : type.executionAnimation().registryName())
                 + " victim=" + (type.executedAnimation() == null ? "null" : type.executedAnimation().registryName())
                 + " offset=" + type.offset() + " rotation=" + type.rotationOffset() + " ticks=" + type.totalTick();
-        LOG.info("[EFPI GOLEM_DIAG] tick={} target={} stage={} reason={} {} {}",
-                tick, target.getId(), stage, reason, details, pair);
+        LOG.info("[EFPI GOLEM_DIAG] tick={} target={} weapon={} stage={} reason={} {} {} executorPos={} targetPos={}",
+                tick, target.getId(), weapon, stage, reason, details, pair, executor.position(), target.position());
     }
 
     private GolemExecutionDiagnostics() {}

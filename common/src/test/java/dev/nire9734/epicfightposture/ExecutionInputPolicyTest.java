@@ -18,6 +18,21 @@ class ExecutionInputPolicyTest {
         assertEquals(Route.ASSASSINATION,decide(true,true,false,true,true,true));
         assertEquals(Route.ACTIVE_EXECUTION,decide(true,true,true,false,false,false));
     }
+    @Test void nativeActionGatePermitsEitherAction(){
+        assertTrue(actionReady(true,true,false));
+        assertTrue(actionReady(true,false,true));
+        assertFalse(actionReady(true,false,false));
+        assertFalse(actionReady(false,true,true));
+    }
+    @Test void bufferedRequestExpiresOrLosesIdentity(){
+        assertTrue(pendingNormalValid(112,100,true,true,true,true));
+        assertFalse(pendingNormalValid(113,100,true,true,true,true));
+        assertFalse(pendingNormalValid(99,100,true,true,true,true));
+        assertFalse(pendingNormalValid(101,100,false,true,true,true));
+        assertFalse(pendingNormalValid(101,100,true,false,true,true));
+        assertFalse(pendingNormalValid(101,100,true,true,false,true));
+        assertFalse(pendingNormalValid(101,100,true,true,true,false));
+    }
     @Test void replyRequiresIdentityFreshnessAndPositiveResult(){
         assertTrue(freshReply(116,100,true,true,true));
         assertFalse(freshReply(117,100,true,true,true));

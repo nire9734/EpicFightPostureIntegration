@@ -13,6 +13,15 @@ public final class ExecutionInputPolicy {
         if(rearConfirmed)return Route.ASSASSINATION;
         return normal?Route.EXECUTION:Route.ORIGINAL;
     }
+    // Both supported CE server handlers use this exact action-state disjunction.
+    // Inaction can overlap a permitted basic attack or skill.
+    public static boolean actionReady(boolean battleMode, boolean canUseSkill, boolean canBasicAttack){
+        return battleMode&&(canUseSkill||canBasicAttack);
+    }
+    public static boolean pendingNormalValid(long now,long pressed,boolean samePlayer,boolean sameTarget,
+                                              boolean sameWeapon,boolean normalStillValid){
+        return samePlayer&&sameTarget&&sameWeapon&&normalStillValid&&now>=pressed&&now-pressed<=12;
+    }
     public static boolean freshReply(long now,long received,boolean samePlayer,boolean sameTarget,boolean allowed){
         return samePlayer&&sameTarget&&allowed&&now>=received&&now-received<=16;
     }
