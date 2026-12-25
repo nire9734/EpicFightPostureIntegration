@@ -1,6 +1,5 @@
 package dev.nire9734.epicfightposture;
 
-import net.shelmarow.combat_evolution.gameassets.animation.ExecutionAttackAnimation;
 import yesman.epicfight.api.animation.property.AnimationProperty.ActionAnimationProperty;
 import yesman.epicfight.world.capabilities.entitypatch.player.PlayerPatch;
 
@@ -22,12 +21,12 @@ public final class ExecutionPlayerHeading {
             var player = patch.getAnimator().getPlayerFor(null);
             if (player == null || player.isEnd()) return false;
             var clip = player.getRealAnimation();
-            if (clip == null || clip.isEmpty() || clip.registryName() == null
-                    || !clip.registryName().getNamespace().equals("combat_evolution")) return false;
+            if (clip == null || clip.isEmpty() || clip.registryName() == null) return false;
             var animation = clip.get();
-            // No addon subclasses or replacement semantics; respect an explicit
-            // request to derive orientation from the camera.
-            if (animation == null || animation.getClass() != ExecutionAttackAnimation.class
+            // The exact CE executor class is the semantic contract, not its
+            // registry namespace. MEA and other providers can instantiate it.
+            // Never assume subclass semantics; respect explicit camera sync.
+            if (!ExecutionInputAuthority.isNativeExecutorAnimation(animation)
                     || animation.getProperty(ActionAnimationProperty.SYNC_CAMERA).orElse(false)) return false;
             // Server validates the actual adopted task. Client has only EF's
             // synchronized animation and model yaw; never invents a new angle.
@@ -40,7 +39,7 @@ public final class ExecutionPlayerHeading {
         }
     }
 
-    static boolean retain(boolean client, boolean exactNativeClip, boolean confirmed, boolean inaction) {
-        return exactNativeClip && inaction && (client || confirmed);
+    static boolean retain(boolean client, boolean exactExecutorClass, boolean confirmed, boolean inaction) {
+        return exactExecutorClass && inaction && (client || confirmed);
     }
 }

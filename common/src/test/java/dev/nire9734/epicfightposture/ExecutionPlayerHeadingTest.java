@@ -10,7 +10,15 @@ class ExecutionPlayerHeadingTest {
         assertTrue(ExecutionPlayerHeading.retain(false, true, true, true));
     }
 
-    @Test void clientUsesActiveNativeClipAndReleasesAtEnd() {
+    @Test void exactCeClassNotAnArbitraryAddonClass() {
+        assertTrue(ExecutionInputAuthority.isNativeExecutorClass(
+                net.shelmarow.combat_evolution.gameassets.animation.ExecutionAttackAnimation.class));
+        assertFalse(ExecutionInputAuthority.isNativeExecutorClass(Object.class));
+        assertFalse(ExecutionInputAuthority.isNativeExecutorClass(null));
+    }
+
+    @Test void clientUsesExactExecutorClassAndReleasesAtEnd() {
+        // The class gate is independent of an animation provider's registry namespace.
         assertTrue(ExecutionPlayerHeading.retain(true, true, false, true));
         assertFalse(ExecutionPlayerHeading.retain(true, false, false, true));
         assertFalse(ExecutionPlayerHeading.retain(false, false, true, true));
