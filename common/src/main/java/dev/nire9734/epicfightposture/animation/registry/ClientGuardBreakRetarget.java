@@ -27,19 +27,21 @@ public final class ClientGuardBreakRetarget {
     private static final boolean DISABLED=Boolean.getBoolean("efpi.disableGuardBreakVisualRetarget");
     private static final boolean PAIR_DISABLED=Boolean.getBoolean("efpi.disableExecutionVisualRetarget");
     private static final boolean DIAGNOSTICS=Boolean.getBoolean("efpi.guardBreakVisualRetargetDiagnostics");
-    private static final int MAX_MODELS=128,MAX_RIGS=1024,MAX_SOURCES=4;
+    private static final int MAX_MODELS=128,MAX_RIGS=1024,MAX_SOURCES=32;
     private static final Map<Armature,Optional<SkeletonProfile>> rigs=new WeakHashMap<>();
     private static final Map<PlanKey,GuardBreakVisualPlan.Assessment> models=new LinkedHashMap<>(16,.75f,true);
     private static final Set<GuardBreakVisualPlan> drew=Collections.newSetFromMap(new WeakHashMap<>());
-    private enum Role { GUARD_BREAK, EXECUTION, ASSASSINATION }
+    private enum Role { GUARD_BREAK, EXECUTION, ASSASSINATION, NATIVE_PAIR }
+    private static final Set<String> rejectedProofs=new LinkedHashSet<>();
     // SourceState deliberately has identity equality; cache keys never hash clip contents.
     private static final class SourceState {
         final AnimationClip raw;
         final Armature rig;
         final SkeletonProfile profile;
         final PoseRetargeter.Clip channels;
+        final String digest;
         SourceState(AnimationClip raw,Armature rig,SkeletonProfile profile,PoseRetargeter.Clip channels){
-            this.raw=raw;this.rig=rig;this.profile=profile;this.channels=channels;
+            this.raw=raw;this.rig=rig;this.profile=profile;this.channels=channels;this.digest=channels==null?null:AnimationEvidenceDigest.clip(channels);
         }
     }
     private static final Map<StaticAnimation,SourceState> sources=new IdentityHashMap<>();
@@ -53,7 +55,7 @@ public final class ClientGuardBreakRetarget {
     private ClientGuardBreakRetarget(){}
 
     public static synchronized void clear(){
-        generation++; rigs.clear(); models.clear(); drew.clear(); sources.clear();
+        generation++; rigs.clear(); models.clear(); drew.clear(); sources.clear();rejectedProofs.clear();
         workTick=Long.MIN_VALUE;work=0;SCOPE.remove();
     }
     private static Optional<SkeletonProfile> profile(Armature rig){
@@ -70,7 +72,7 @@ public final class ClientGuardBreakRetarget {
         return role==Role.GUARD_BREAK?"[EFPI-GUARD-RETARGET]":"[EFPI-PAIR-RETARGET]";
     }
     private static synchronized Scope prepare(LivingEntityPatch<?> patch,Armature target,
-                                               StaticAnimation animation,long tick,Role role){
+                                               StaticAnimation animation,long tick,Role role,ExecutionVisualBinding visual){
         if(tick!=workTick){workTick=tick;work=0;}
         var raw=animation.getAnimationClip();
         var armature=animation.getArmature();
@@ -87,7 +89,10 @@ public final class ClientGuardBreakRetarget {
                 sources.remove(animation);
                 generation++;
             }
-            if(sources.size()>=MAX_SOURCES){sources.clear();models.clear();drew.clear();generation++;}
+            if(sources.size()>=MAX_SOURCES){
+                var iterator=sources.values().iterator();var evicted=iterator.next();iterator.remove();
+                models.keySet().removeIf(k->k.source()==evicted);generation++;
+            }
             var shape=profile(source).orElse(null);
             PoseRetargeter.Clip channels=null;
             String reason="SOURCE_RIG_UNAVAILABLE";
@@ -111,6 +116,13 @@ public final class ClientGuardBreakRetarget {
                     tag(role),role,animation.getRegistryName(),reason,patch.getOriginal().getType(),patch.getOriginal().getId());
         }
         if(known.channels==null)return null;
+        if(role!=Role.GUARD_BREAK&&(visual==null||!visual.matchesVictim(animation.getRegistryName().toString(),known.digest))){
+            if(DIAGNOSTICS&&visual!=null){
+                String reason=visual.victimClip()+"|"+visual.victimDigest()+"|"+known.digest;
+                if(rejectedProofs.size()<128&&rejectedProofs.add(reason))LogUtils.getLogger().info("{} result=NATIVE role={} clip={} reason=SERVER_ASSET_MISMATCH",tag(role),role,animation.getRegistryName());
+            }
+            return null;
+        }
         if(!rigs.containsKey(target)&&work>=4)return null;
         if(!rigs.containsKey(target))work++;
         var targetShape=profile(target);
@@ -147,21 +159,24 @@ public final class ClientGuardBreakRetarget {
                                     &&current.registryName()!=null
                                     &&AnimationManager.byKey(current.registryName().toString())==current){
                                 Role role=null;
+                                ExecutionVisualBinding visual=null;
                                 AnimationManager.AnimationAccessor<? extends StaticAnimation> guard=Animations.BIPED_COMMON_NEUTRALIZED;
                                 if(!DISABLED&&current==guard&&patch.getHitAnimation(StunType.NEUTRALIZE)==guard){
                                     var state=ClientPostureStore.get(entity.getId(),entity.getUUID());
                                     if(state!=null&&state.broken&&PostureExecutionEligibility.isGuardBreakPlaying(patch))
                                         role=Role.GUARD_BREAK;
-                                }else if(!PAIR_DISABLED&&!entity.isPassenger()
-                                        &&ClientExecutionProtection.active(entity.getId(),entity.getUUID())){
-                                    if(current==ExecutionSkillAnimations.EXECUTED_FULL
-                                            ||current==ExecutionSkillAnimations.EXECUTED_FULL2)role=Role.EXECUTION;
-                                    else if(current==ExecutionSkillAnimations.ASSASSINATION)role=Role.ASSASSINATION;
-                                    // Unknown addon or replacement classes retain native choreography.
-                                    if(role!=null&&current.get().getClass()!=ExecutionHitAnimation.class)role=null;
+                                }else if(!PAIR_DISABLED&&!entity.isPassenger()){
+                                    visual=ClientExecutionProtection.visualBinding(entity.getId(),entity.getUUID());
+                                    if(visual!=null&&visual.victimClip().equals(current.registryName().toString())
+                                            &&current.get().getClass()==ExecutionHitAnimation.class){
+                                        if(current==ExecutionSkillAnimations.EXECUTED_FULL
+                                                ||current==ExecutionSkillAnimations.EXECUTED_FULL2)role=Role.EXECUTION;
+                                        else if(current==ExecutionSkillAnimations.ASSASSINATION)role=Role.ASSASSINATION;
+                                        else role=Role.NATIVE_PAIR;
+                                    }
                                 }
                                 if(role!=null&&patch.overrideRender()){
-                                    var scope=prepare(patch,rig,player.getRealAnimation().get(),entity.level().getGameTime(),role);
+                                    var scope=prepare(patch,rig,player.getRealAnimation().get(),entity.level().getGameTime(),role,visual);
                                     if(scope!=null)SCOPE.set(scope);
                                 }
                             }

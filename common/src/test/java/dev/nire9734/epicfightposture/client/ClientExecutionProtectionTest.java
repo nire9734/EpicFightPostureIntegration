@@ -1,6 +1,7 @@
 package dev.nire9734.epicfightposture.client;
 
 import java.util.UUID;
+import dev.nire9734.epicfightposture.animation.registry.ExecutionVisualBinding;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
@@ -30,5 +31,22 @@ class ClientExecutionProtectionTest {
         assertTrue(ClientExecutionProtection.active(42, replacement, 2_200_000_001L));
         ClientExecutionProtection.receive(42, replacement, false, 2_300_000_000L);
         assertFalse(ClientExecutionProtection.active(42, replacement, 2_300_000_001L));
+    }
+    @Test void visualProofIsScopedToCurrentHeartbeatAndIdentity() {
+        var proof=new ExecutionVisualBinding("addon:attack","addon:victim","a".repeat(64));
+        ClientExecutionProtection.receive(42,identity,true,proof,100);
+        assertEquals(proof,ClientExecutionProtection.visualBinding(42,identity,101));
+        assertNull(ClientExecutionProtection.visualBinding(42,replacement,101));
+        assertNull(ClientExecutionProtection.visualBinding(42,identity,100+ClientExecutionProtection.TTL_NANOS));
+        ClientExecutionProtection.receive(42,identity,true,proof,200);
+        ClientExecutionProtection.receive(42,identity,true,201);
+        assertNull(ClientExecutionProtection.visualBinding(42,identity,202));
+        assertTrue(ClientExecutionProtection.active(42,identity,202));
+        ClientExecutionProtection.receive(42,identity,true,proof,203);
+        ClientExecutionProtection.receive(42,replacement,true,204);
+        assertNull(ClientExecutionProtection.visualBinding(42,replacement,205));
+        ClientExecutionProtection.receive(42,replacement,true,proof,206);
+        ClientExecutionProtection.receive(42,replacement,false,207);
+        assertNull(ClientExecutionProtection.visualBinding(42,replacement,208));
     }
 }

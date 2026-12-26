@@ -3,6 +3,9 @@ package dev.nire9734.epicfightposture.animation.registry;
 import dev.nire9734.epicfightposture.PostureExecutionEligibility;
 import dev.nire9734.epicfightposture.animation.GolemAnimations;
 import net.shelmarow.combat_evolution.execution.ExecutionTypeManager;
+import net.shelmarow.combat_evolution.gameassets.animation.ExecutionHitAnimation;
+import net.shelmarow.combat_evolution.gameassets.animation.ExecutionAttackAnimation;
+import yesman.epicfight.api.animation.AnimationClip;
 import net.minecraft.core.registries.BuiltInRegistries;
 import yesman.epicfight.api.animation.AnimationManager;
 import yesman.epicfight.api.animation.types.StaticAnimation;
@@ -26,6 +29,8 @@ public final class RuntimeAnimationRegistry {
     private static final AnimationEligibilityCache eligibilityCache = new AnimationEligibilityCache(512);
     private static final Map<AnimationAssetRegistry.Asset,Optional<String>> clipDigests = new LinkedHashMap<>(16,.75f,true);
     private static long digestRevision=-1;
+    private record VisualDigest(AnimationClip clip,Armature rig,String digest) {}
+    private static final Map<StaticAnimation,VisualDigest> visualDigests=new IdentityHashMap<>();
 
     private RuntimeAnimationRegistry() {}
 
@@ -38,7 +43,7 @@ public final class RuntimeAnimationRegistry {
         observed.clear();
         candidateIndex = null;
         indexRevision = -1;
-        eligibilityCache.clear(); clipDigests.clear(); digestRevision=-1;
+        eligibilityCache.clear(); clipDigests.clear(); digestRevision=-1;visualDigests.clear();
     }
 
     /** Called after EF and CE server loading / datapack reload. */
@@ -108,6 +113,47 @@ public final class RuntimeAnimationRegistry {
         var profile = profile(armature.get());
         return registry.addAsset(new AnimationAssetRegistry.Asset(accessor.registryName().toString(),
                 profile.fingerprint(), animation.getClass().getName()), profile);
+    }
+
+    /** Only the actual adopted native task may call this with its resolved type.
+     * Registered clip identity and exact CE behavior are required, not a guessed
+     * weapon/Mob classification. A dynamic type is not made reusable here.
+     */
+    public static synchronized ExecutionVisualBinding nativeVisualBinding(ExecutionTypeManager.Type type){
+        if(!active||type==null)return null;
+        try{
+            var attack=type.executionAnimation();var victim=type.executedAnimation();
+            if(attack==null||victim==null||attack.isEmpty()||victim.isEmpty()
+                    ||attack.registryName()==null||victim.registryName()==null
+                    ||AnimationManager.byKey(attack.registryName().toString())!=attack
+                    ||AnimationManager.byKey(victim.registryName().toString())!=victim)return null;
+            var a=attack.get();var v=victim.get();
+            if(a==null||v==null||a.isInvalid()||v.isInvalid()
+                    ||a.getClass()!=ExecutionAttackAnimation.class||v.getClass()!=ExecutionHitAnimation.class)return null;
+            var raw=v.getAnimationClip();var accessor=v.getArmature();
+            if(raw==null||accessor==null||accessor.isEmpty()||accessor.get()==null)return null;
+            var rig=accessor.get();var known=visualDigests.get(v);
+            if(known==null||known.clip()!=raw||known.rig()!=rig){
+                String digest=null;
+                long keys=0;
+                boolean bounded=raw.getJointTransforms().size()<=PoseRetargeter.MAX_TRACKS;
+                if(bounded)for(var sheet:raw.getJointTransforms().values()){
+                    if(sheet==null||sheet.getKeyframes()==null){bounded=false;break;}
+                    keys+=sheet.getKeyframes().length;
+                    if(keys>GuardBreakVisualPlan.MAX_KEYS){bounded=false;break;}
+                }
+                if(bounded){
+                    var checked=EpicFightClipAdapter.inspect(profile(rig).fingerprint(),raw);
+                    if(checked.available())digest=AnimationEvidenceDigest.clip(checked.clip());
+                }
+                known=new VisualDigest(raw,rig,digest);
+                if(visualDigests.size()>=128&&!visualDigests.containsKey(v))
+                    visualDigests.remove(visualDigests.keySet().iterator().next());
+                visualDigests.put(v,known);
+            }
+            return known.digest()==null?null:new ExecutionVisualBinding(
+                    attack.registryName().toString(),victim.registryName().toString(),known.digest());
+        }catch(RuntimeException|LinkageError unavailable){return null;}
     }
 
     /** Observe a native patch's distinct neutralize, before EFPI's fallback is installed.

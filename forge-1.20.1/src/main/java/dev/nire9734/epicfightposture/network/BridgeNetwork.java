@@ -12,7 +12,7 @@ import net.minecraftforge.network.PacketDistributor;
 import net.minecraftforge.network.simple.SimpleChannel;
 
 public final class BridgeNetwork {
-    // Shared protocol identifier ("mod 3.4.1 or later"); Forge's mismatch
+    // Shared protocol identifier ("mod 3.5.0 or later"); Forge's mismatch
     // screen shows the installed mod versions on both sides instead.
     private static final String VERSION = NetworkProtocol.VERSION;
     private static SimpleChannel channel;
@@ -72,7 +72,7 @@ public final class BridgeNetwork {
                 .add();
         ExecutionVictimProtection.installSync((victim, active) -> channel.send(
                 PacketDistributor.TRACKING_ENTITY_AND_SELF.with(() -> victim),
-                new ExecutionProtectionPacket(victim.getId(), victim.getUUID(), active)));
+                new ExecutionProtectionPacket(victim.getId(), victim.getUUID(), active,active?ExecutionVictimProtection.visualBinding(victim):null)));
     }
 
     public static void sendTracking(Entity entity, PostureSyncPacket packet) {

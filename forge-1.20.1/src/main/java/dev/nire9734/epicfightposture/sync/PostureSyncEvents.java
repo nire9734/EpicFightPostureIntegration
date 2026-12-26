@@ -88,7 +88,7 @@ public final class PostureSyncEvents {
         // pristine snapshot does not create a ticking server combat state.
         HookGuard.run("start tracking", () -> {
             if (ExecutionVictimProtection.active(livingEntity))
-                BridgeNetwork.sendPlayer(player, new ExecutionProtectionPacket(livingEntity.getId(), livingEntity.getUUID(), true));
+                BridgeNetwork.sendPlayer(player, new ExecutionProtectionPacket(livingEntity.getId(), livingEntity.getUUID(), true,ExecutionVictimProtection.visualBinding(livingEntity)));
             Snapshot snapshot = snapshot(livingEntity, true);
             if (snapshot != null) {
                 BridgeNetwork.sendPlayer(player, packet(livingEntity, snapshot, true));

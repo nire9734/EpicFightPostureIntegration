@@ -23,14 +23,14 @@ import dev.nire9734.epicfightposture.neoforge.client.NeoForgeRendererDiscoveryCl
 public final class NeoForgePostureNetworking {
     public static void registerPayloads(RegisterPayloadHandlersEvent event) {
         // NeoForge prints this on its mismatch screen, e.g. "the server wants
-        // it to be version: mod 3.4.1 or later!", instead of an opaque number.
+        // it to be version: mod 3.5.0 or later!", instead of an opaque number.
         PayloadRegistrar registrar = event.registrar(NetworkProtocol.VERSION);
         registrar.playToClient(
                 NeoForgeServerVersionPayload.TYPE, NeoForgeServerVersionPayload.STREAM_CODEC,
                 (payload, context) -> ServerVersionNotice.receive(payload.version()));
         registrar.playToClient(
                 ExecutionProtectionPayload.TYPE, ExecutionProtectionPayload.STREAM_CODEC,
-                (payload, context) -> ClientExecutionProtection.receive(payload.entityId(), payload.uuid(), payload.active()));
+                (payload, context) -> ClientExecutionProtection.receive(payload.entityId(), payload.uuid(), payload.active(),payload.visualBinding()));
         registrar.playToClient(
                 PostureStatePayload.TYPE, PostureStatePayload.STREAM_CODEC,
                 NeoForgePostureNetworking::receiveOnClient);

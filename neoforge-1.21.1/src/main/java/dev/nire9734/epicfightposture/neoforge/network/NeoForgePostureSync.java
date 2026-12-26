@@ -34,7 +34,7 @@ public final class NeoForgePostureSync {
         if (registered) return;
         registered = true;
         ExecutionVictimProtection.installSync((victim, active) -> PacketDistributor.sendToPlayersTrackingEntityAndSelf(
-                victim, new ExecutionProtectionPayload(victim.getId(), victim.getUUID(), active)));
+                victim, new ExecutionProtectionPayload(victim.getId(), victim.getUUID(), active,active?ExecutionVictimProtection.visualBinding(victim):null)));
         NeoForge.EVENT_BUS.addListener(PlayerEvent.StartTracking.class,
                 event -> HookGuard.run("start tracking", () -> onStartTracking(event)));
         NeoForge.EVENT_BUS.addListener(NeoForgePostureSync::onLeave);
@@ -70,7 +70,7 @@ public final class NeoForgePostureSync {
         if (!(event.getEntity() instanceof ServerPlayer player) ||
                 !(event.getTarget() instanceof LivingEntity mob)) return;
         if (ExecutionVictimProtection.active(mob))
-            PacketDistributor.sendToPlayer(player, new ExecutionProtectionPayload(mob.getId(), mob.getUUID(), true));
+            PacketDistributor.sendToPlayer(player, new ExecutionProtectionPayload(mob.getId(), mob.getUUID(), true,ExecutionVictimProtection.visualBinding(mob)));
         PostureEngine.SyncState state = NeoForgePostureServerEvents.stateForTracking(mob);
         if (state != null) {
             Snapshot snapshot = new Snapshot(state.current(), state.max(), state.broken());

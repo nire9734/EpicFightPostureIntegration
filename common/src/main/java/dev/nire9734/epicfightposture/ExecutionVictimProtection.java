@@ -1,6 +1,12 @@
 package dev.nire9734.epicfightposture;
 
 import java.lang.ref.WeakReference;
+import dev.nire9734.epicfightposture.animation.registry.ExecutionVisualBinding;
+import dev.nire9734.epicfightposture.animation.registry.RuntimeAnimationRegistry;
+import yesman.epicfight.world.capabilities.EpicFightCapabilities;
+import yesman.epicfight.world.capabilities.entitypatch.LivingEntityPatch;
+import yesman.epicfight.api.animation.types.StaticAnimation;
+import yesman.epicfight.api.asset.AssetAccessor;
 import java.util.Map;
 import java.util.WeakHashMap;
 import java.util.function.BooleanSupplier;
@@ -78,6 +84,7 @@ public final class ExecutionVictimProtection {
         int reported;
         final java.util.Set<String> blockedGoalStarts = new java.util.HashSet<>();
         long lastSync = Long.MIN_VALUE;
+        boolean visualBindingReported;
 
         Lease(ExecutionTask task, LivingEntity victim, LivingEntity executor,
                 String victimClip, String executorClip, int declaredTicks) {
@@ -316,6 +323,42 @@ public final class ExecutionVictimProtection {
             HookGuard.report("execution victim lifetime probe", failure);
             return false;
         }
+    }
+
+    /** Read-only visual identity attached to the existing protection heartbeat.
+     * Guard protection and the post-task cleanup window never issue a pair proof.
+     */
+    public static ExecutionVisualBinding visualBinding(LivingEntity victim){
+        if(!armed||!server(victim)||!victim.isAlive()||victim.isRemoved())return null;
+        try{
+            Lease lease=VICTIMS.get(victim);
+            if(lease==null||lease.guardBreak()||lease.victim.get()!=victim||lease.level.get()!=victim.level())return null;
+            var executor=lease.executor.get();var task=lease.task.get();
+            if(executor==null||!executor.isAlive()||executor.isRemoved()||executor.level()!=victim.level()
+                    ||EXECUTORS.get(executor)!=lease||task==null||task.isFinished()
+                    ||ExecutionTaskState.nativeTaskFor(victim)!=task
+                    ||!((Object)task instanceof ExecutionTaskState.TaskView view)||!view.efpi$startConfirmed()
+                    ||view.efpi$target()!=victim||view.efpi$executor()!=executor)return null;
+            var type=view.efpi$executionType();
+            if(type==null||!lease.victimClip.equals(type.executedAnimation().registryName().toString())
+                    ||!lease.executorClip.equals(type.executionAnimation().registryName().toString())
+                    ||!exactRealClip(victim,type.executedAnimation())
+                    ||!exactRealClip(executor,type.executionAnimation()))return null;
+            var proof=RuntimeAnimationRegistry.nativeVisualBinding(type);
+            if(proof!=null&&!lease.visualBindingReported&&ExecutionDiagnostics.enabled()){
+                lease.visualBindingReported=true;
+                LOGGER.info("[EFPI-PAIR-RETARGET] server proof targetId={} executor={} victim={} digest={}",
+                        victim.getId(),proof.executorClip(),proof.victimClip(),proof.victimDigest());
+            }
+            return proof;
+        }catch(RuntimeException|LinkageError unavailable){return null;}
+    }
+
+    private static boolean exactRealClip(LivingEntity entity,AssetAccessor<? extends StaticAnimation> clip){
+        var patch=EpicFightCapabilities.getEntityPatch(entity,LivingEntityPatch.class);
+        if(patch==null||clip==null||clip.isEmpty())return false;
+        var player=patch.getAnimator().getPlayerFor(null);
+        return player!=null&&!player.isEmpty()&&!player.isEnd()&&player.getRealAnimation()==clip;
     }
 
     private static void reportOnce(LivingEntity mob, int flag, String action) {
