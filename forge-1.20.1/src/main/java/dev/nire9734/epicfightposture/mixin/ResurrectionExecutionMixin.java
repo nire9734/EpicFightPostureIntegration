@@ -1,6 +1,8 @@
 package dev.nire9734.epicfightposture.mixin;
 
 import dev.nire9734.epicfightposture.ResurrectionExecutionArbitration;
+import dev.nire9734.epicfightposture.ExecutionExecutorTailRelease;
+import net.minecraft.world.entity.LivingEntity;
 import dev.nire9734.epicfightposture.PostureManager;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
@@ -22,6 +24,7 @@ public abstract class ResurrectionExecutionMixin {
     @Inject(method = "executeTarget(Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/entity/Entity;)V",
             at = @At("HEAD"), cancellable = true, remap = false, require = 0)
     private static void efpi$suppressOwnedGuardBreak(Player actor, Entity target, CallbackInfo ci) {
+        if(ExecutionExecutorTailRelease.blocksNewExecution(actor)||target instanceof LivingEntity living&&ExecutionExecutorTailRelease.blocksNewExecution(living)){ci.cancel();return;}
         ResurrectionExecutionArbitration.intercept(
                 () -> ModList.get().isLoaded(ResurrectionExecutionArbitration.MOD_ID),
                 () -> PostureManager.suppressResurrectionExecution(actor, target), ci::cancel);

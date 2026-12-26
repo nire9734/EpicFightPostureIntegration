@@ -13,6 +13,7 @@
     "PvpStaminaRegenerationMixin",
     "ExecutionTaskRegistrationMixin",
     "ExecutionTaskStartMixin",
+    "ExecutionExecutorEndMixin",
     "ExecutionDamageStrikeMixin",
     "ExecutionDamageNativeCallMixin",
     "ResurrectionExecutionMixin",

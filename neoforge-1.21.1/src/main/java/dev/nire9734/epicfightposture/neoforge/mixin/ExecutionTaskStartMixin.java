@@ -6,6 +6,8 @@ import dev.nire9734.epicfightposture.ExecutionStartObservation;
 import dev.nire9734.epicfightposture.ExecutionRideSafety;
 import dev.nire9734.epicfightposture.ExecutionTaskState;
 import dev.nire9734.epicfightposture.ExecutionMotionTrace;
+import dev.nire9734.epicfightposture.ExecutionExecutorTailRelease;
+import net.shelmarow.combat_evolution.effect.CEMobEffects;
 import dev.nire9734.epicfightposture.ExecutionVictimProtection;
 import dev.nire9734.epicfightposture.ExecutionYawProtection;
 import dev.nire9734.epicfightposture.HookGuard;
@@ -32,6 +34,7 @@ public abstract class ExecutionTaskStartMixin implements ExecutionTaskState.Task
     @Override public ExecutionTypeManager.Type efpi$executionType() { return executionType; }
     @Unique private boolean efpi$committed;
     @Unique private ExecutionMotionTrace efpi$motionTrace;
+    @Unique private boolean efpi$executorEffectAbsent;
     @Override public boolean efpi$startConfirmed() { return efpi$committed; }
 
     @WrapMethod(method = "onStart")
@@ -50,17 +53,22 @@ public abstract class ExecutionTaskStartMixin implements ExecutionTaskState.Task
                     ExecutionVictimProtection.confirmed(task);
                     ExecutionYawProtection.confirmed(target);
                     efpi$motionTrace = ExecutionMotionTrace.begin(task);
+                    ExecutionExecutorTailRelease.begin(task,efpi$executorEffectAbsent,()->executor.getEffect(CEMobEffects.ON_EXECUTION));
                     NeoForgePostureServerEvents.onExecutionConfirmed(target);
                 }),
                 () -> HookGuard.run("failed execution start", () -> {
                     ExecutionTaskState.trace(task, "START_FAILED");
                     NeoForgePostureServerEvents.onExecutionStartFailed(target);
-                }), () -> ExecutionRideSafety.beforePlacement(executor, target));
+                }), () -> {
+                    ExecutionRideSafety.beforePlacement(executor,target);
+                    efpi$executorEffectAbsent=ExecutionExecutorTailRelease.effectAbsent(executor,()->executor.getEffect(CEMobEffects.ON_EXECUTION));
+                });
     }
 
     @Inject(method = "onTick", at = @At("HEAD"))
     private void efpi$traceMotionTick(CallbackInfo ci) {
         if (efpi$motionTrace != null) efpi$motionTrace.tick((ExecutionTask) (Object) this);
+        ExecutionExecutorTailRelease.tick((ExecutionTask)(Object)this,()->executor.getEffect(CEMobEffects.ON_EXECUTION),()->executor.removeEffect(CEMobEffects.ON_EXECUTION));
     }
 
     @Inject(method = "onFinish", at = @At("HEAD"))
@@ -75,6 +83,7 @@ public abstract class ExecutionTaskStartMixin implements ExecutionTaskState.Task
     @Inject(method = "onFinish", at = @At("RETURN"))
     private void efpi$traceFinishReturn(CallbackInfo ci) {
         ExecutionTaskState.trace((ExecutionTask) (Object) this, "FINISH_RETURN");
+        ExecutionExecutorTailRelease.finish((ExecutionTask)(Object)this);
     }
 
     // The audited CE variants invoke these in executor/victim order. Use the

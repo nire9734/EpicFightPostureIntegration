@@ -1,6 +1,7 @@
 package dev.nire9734.epicfightposture.neoforge.mixin;
 
 import dev.nire9734.epicfightposture.ExecutionRange;
+import dev.nire9734.epicfightposture.ExecutionExecutorTailRelease;
 import dev.nire9734.epicfightposture.ExecutionRideSafety;
 import dev.nire9734.epicfightposture.compat.golem.GolemExecutionSupport;
 import dev.nire9734.epicfightposture.compat.golem.GolemExecutionDiagnostics;
@@ -46,6 +47,38 @@ import yesman.epicfight.world.capabilities.entitypatch.LivingEntityPatch;
  */
 @Mixin(value = net.shelmarow.combat_evolution.execution.ExecutionHandler.class, remap = false)
 public abstract class NeoForgeExecutionRangeMixin {
+    // The previous victim task must retain its exclusive ownership after
+    // the executor's own operation lock is lifted.
+    @Inject(method={"tryExecute(Lnet/minecraft/server/level/ServerPlayer;)Z","tryAssassinate(Lnet/minecraft/server/level/ServerPlayer;)Z"},at=@At("HEAD"),cancellable=true)
+    private static void efpi$preventOverlappingExecutorTail(ServerPlayer actor,CallbackInfoReturnable<Boolean> cir){
+        if(ExecutionExecutorTailRelease.blocksNewExecution(actor))cir.setReturnValue(false);
+    }
+
+    @Inject(method="entityForceExecute(Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/world/entity/LivingEntity;Z)Z",at=@At("HEAD"),cancellable=true)
+    private static void efpi$preventOverlappingTailForce(LivingEntity actor,LivingEntity victim,boolean forced,CallbackInfoReturnable<Boolean> cir){
+        if(ExecutionExecutorTailRelease.blocksNewPair(actor,victim))cir.setReturnValue(false);
+    }
+
+    @Inject(method="entityForceExecute(Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/world/entity/LivingEntity;ZLnet/shelmarow/combat_evolution/execution/ExecutionTypeManager$Type;)Z",at=@At("HEAD"),cancellable=true)
+    private static void efpi$preventOverlappingTailTypedForce(LivingEntity actor,LivingEntity victim,boolean forced,ExecutionTypeManager.Type type,CallbackInfoReturnable<Boolean> cir){
+        if(ExecutionExecutorTailRelease.blocksNewPair(actor,victim))cir.setReturnValue(false);
+    }
+
+    @Inject(method="canExecute",at=@At("HEAD"),cancellable=true)
+    private static void efpi$preventOverlappingTailPair(LivingEntity actor,LivingEntityPatch<?> ap,LivingEntity victim,LivingEntityPatch<?> vp,CallbackInfoReturnable<Boolean> cir){
+        if(ExecutionExecutorTailRelease.blocksNewPair(actor,victim))cir.setReturnValue(false);
+    }
+
+    @Inject(method="canAssassinate",at=@At("HEAD"),cancellable=true)
+    private static void efpi$preventOverlappingTailRear(LivingEntityPatch<?> ap,LivingEntityPatch<?> vp,CallbackInfoReturnable<Boolean> cir){
+        if(ap!=null&&vp!=null&&ExecutionExecutorTailRelease.blocksNewPair(ap.getOriginal(),vp.getOriginal()))cir.setReturnValue(false);
+    }
+
+    @Inject(method="tryAssassinate(Lnet/minecraft/server/level/ServerPlayer;Ljava/lang/Integer;)Z",at=@At("HEAD"),cancellable=true,require=0)
+    private static void efpi$preventOverlappingTailRearTarget(ServerPlayer actor,Integer id,CallbackInfoReturnable<Boolean> cir){
+        if(ExecutionExecutorTailRelease.blocksNewExecution(actor))cir.setReturnValue(false);
+    }
+
     private static final String LOOKED_AT =
             "Lnet/shelmarow/combat_evolution/execution/ExecutionHandler;getEntityLookedAt(Lnet/minecraft/world/entity/player/Player;D)Lnet/minecraft/world/entity/LivingEntity;";
     private static final String IN_RANGE =

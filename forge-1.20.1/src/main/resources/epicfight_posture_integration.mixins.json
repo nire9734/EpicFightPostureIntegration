@@ -17,6 +17,7 @@
     "PvpStaminaRegenerationMixin",
     "ExecutionTaskRegistrationMixin",
     "ExecutionTaskStartMixin",
+    "ExecutionExecutorEndMixin",
     "ExecutionDamageStrikeMixin",
     "ExecutionDamageNativeCallMixin",
     "LegendaryMonstersPaladinDamageProbeMixin",
