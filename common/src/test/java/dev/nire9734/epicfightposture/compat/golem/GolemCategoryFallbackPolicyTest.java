@@ -73,8 +73,30 @@ class GolemCategoryFallbackPolicyTest {
                 GolemCategoryFallbackPolicy.observedPair(prefix+"dagger_execute", prefix+"dagger_execute_hit"));
         assertEquals(GolemCategoryFallbackPolicy.Pair.SWORD,
                 GolemCategoryFallbackPolicy.observedPair(prefix+"longsword_execute", prefix+"longsword_execute_hit"));
-        assertNull(GolemCategoryFallbackPolicy.observedPair(prefix+"fist_execute", prefix+"fist_execute_hit"));
+        assertEquals(GolemCategoryFallbackPolicy.Pair.SWORD,
+                GolemCategoryFallbackPolicy.observedPair(prefix+"fist_execute", prefix+"fist_execute_hit"));
         assertNull(GolemCategoryFallbackPolicy.observedPair(prefix+"dual_greatsword_execute", prefix+"sword_execute_hit"));
+    }
+
+    @Test
+    void reviewedDawnDayPairsAndRestrictedItemRoute() {
+        String p = "epicfight_dd:biped/execution/";
+        assertEquals(GolemCategoryFallbackPolicy.Pair.SWORD,
+                GolemCategoryFallbackPolicy.observedItemPair(p+"light_greatsword_execute", p+"light_greatsword_executed"));
+        assertEquals(GolemCategoryFallbackPolicy.Pair.COLOSSALSWORD,
+                GolemCategoryFallbackPolicy.observedItemPair(p+"rusty_axe_execute", p+"rusty_axe_executed"));
+        assertEquals(GolemCategoryFallbackPolicy.Pair.SWORD,
+                GolemCategoryFallbackPolicy.observedItemPair(p+"iron_fist_execute", p+"iron_fist_executed"));
+        assertEquals(GolemCategoryFallbackPolicy.Pair.GREATSWORD,
+                GolemCategoryFallbackPolicy.observedPair(p+"scythe_execute", p+"scythe_executed"));
+        assertEquals(GolemCategoryFallbackPolicy.Pair.SPEAR,
+                GolemCategoryFallbackPolicy.observedPair(p+"twinblade_execute", p+"twinblade_executed"));
+        assertNull(GolemCategoryFallbackPolicy.observedItemPair(p+"scythe_execute", p+"scythe_executed"));
+        assertNull(GolemCategoryFallbackPolicy.observedItemPair(p+"rusty_axe_execute", p+"rusty_axe_executed_killed"));
+        assertNull(GolemCategoryFallbackPolicy.observedItemPair(p+"iron_fist_execute", p+"rusty_axe_executed"));
+        assertNull(GolemCategoryFallbackPolicy.observedItemPair("combat_evolution_resurrection:biped/cdmoveset_clone/fist_execute",
+                "combat_evolution_resurrection:biped/cdmoveset_clone/fist_execute_hit"));
+        assertNull(GolemCategoryFallbackPolicy.observedPair(p+"unknown_execute", p+"unknown_executed"));
     }
 
     @Test

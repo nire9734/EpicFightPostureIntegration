@@ -112,18 +112,30 @@ public final class GolemExecutionSupport {
     }
 
     /**
-     * Called only after CE's ordinary resolver actually selected its category
+     * Called only after CE's ordinary resolver actually selected its category or item
      * candidate and the native custom-type hook declined it. All higher-priority
      * entity/API/datapack paths have already been bypassed by CE itself.
      * Reuse the complete canonical golem pair, including its placement/timing.
      *
-     * Do not transform an item/entity/explicit force/assassination type here.
+     * Do not transform entity/explicit force/assassination types here.
+     * Item results require an exact reviewed pair, not a category inference.
      * Only a valid humanoid victim on a noncanonical category result is a
      * known mismatch; unknown rigs and invalid assets remain rejected.
      */
     public static ExecutionTypeManager.Type categoryCandidate(WeaponCategory category,
             LivingEntityPatch<?> executor, LivingEntityPatch<?> target,
             ExecutionTypeManager.Type selected) {
+        return declinedCandidate(category, executor, target, selected, false);
+    }
+
+    public static ExecutionTypeManager.Type itemCandidate(LivingEntityPatch<?> executor,
+            LivingEntityPatch<?> target, ExecutionTypeManager.Type selected) {
+        return declinedCandidate(null, executor, target, selected, true);
+    }
+
+    private static ExecutionTypeManager.Type declinedCandidate(WeaponCategory category,
+            LivingEntityPatch<?> executor, LivingEntityPatch<?> target,
+            ExecutionTypeManager.Type selected, boolean itemSpecific) {
         if (selected == null || target == null || target.getClass() != IronGolemPatch.class) {
             GolemExecutionDiagnostics.resolution(executor, target, "PATCH_OR_TYPE", category, selected);
             return selected;
@@ -164,28 +176,33 @@ public final class GolemExecutionSupport {
             // For other categories, first resolve an actual native clip pair
             // alias, then an audited external pair family. Do not call CE's
             // category resolver again, or infer from an item's name.
-            GolemCategoryFallbackPolicy.Pair pair = standardPair(category);
+            GolemCategoryFallbackPolicy.Pair pair = itemSpecific ? null : standardPair(category);
             if (pair == null) {
                 var originalAttack = selected.executionAnimation();
                 if (available(originalAttack)
                         && ExecutionInputAuthority.isNativeExecutorAnimation(originalAttack.get())
                         && originalVictim.get().getClass() == ExecutionHitAnimation.class
                         && originalAttack.get().getArmature().get() instanceof HumanoidArmature) {
-                    pair = nativeAlias(selected);
-                    if (pair == null)
-                        pair = GolemCategoryFallbackPolicy.observedPair(
+                    if (itemSpecific) {
+                        pair = GolemCategoryFallbackPolicy.observedItemPair(
                                 originalAttack.registryName().toString(), originalVictim.registryName().toString());
+                    } else {
+                        pair = nativeAlias(selected);
+                        if (pair == null)
+                            pair = GolemCategoryFallbackPolicy.observedPair(
+                                    originalAttack.registryName().toString(), originalVictim.registryName().toString());
+                    }
                     // CE's built-in GREATSWORD category has two native
                     // alternatives. When a declined addon pair cannot be
                     // mapped more precisely, use its deterministic native family.
-                    if (pair == null && category == CapabilityItem.WeaponCategories.GREATSWORD)
+                    if (!itemSpecific && pair == null && category == CapabilityItem.WeaponCategories.GREATSWORD)
                         pair = GolemCategoryFallbackPolicy.Pair.GREATSWORD;
                     if (pair != null)
                         GolemExecutionDiagnostics.resolution(executor, target, "OBSERVED_PAIR_" + pair, category, selected);
                 }
             }
             if (pair == null) {
-                GolemExecutionDiagnostics.resolution(executor, target, "CATEGORY_UNSUPPORTED", category, selected);
+                GolemExecutionDiagnostics.resolution(executor, target, itemSpecific ? "ITEM_PAIR_UNSUPPORTED" : "CATEGORY_UNSUPPORTED", category, selected);
                 return selected;
             }
             var result = GolemCategoryFallbackPolicy.choose(selected, pair, standard -> {
