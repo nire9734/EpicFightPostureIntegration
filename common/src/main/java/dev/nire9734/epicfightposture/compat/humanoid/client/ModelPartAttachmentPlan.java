@@ -10,9 +10,13 @@ import java.util.Objects;
  * Each entry corresponds to one source ModelPart node so source visibility can be
  * evaluated every frame (for example Maledictus bow/mace/halberd switching).
  */
-public record ModelPartAttachmentPlan(List<Entry> entries) {
+public record ModelPartAttachmentPlan(List<Entry> entries, ModelPartRootScale rootScale) {
+    public ModelPartAttachmentPlan(List<Entry> entries) {
+        this(entries, ModelPartRootScale.UNSUPPORTED);
+    }
     public ModelPartAttachmentPlan {
         entries = entries == null ? List.of() : List.copyOf(entries);
+        rootScale = rootScale == null ? ModelPartRootScale.UNSUPPORTED : rootScale;
     }
 
     public boolean isEmpty() {

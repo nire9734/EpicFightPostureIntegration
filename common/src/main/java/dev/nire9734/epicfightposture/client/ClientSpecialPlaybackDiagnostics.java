@@ -76,12 +76,15 @@ public final class ClientSpecialPlaybackDiagnostics {
             var patch = EpicFightCapabilities.getEntityPatch(entity, LivingEntityPatch.class);
             var armature = patch == null ? null : patch.getArmature();
             var matrices = armature == null ? null : armature.getPoseMatrices();
-            LOGGER.info("EFPI CLIENT ANIM stage=DRAW_RETURN target={} targetId={} uuid={} tick={} gameTime={} renderer={} clip={} joints={} root={} torso={}",
+            LOGGER.info("EFPI CLIENT ANIM stage=DRAW_RETURN target={} targetId={} uuid={} tick={} gameTime={} renderer={} clip={} joints={} root={} torso={} retargetDisabled={} entityYaw={}/{} bodyYaw={}/{} headYaw={}/{}",
                     entity.getType(), entity.getId(), entity.getUUID(), entity.tickCount,
                     entity.level().getGameTime(), renderBody.getClass().getName(), playback(patch),
                     armature == null ? 0 : armature.getJointNumber(),
                     armature == null ? "-" : matrix(matrices, armature.rootJoint),
-                    armature == null || !armature.hasJoint("Torso") ? "-" : matrix(matrices, armature.searchJointByName("Torso")));
+                    armature == null || !armature.hasJoint("Torso") ? "-" : matrix(matrices, armature.searchJointByName("Torso")),
+                    Boolean.getBoolean("efpi.disableGuardBreakVisualRetarget"),
+                    entity.getYRot(), entity.yRotO, entity.yBodyRot, entity.yBodyRotO,
+                    entity.yHeadRot, entity.yHeadRotO);
         });
     }
 

@@ -111,7 +111,7 @@ public final class ModelPartHumanoidMeshAdapter {
                     attachmentMesh
             ));
         }
-        return new ModelPartAttachmentPlan(attachments);
+        return new ModelPartAttachmentPlan(attachments, capture.rootScale());
     }
 
     private static void bakeCube(

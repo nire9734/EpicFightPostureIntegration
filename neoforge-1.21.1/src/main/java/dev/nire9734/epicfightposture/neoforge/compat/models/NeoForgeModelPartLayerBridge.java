@@ -60,6 +60,26 @@ public final class NeoForgeModelPartLayerBridge {
         }
     }
 
+    public static boolean hasReplayLayers(EntityRenderer<LivingEntity> source) {
+        if (!(source instanceof NeoForgeLivingEntityRendererLayersAccessor accessor)) return false;
+        List<RenderLayer<?, ?>> layers = accessor.efpi$getLayers();
+        return layers != null && !layers.isEmpty();
+    }
+
+    /** The owner has already prepared the model; draw only original layers here. */
+    public static void renderPrepared(
+            LivingEntity entity, EntityRenderer<LivingEntity> source,
+            MultiBufferSource buffer, PoseStack pose, int packedLight,
+            float partialTicks, Armature armature, HumanoidSkeletonDescriptor descriptor) {
+        if (!(source instanceof LivingEntityRenderer living)
+                || !(living.getModel() instanceof HierarchicalModel<?>)) return;
+        List<RenderLayer<?, ?>> layers = source instanceof NeoForgeLivingEntityRendererLayersAccessor accessor
+                ? accessor.efpi$getLayers() : List.of();
+        if (layers != null && !layers.isEmpty()) {
+            replayLayers(entity, living, layers, buffer, pose, packedLight, partialTicks, armature, descriptor);
+        }
+    }
+
     private static void replayLayers(
             LivingEntity entity, LivingEntityRenderer renderer,
             List<RenderLayer<?, ?>> layers, MultiBufferSource buffer,

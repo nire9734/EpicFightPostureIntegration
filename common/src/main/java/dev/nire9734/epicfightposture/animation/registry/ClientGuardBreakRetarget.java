@@ -85,8 +85,9 @@ public final class ClientGuardBreakRetarget {
             plan=GuardBreakVisualPlan.prepare(sourceShape.get(),targetShape.get(),sourceChannels);
             models.put(key,plan);
             if(models.size()>MAX_MODELS)models.remove(models.keySet().iterator().next());
-            if(DIAGNOSTICS)LogUtils.getLogger().info("[EFPI-GUARD-RETARGET] source={} target={} result={}",
-                    sourceShape.get().fingerprint(),key,plan.isPresent()?"AUTO_VISUAL":"NATIVE");
+            if(DIAGNOSTICS)LogUtils.getLogger().info("[EFPI-GUARD-RETARGET] source={} target={} result={} entity={} entityId={}",
+                    sourceShape.get().fingerprint(),key,plan.isPresent()?"AUTO_VISUAL":"NATIVE",
+                    patch.getOriginal().getType(),patch.getOriginal().getId());
         }
         return plan.isPresent()?new Scope(patch,animation,raw,plan.get(),generation):null;
     }
@@ -116,8 +117,9 @@ public final class ClientGuardBreakRetarget {
             return nativeSample.get();
         }finally{if(prior==null)SCOPE.remove();else SCOPE.set(prior);}
     }
-    private static synchronized void noteDraw(GuardBreakVisualPlan plan,float time){
-        if(drew.add(plan))LogUtils.getLogger().info("[EFPI-GUARD-RETARGET] draw confirmed time={} tracks={}",time,plan.ratios().keySet());
+    private static synchronized void noteDraw(GuardBreakVisualPlan plan,float time,LivingEntityPatch<?> patch){
+        if(drew.add(plan))LogUtils.getLogger().info("[EFPI-GUARD-RETARGET] draw confirmed time={} tracks={} entity={} entityId={}",time,plan.ratios().keySet(),
+                patch.getOriginal().getType(),patch.getOriginal().getId());
     }
     public static Pose raw(DynamicAnimation animation,LivingEntityPatch<?> patch,float time,Pose nativePose){
         var scope=SCOPE.get();
@@ -127,7 +129,7 @@ public final class ClientGuardBreakRetarget {
             double weight=GuardBreakVisualPlan.weight(time,scope.clip().getClipTime());
             if(weight==0)return nativePose;
             var result=apply(scope.plan(),weight,nativePose);
-            if(DIAGNOSTICS&&result!=nativePose)noteDraw(scope.plan(),time);
+            if(DIAGNOSTICS&&result!=nativePose)noteDraw(scope.plan(),time,patch);
             return result;
         }catch(RuntimeException|LinkageError failure){return nativePose;}
     }

@@ -95,63 +95,36 @@ public final class SpecialStateLionfishRenderer extends PatchedEntityRenderer<
             float alpha = entity.isInvisibleTo(minecraft.player) ? 0.15F : 1.0F;
             RenderType bodyRenderType = RenderType.entityCutoutNoCull(texture);
 
-            runtimeMesh.draw(
-                    poseStack,
-                    buffer,
-                    bodyRenderType,
-                    packedLight,
-                    1.0F, 1.0F, 1.0F, alpha,
-                    overlay,
-                    armature,
-                    armature.getPoseMatrices()
-            );
-
-            if (minecraft.shouldEntityAppearGlowing(entity)) {
-                runtimeMesh.draw(
-                        poseStack,
-                        buffer,
-                        RenderType.outline(texture),
-                        packedLight,
-                        1.0F, 1.0F, 1.0F, 1.0F,
-                        overlay,
-                        armature,
-                        armature.getPoseMatrices()
-                );
-            }
-
             boolean hasAttachments = this.modelPartAttachments != null
                     && !this.modelPartAttachments.isEmpty();
             boolean hasLayers = LivingRenderLayerBridge.hasReplayLayers(renderer);
-            if (hasAttachments || hasLayers) {
-                try (SourceModelPreparation.Scope ignored =
-                             SourceModelPreparation.open(entity, renderer, partialTicks)) {
+            boolean hasScale = this.modelPartAttachments != null
+                    && this.modelPartAttachments.rootScale().supported();
+            try (SourceModelPreparation.Scope prepared = hasScale || hasAttachments || hasLayers
+                    ? SourceModelPreparation.open(entity, renderer, partialTicks) : null) {
+                float sourceScale = hasScale && prepared != null && prepared.active()
+                        ? modelPartAttachments.rootScale().preparedRatio(renderer) : 1F;
+                // Original source layers already carry their own model scale.
+                // Only the baked body/outline/attachments need the missing ratio.
+                poseStack.pushPose();
+                try {
+                    poseStack.scale(sourceScale, sourceScale, sourceScale);
+                    runtimeMesh.draw(poseStack, buffer, bodyRenderType, packedLight,
+                            1F, 1F, 1F, alpha, overlay, armature, armature.getPoseMatrices());
+                    if (minecraft.shouldEntityAppearGlowing(entity)) {
+                        runtimeMesh.draw(poseStack, buffer, RenderType.outline(texture), packedLight,
+                                1F, 1F, 1F, 1F, overlay, armature, armature.getPoseMatrices());
+                    }
                     if (hasAttachments) {
-                        ModelPartDynamicAttachmentRenderer.renderPrepared(
-                                this.modelPartAttachments,
-                                entity,
-                                renderer,
-                                buffer,
-                                poseStack,
-                                packedLight,
-                                overlay,
-                                texture,
-                                armature
-                        );
+                        ModelPartDynamicAttachmentRenderer.renderPrepared(modelPartAttachments,
+                                entity, renderer, buffer, poseStack, packedLight, overlay, texture, armature);
                     }
-
-                    if (hasLayers) {
-                        LivingRenderLayerBridge.replayPrepared(
-                                entity,
-                                renderer,
-                                buffer,
-                                poseStack,
-                                packedLight,
-                                partialTicks,
-                                armature,
-                                runtimeMesh,
-                                this.skeleton
-                        );
-                    }
+                } finally {
+                    poseStack.popPose();
+                }
+                if (hasLayers) {
+                    LivingRenderLayerBridge.replayPrepared(entity, renderer, buffer, poseStack,
+                            packedLight, partialTicks, armature, runtimeMesh, skeleton);
                 }
             }
         } finally {

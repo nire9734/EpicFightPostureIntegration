@@ -7,6 +7,7 @@ import dev.nire9734.epicfightposture.neoforge.mixin.NeoForgeLivingRendererScaleI
 import dev.nire9734.epicfightposture.compat.humanoid.client.ModelPartAttachmentPlan;
 import dev.nire9734.epicfightposture.neoforge.compat.models.ModelPartDynamicAttachmentRenderer;
 import dev.nire9734.epicfightposture.neoforge.compat.models.NeoForgeModelPartLayerBridge;
+import dev.nire9734.epicfightposture.neoforge.compat.models.NeoForgeSourceModelPreparation;
 import dev.nire9734.epicfightposture.compat.humanoid.skeleton.HumanoidSkeletonDescriptor;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -69,12 +70,41 @@ public final class NeoForgeRiggedSpecialRenderer extends PatchedEntityRenderer<
             this.setArmaturePose(patch, armature, partialTicks);
             SkinnedMesh mesh = runtimeMesh.get();
             float alpha = entity.isInvisibleTo(minecraft.player) ? .15F : 1.0F;
+            if ("modelpart".equals(sourceBackend)) {
+                boolean needPreparation = (attachments != null &&
+                        (attachments.rootScale().supported() || !attachments.isEmpty()))
+                        || NeoForgeModelPartLayerBridge.hasReplayLayers(source);
+                try (NeoForgeSourceModelPreparation.Scope prepared = needPreparation
+                             ? NeoForgeSourceModelPreparation.open(entity, source, partialTicks) : null) {
+                    boolean active = prepared != null && prepared.active();
+                    float sourceScale = active && attachments != null
+                            ? attachments.rootScale().preparedRatio(source) : 1F;
+                    stack.pushPose();
+                    try {
+                        stack.scale(sourceScale, sourceScale, sourceScale);
+                        mesh.draw(stack, buffers, RenderType.entityCutoutNoCull(texture),
+                                packedLight, 1, 1, 1, alpha, overlay, armature, armature.getPoseMatrices());
+                        if (active && attachments != null && !attachments.isEmpty()) {
+                            ModelPartDynamicAttachmentRenderer.renderPrepared(attachments, entity, source,
+                                    buffers, stack, packedLight, overlay, texture, armature);
+                        }
+                        if (minecraft.shouldEntityAppearGlowing(entity)) {
+                            mesh.draw(stack, buffers, RenderType.outline(texture),
+                                    packedLight, 1, 1, 1, 1, overlay, armature, armature.getPoseMatrices());
+                        }
+                    } finally {
+                        stack.popPose();
+                    }
+                    if (active) {
+                        NeoForgeModelPartLayerBridge.renderPrepared(entity, source, buffers, stack,
+                                packedLight, partialTicks, armature, skeleton);
+                    }
+                }
+                return;
+            }
             mesh.draw(stack, buffers, RenderType.entityCutoutNoCull(texture),
                     packedLight, 1, 1, 1, alpha, overlay, armature, armature.getPoseMatrices());
-            if ("modelpart".equals(sourceBackend)) {
-                NeoForgeModelPartLayerBridge.render(entity, source, buffers, stack,
-                        packedLight, overlay, partialTicks, texture, armature, skeleton, attachments);
-            } else if (attachments != null && !attachments.isEmpty()) {
+            if (attachments != null && !attachments.isEmpty()) {
                 ModelPartDynamicAttachmentRenderer.render(attachments, entity, source,
                         buffers, stack, packedLight, overlay, partialTicks, texture, armature);
             }

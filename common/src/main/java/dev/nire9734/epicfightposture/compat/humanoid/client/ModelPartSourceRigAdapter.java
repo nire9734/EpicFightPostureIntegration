@@ -49,6 +49,7 @@ public final class ModelPartSourceRigAdapter {
             part.skipDraw = false;
         }
 
+        ModelPartRootScale rootScale = ModelPartRootScale.capture(root);
         LinkedHashMap<String, List<String>> paths = new LinkedHashMap<>();
         paths.put("r0", List.of());
         List<CubeEntry> cubes = new ArrayList<>();
@@ -153,7 +154,7 @@ public final class ModelPartSourceRigAdapter {
                 .orElseThrow(() -> new IllegalArgumentException("ModelPart rig produced no finite bind-space bounds"));
         SourceRigSnapshot snapshot = new SourceRigSnapshot(key, nodes, bounds, nonUniformScale[0]);
         RigFixtureCapture.capture(snapshot);
-        return new Capture(snapshot, Map.copyOf(sourceNodes), List.copyOf(cubes));
+        return new Capture(snapshot, Map.copyOf(sourceNodes), List.copyOf(cubes), rootScale);
     }
 
     /** Matches Epic Fight's vanilla model conversion basis. */
@@ -254,7 +255,12 @@ public final class ModelPartSourceRigAdapter {
     public record Capture(
             SourceRigSnapshot snapshot,
             Map<String, ModelPart> sourceNodes,
-            List<CubeEntry> cubes) {
+            List<CubeEntry> cubes,
+            ModelPartRootScale rootScale) {
+        public Capture(SourceRigSnapshot snapshot, Map<String, ModelPart> sourceNodes, List<CubeEntry> cubes) {
+            this(snapshot, sourceNodes, cubes, ModelPartRootScale.UNSUPPORTED);
+        }
+
         public Capture {
             Objects.requireNonNull(snapshot, "snapshot");
             sourceNodes = Map.copyOf(sourceNodes);
