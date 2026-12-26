@@ -134,6 +134,8 @@ public final class ClientAnimationPreview {
         }
     }
 
+    static boolean comparisonActive() { return active != null || ClientCombatPoseTrial.comparisonActive(); }
+
     public static void clear() { active = null; drew = false; ClientCombatPoseTrial.clear(); }
     private static int message(String text,boolean ok) {
         var player = Minecraft.getInstance().player;

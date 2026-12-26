@@ -1,0 +1,51 @@
+package dev.nire9734.epicfightposture.animation.registry;
+
+import dev.nire9734.epicfightposture.compat.humanoid.skeleton.SkeletonQuat;
+import dev.nire9734.epicfightposture.compat.humanoid.skeleton.SkeletonVec3;
+import org.junit.jupiter.api.Test;
+import java.util.*;
+import static org.junit.jupiter.api.Assertions.*;
+
+class GuardBreakVisualPlanTest {
+    private static SkeletonProfile.Bone bone(int id,String name,String parent,float x,float y){
+        return new SkeletonProfile.Bone(id,name,parent,List.of(1f,0f,0f,0f,0f,1f,0f,0f,0f,0f,1f,0f,x,y,0f,1f));
+    }
+    static SkeletonProfile rig(float arm,float leg){
+        return SkeletonProfile.of(List.of(bone(0,"root",null,0,0),bone(1,"arm","root",arm,0),
+                bone(2,"leg","root",0,-leg),bone(3,"helper","root",0,0)));
+    }
+    private static List<PoseRetargeter.Key> keys(float x){
+        return List.of(new PoseRetargeter.Key(0,new SkeletonVec3(x,0,0),SkeletonQuat.IDENTITY,new SkeletonVec3(1,1,1)));
+    }
+    static PoseRetargeter.Clip clip(SkeletonProfile source,float x){
+        return new PoseRetargeter.Clip(source.fingerprint(),1,Map.of("root",keys(1),"helper",keys(1),"arm",keys(x),"leg",keys(.1f)));
+    }
+    @Test void onlyMeasuredTranslationWithBoundedRatioIsSelected(){
+        var source=rig(1,1);var target=rig(1.5f,.75f);var clip=clip(source,.1f);
+        var plan=GuardBreakVisualPlan.prepare(source,target,clip).orElseThrow();
+        assertEquals(Map.of("arm",1.5,"leg",.75),plan.ratios());
+        assertFalse(plan.ratios().containsKey("root"));
+        assertFalse(plan.ratios().containsKey("helper"));
+        assertEquals(.1f,clip.tracks().get("arm").get(0).translation().x());
+    }
+    @Test void exactRigLargeCorrectionAndUnknownTracksRemainNative(){
+        var s=rig(1,1);
+        assertTrue(GuardBreakVisualPlan.prepare(s,s,clip(s,.1f)).isEmpty());
+        assertTrue(GuardBreakVisualPlan.prepare(s,rig(3,1),clip(s,.1f)).isEmpty());
+        assertTrue(GuardBreakVisualPlan.prepare(s,rig(2,1),clip(s,1)).isEmpty());
+        assertTrue(GuardBreakVisualPlan.prepare(s,rig(1.5f,1),
+                new PoseRetargeter.Clip(s.fingerprint(),1,Map.of("unknown",keys(.1f)))).isEmpty());
+    }
+    @Test void axisDifferenceRejectedAndBoundaryWeightReturnsNative(){
+        var s=rig(1,1);
+        var bones=new ArrayList<>(rig(1.5f,1).bones());
+        bones.removeIf(b->b.name().equals("arm"));
+        bones.add(new SkeletonProfile.Bone(1,"arm","root",List.of(0f,1f,0f,0f,-1f,0f,0f,0f,0f,0f,1f,0f,1.5f,0f,0f,1f)));
+        assertTrue(GuardBreakVisualPlan.prepare(s,SkeletonProfile.of(bones),clip(s,.1f)).isEmpty());
+        assertEquals(0,GuardBreakVisualPlan.weight(0,1),1e-9);
+        assertEquals(0,GuardBreakVisualPlan.weight(1,1),1e-9);
+        assertEquals(1,GuardBreakVisualPlan.weight(.5f,1),1e-9);
+        assertTrue(GuardBreakVisualPlan.weight(.05f,1)>0&&GuardBreakVisualPlan.weight(.05f,1)<1);
+        assertFalse(GuardBreakVisualPlan.allowedDelta(Float.NaN,0,0,2));
+    }
+}

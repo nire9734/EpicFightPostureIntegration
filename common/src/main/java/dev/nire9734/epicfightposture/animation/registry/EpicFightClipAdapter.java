@@ -21,7 +21,7 @@ public final class EpicFightClipAdapter {
             return Map.class.isAssignableFrom(f.getType())&&f.trySetAccessible()?f:null;
         } catch(ReflectiveOperationException|RuntimeException|LinkageError failure){return null;}
     }
-    private static boolean plain(JointTransform t) {
+    static boolean plain(JointTransform t) {
         if(t==null||t.getClass()!=JointTransform.class||ENTRIES==null)return false;
         try{return ENTRIES.get(t) instanceof Map<?,?> map && map.isEmpty();}
         catch(IllegalAccessException|RuntimeException|LinkageError failure){return false;}

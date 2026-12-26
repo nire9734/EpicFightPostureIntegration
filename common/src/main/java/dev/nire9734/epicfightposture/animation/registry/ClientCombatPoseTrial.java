@@ -197,6 +197,8 @@ public final class ClientCombatPoseTrial {
             clear();message("Live trial stopped: "+failure.getClass().getSimpleName(),false);return nativePose;
         }
     }
+    static boolean comparisonActive(){return session!=null;}
+
     public static void clear(){
         var s=session;session=null;SCOPE.remove();
         if(s!=null){

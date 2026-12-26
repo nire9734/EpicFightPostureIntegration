@@ -49,6 +49,7 @@ public final class VanillaHumanoidClientCompat {
         });
 
         HumanoidBackendRegistry.clear();
+        dev.nire9734.epicfightposture.animation.registry.ClientGuardBreakRetarget.clear();
         if (!PostureServerConfig.isLocalAutomaticCompatibilityEnabled()) {
             VanillaHumanoidCompat.reconcileClientRuntimeCompatibility(Set.of());
             VanillaHumanoidCompat.replaceDetectedCache(Set.of(), Set.of(), Set.of());

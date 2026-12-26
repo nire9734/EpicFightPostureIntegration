@@ -14,5 +14,6 @@ public final class AnimationPreviewCommands {
     }
     @SubscribeEvent public static void logout(ClientPlayerNetworkEvent.LoggingOut event) {
         ClientAnimationPreview.clear();
+        dev.nire9734.epicfightposture.animation.registry.ClientGuardBreakRetarget.clear();
     }
 }

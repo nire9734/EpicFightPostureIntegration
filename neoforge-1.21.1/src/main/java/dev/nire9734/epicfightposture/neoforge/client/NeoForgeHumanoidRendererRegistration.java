@@ -62,6 +62,7 @@ public final class NeoForgeHumanoidRendererRegistration {
 
     private static void onAddRenderers(RegisterPatchedRenderersEvent.AddEntity event) {
         NeoForgeHumanoidRenderGate.startRendererReload();
+        dev.nire9734.epicfightposture.animation.registry.ClientGuardBreakRetarget.clear();
         NeoForgeOptionalBackendBridge.onRendererReload();
         NeoForgeAutoCompatibility.beginClientRendererScan();
 

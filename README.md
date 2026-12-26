@@ -40,7 +40,7 @@ Keep game-independent logic in `common/` so both loaders behave the same and it 
 
 ## 3.5.0 development status (unreleased)
 
-See [the cumulative audit and remaining gates](docs/3.5.0/FINAL.CLEANUP.md) and [the in-game test plan](docs/3.5.0/FINAL.1-TEST-PLAN.md). Actual native execution input, heading, golem pair fallback and parry compatibility improvements are distinct from experimental registry/matching, render-only retargeting, contact, pair motion and terrain/session planning. The latter do not automatically authorize new Posture targets, install converted gameplay clips or reroute native tasks. EF and CE remain the core combat dependencies; MEA and weapon addons are optional.
+See [the cumulative audit and remaining gates](docs/3.5.0/FINAL.CLEANUP.md) and [the in-game test plan](docs/3.5.0/FINAL.1-TEST-PLAN.md). Actual native execution input, heading, golem pair fallback and parry compatibility improvements are distinct from experimental registry/matching, render-only retargeting, contact, pair motion and terrain/session planning. The latter do not automatically authorize new Posture targets, install converted gameplay clips or reroute native tasks. [RUNTIME.1A](docs/3.5.0/RUNTIME.1A.md) starts automatic limited guard-break visual correction on EFPI-owned humanoids; the full managed gameplay integration remains in progress. EF and CE remain the core combat dependencies; MEA and weapon addons are optional.
 
 ## Building and testing
 

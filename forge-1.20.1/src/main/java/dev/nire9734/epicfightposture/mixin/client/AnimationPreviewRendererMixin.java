@@ -5,6 +5,8 @@ import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
 import dev.nire9734.epicfightposture.animation.registry.ClientAnimationPreview;
 import dev.nire9734.epicfightposture.animation.registry.ClientCombatPoseTrial;
+import dev.nire9734.epicfightposture.animation.registry.ClientGuardBreakRetarget;
+import dev.nire9734.epicfightposture.compat.humanoid.LightweightHumanoidPatch;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import yesman.epicfight.api.animation.Animator;
@@ -19,6 +21,6 @@ public abstract class AnimationPreviewRendererMixin {
             target = "Lyesman/epicfight/api/animation/Animator;getPose(F)Lyesman/epicfight/api/animation/Pose;"), require = 0)
     private Pose efpi$previewDraw(Animator animator, float partial, Operation<Pose> original,
             @Local(argsOnly = true) LivingEntityPatch<?> patch, @Local(argsOnly = true) Armature armature) {
-        return ClientAnimationPreview.override(patch, armature, ClientCombatPoseTrial.render(patch, armature, animator, () -> original.call(animator, partial)));
+        return ClientAnimationPreview.override(patch, armature, ClientCombatPoseTrial.render(patch, armature, animator, () -> ClientGuardBreakRetarget.render(patch instanceof LightweightHumanoidPatch, patch, armature, animator, () -> original.call(animator, partial))));
     }
 }
