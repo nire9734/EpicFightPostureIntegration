@@ -14,6 +14,7 @@ import yesman.epicfight.api.animation.Pose;
 import yesman.epicfight.api.animation.types.DynamicAnimation;
 import yesman.epicfight.api.animation.types.StaticAnimation;
 import yesman.epicfight.api.model.Armature;
+import yesman.epicfight.api.client.model.SkinnedMesh;
 import yesman.epicfight.gameasset.Animations;
 import yesman.epicfight.world.capabilities.entitypatch.LivingEntityPatch;
 import yesman.epicfight.world.damagesource.StunType;
@@ -50,12 +51,21 @@ public final class ClientGuardBreakRetarget {
     private static long workTick=Long.MIN_VALUE;
     private static int work;
     private record Scope(LivingEntityPatch<?> patch,StaticAnimation animation,AnimationClip clip,
-                         GuardBreakVisualPlan plan,long generation,Role role){}
+                         GuardBreakVisualPlan plan,long generation,Role role,SourceState source,
+                         SkeletonProfile target,Sample sample){}
+    private static final class Sample {
+        float time=Float.NaN;
+        boolean seen,ambiguous;
+        void note(float value){
+            if(seen&&Float.compare(time,value)!=0)ambiguous=true;
+            time=value;seen=true;
+        }
+    }
     private static final ThreadLocal<Scope> SCOPE=new ThreadLocal<>();
     private ClientGuardBreakRetarget(){}
 
     public static synchronized void clear(){
-        generation++; rigs.clear(); models.clear(); drew.clear(); sources.clear();rejectedProofs.clear();
+        generation++; ClientRuntimeContact.clear(); rigs.clear(); models.clear(); drew.clear(); sources.clear();rejectedProofs.clear();
         workTick=Long.MIN_VALUE;work=0;SCOPE.remove();
     }
     private static Optional<SkeletonProfile> profile(Armature rig){
@@ -142,9 +152,17 @@ public final class ClientGuardBreakRetarget {
                     patch.getOriginal().getType(),patch.getOriginal().getId(),role,animation.getRegistryName(),assessment.reason(),
                     assessment.plan().map(GuardBreakVisualPlan::ratios).orElse(Map.of()),assessment.nativeTracks());
         }
-        return assessment.plan().isPresent()?new Scope(patch,animation,raw,assessment.plan().get(),generation,role):null;
+        // Contact correction is independent of whether a moving local channel needed scaling.
+        boolean contactOnly=ClientRuntimeContact.enabled()&&(assessment.reason().equals("NO_SAFE_MOVING_TRACK")
+                ||assessment.reason().equals("IDENTICAL_BIND_RIG"));
+        return assessment.plan().isPresent()||contactOnly?new Scope(patch,animation,raw,
+                assessment.plan().orElse(null),generation,role,known,targetShape.get(),new Sample()):null;
     }
     public static Pose render(boolean owned,LivingEntityPatch<?> patch,Armature rig,Animator animator,Supplier<Pose> nativeSample){
+        return render(owned,patch,rig,animator,()->null,nativeSample);
+    }
+    public static Pose render(boolean owned,LivingEntityPatch<?> patch,Armature rig,Animator animator,
+                              Supplier<SkinnedMesh> mesh,Supplier<Pose> nativeSample){
         Scope prior=SCOPE.get();SCOPE.remove();
         try{
             if(owned&&(!DISABLED||!PAIR_DISABLED)&&!ClientAnimationPreview.comparisonActive()){
@@ -184,7 +202,18 @@ public final class ClientGuardBreakRetarget {
                     }
                 }catch(RuntimeException|LinkageError failure){SCOPE.remove();}
             }
-            return nativeSample.get();
+            Pose pose=nativeSample.get();
+            var scope=SCOPE.get();
+            if(scope!=null&&scope.generation()==generation&&scope.sample().seen&&!scope.sample().ambiguous
+                    &&ClientRuntimeContact.enabled()&&!ClientCombatPoseTrial.comparisonActive()){
+                try{
+                    if(scope.animation().getAnimationClip()==scope.clip())
+                        return ClientRuntimeContact.apply(patch,scope.source().rig,scope.source().profile,
+                                scope.source().channels,scope.clip(),rig,scope.target(),mesh.get(),
+                                scope.sample().time,scope.role()!=Role.GUARD_BREAK,pose);
+                }catch(RuntimeException|LinkageError failure){/* Native pose is safe fallback. */}
+            }
+            return pose;
         }finally{if(prior==null)SCOPE.remove();else SCOPE.set(prior);}
     }
     private static synchronized void noteDraw(Scope scope,float time){
@@ -197,6 +226,8 @@ public final class ClientGuardBreakRetarget {
         if(scope==null||scope.generation()!=generation||scope.patch()!=patch||scope.animation()!=animation||nativePose==null)return nativePose;
         try{
             if(scope.animation().getAnimationClip()!=scope.clip())return nativePose;
+            scope.sample().note(time);
+            if(scope.plan()==null)return nativePose;
             double weight=GuardBreakVisualPlan.weight(time,scope.clip().getClipTime());
             if(weight==0)return nativePose;
             var result=apply(scope.plan(),weight,nativePose);
