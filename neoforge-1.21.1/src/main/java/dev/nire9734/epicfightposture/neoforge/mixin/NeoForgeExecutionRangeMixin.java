@@ -382,18 +382,15 @@ public abstract class NeoForgeExecutionRangeMixin {
             GolemExecutionDiagnostics.placement(executor, target, "VICTIM_REJECTED", type);
             return null;
         }
-        if (!ExecutionRange.usesGenericPlacement(executor, target, type)) {
-            var transform = original.call(level, executor, target, offset);
-            GolemExecutionDiagnostics.placement(executor, target,
-                    transform == null ? "CE_POSITION_NULL" : "POSITION_OK", type);
-            return transform;
-        }
-        ExecutionHandler.ExecutionTransform transform = original.call(level, executor, target,
-                ExecutionRange.executionOffset(target, offset));
-        boolean allowed = transform != null && ExecutionRange.executionDestinationAllowed(executor, transform.position());
-        GolemExecutionDiagnostics.placement(executor, target,
-                transform == null ? "CE_POSITION_NULL" : allowed ? "POSITION_OK" : "TRAVEL_REJECTED", type);
-        return allowed ? transform : null;
+        boolean generic=ExecutionRange.usesGenericPlacement(executor,target,type);
+        Vec3 actualOffset=generic?ExecutionRange.executionOffset(target,offset):offset;
+        var nativeTransform=original.call(level,executor,target,actualOffset);
+        var transform=dev.nire9734.epicfightposture.animation.registry.RuntimeTerrainPlacement.choose(
+                level,executor,target,actualOffset,type,nativeTransform,generic);
+        GolemExecutionDiagnostics.placement(executor,target,
+                transform==null?(nativeTransform==null?"CE_POSITION_NULL":"TERRAIN_OR_TRAVEL_REJECTED")
+                        :transform==nativeTransform?"POSITION_OK":"TERRAIN_ALTERNATIVE",type);
+        return transform;
     }
 
     // Change only CE's existing normal-execution action-bar text after our

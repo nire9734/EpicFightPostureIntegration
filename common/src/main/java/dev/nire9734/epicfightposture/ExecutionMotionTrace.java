@@ -16,7 +16,8 @@ import yesman.epicfight.world.capabilities.entitypatch.LivingEntityPatch;
  */
 public final class ExecutionMotionTrace {
     private static final Logger LOGGER = LoggerFactory.getLogger("EFPI Execution Motion");
-    private static final boolean ENABLED = Boolean.getBoolean("efpi.executionMotionDiagnostics");
+    private static final boolean DETAIL = Boolean.getBoolean("efpi.executionMotionDiagnostics");
+    private static final boolean ENABLED = DETAIL || Boolean.getBoolean("efpi.runtimeDiagnostics");
     static final int MAX_TICK_SAMPLES = 240;
 
     static final class Budget {
@@ -37,6 +38,8 @@ public final class ExecutionMotionTrace {
     private final String executorClip, victimClip;
     private final String token;
     private boolean finished;
+    private int executorAirborne,victimAirborne;
+    private double executorMaxHorizontal,victimMaxHorizontal;
 
     private ExecutionMotionTrace(ExecutionTask task, ExecutionTaskState.TaskView view) {
         LivingEntity executor = view.efpi$executor(), victim = view.efpi$target();
@@ -79,8 +82,14 @@ public final class ExecutionMotionTrace {
                 return;
             }
             if (budget.take(view.efpi$target().level().getGameTime())) {
-                write(view, "TICK");
-                if (budget.count() == MAX_TICK_SAMPLES)
+                if(!view.efpi$executor().onGround())executorAirborne++;
+                if(!view.efpi$target().onGround())victimAirborne++;
+                Vec3 ea=view.efpi$executor().position().subtract(executorOrigin);
+                Vec3 va=view.efpi$target().position().subtract(victimOrigin);
+                executorMaxHorizontal=Math.max(executorMaxHorizontal,Math.hypot(ea.x,ea.z));
+                victimMaxHorizontal=Math.max(victimMaxHorizontal,Math.hypot(va.x,va.z));
+                if(DETAIL)write(view, "TICK");
+                if (DETAIL && budget.count() == MAX_TICK_SAMPLES)
                     LOGGER.info("EFPI MOTION stage=LIMIT task={} samples={}", token, budget.count());
             }
         } catch (RuntimeException | LinkageError failure) {
@@ -93,8 +102,11 @@ public final class ExecutionMotionTrace {
         if (finished) return;
         finished = true;
         HookGuard.run("execution motion trace finish", () -> {
-            if (task instanceof ExecutionTaskState.TaskView view && valid(task, view, false))
+            if (task instanceof ExecutionTaskState.TaskView view && valid(task, view, false)){
                 write(view, "FINISH");
+                LOGGER.info("EFPI MOTION stage=SUMMARY task={} samples={} executorAirborne={} victimAirborne={} executorMaxHorizontal={} victimMaxHorizontal={} (observed, not support proof)",
+                        token,budget.count(),executorAirborne,victimAirborne,executorMaxHorizontal,victimMaxHorizontal);
+            }
         });
     }
 

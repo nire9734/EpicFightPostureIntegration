@@ -18,7 +18,7 @@ import static dev.nire9734.epicfightposture.animation.registry.SkeletonFeatures.
  * No extra animator sampling, animation start, entity movement, or events. */
 final class ClientPairVisualCorrection {
     private static final boolean DISABLED=Boolean.getBoolean("efpi.disableRuntimePairCorrection");
-    private static final boolean DIAGNOSTICS=Boolean.getBoolean("efpi.runtimePairDiagnostics");
+    private static final boolean DIAGNOSTICS=Boolean.getBoolean("efpi.runtimeDiagnostics")||Boolean.getBoolean("efpi.runtimePairDiagnostics");
     private static final int MAX_ACTORS=128,MAX_DIGESTS=32,MAX_FITS_PER_TICK=96;
     // These are standard Biped semantic joints, not per-mob/weapon data. Restrict
     // adjustment to distal upper-body joint origins; never move Root or legs.

@@ -16,7 +16,7 @@ import static dev.nire9734.epicfightposture.animation.registry.SupportContactAna
 /** Client render-only support correction; never changes entity position or registered clips. */
 final class ClientRuntimeContact {
     private static final boolean DISABLED=Boolean.getBoolean("efpi.disableRuntimeContact");
-    private static final boolean DIAGNOSTICS=Boolean.getBoolean("efpi.runtimeContactDiagnostics");
+    private static final boolean DIAGNOSTICS=Boolean.getBoolean("efpi.runtimeDiagnostics")||Boolean.getBoolean("efpi.runtimeContactDiagnostics");
     private static final int MAX_TARGETS=128,MAX_SOURCES=32,MAX_VERTICES=4096,MAX_FRAME_WORK=65536;
     private static final Map<AnimationClip,Optional<Source>> sources=new IdentityHashMap<>();
     private static final Map<SkinnedMesh,Geometry> meshes=new IdentityHashMap<>();

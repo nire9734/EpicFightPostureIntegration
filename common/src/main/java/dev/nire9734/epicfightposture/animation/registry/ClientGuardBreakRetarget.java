@@ -27,7 +27,7 @@ import java.util.function.Supplier;
 public final class ClientGuardBreakRetarget {
     private static final boolean DISABLED=Boolean.getBoolean("efpi.disableGuardBreakVisualRetarget");
     private static final boolean PAIR_DISABLED=Boolean.getBoolean("efpi.disableExecutionVisualRetarget");
-    private static final boolean DIAGNOSTICS=Boolean.getBoolean("efpi.guardBreakVisualRetargetDiagnostics");
+    private static final boolean DIAGNOSTICS=Boolean.getBoolean("efpi.runtimeDiagnostics")||Boolean.getBoolean("efpi.guardBreakVisualRetargetDiagnostics");
     private static final int MAX_MODELS=128,MAX_RIGS=1024,MAX_SOURCES=32;
     private static final Map<Armature,Optional<SkeletonProfile>> rigs=new WeakHashMap<>();
     private static final Map<PlanKey,GuardBreakVisualPlan.Assessment> models=new LinkedHashMap<>(16,.75f,true);

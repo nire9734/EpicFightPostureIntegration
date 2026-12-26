@@ -20,6 +20,8 @@ import java.util.*;
 
 /** Read-only server inventory. Clip loading is bounded to stock admission assets and explicit discovery; no playback or additional CE callbacks. */
 public final class RuntimeAnimationRegistry {
+    private static final boolean RUNTIME_DIAGNOSTICS=Boolean.getBoolean("efpi.runtimeDiagnostics");
+    private static int nativeDecisionLogs;
     private static long generation;
     private static AnimationAssetRegistry registry = new AnimationAssetRegistry(0);
     private static final Map<Armature, SkeletonProfile> skeletonCache = new WeakHashMap<>();
@@ -50,7 +52,7 @@ public final class RuntimeAnimationRegistry {
         active = false;
         registry = new AnimationAssetRegistry(++generation);
         skeletonCache.clear();
-        nativeCandidates.clear(); nativeStockSeen.clear(); nativeCoverage.clear(); nativeActorRig=null; nativeInventoryReady=false;
+        nativeCandidates.clear(); nativeStockSeen.clear(); nativeCoverage.clear(); nativeDecisionLogs=0; nativeActorRig=null; nativeInventoryReady=false;
         observed.clear();
         candidateIndex = null;
         indexRevision = -1;
@@ -186,6 +188,13 @@ public final class RuntimeAnimationRegistry {
                 result=NativeActionCoverage.evaluate(target,nativeActorRig,key.guard(),nativeCandidates);
                 if(nativeCoverage.size()>=512)nativeCoverage.remove(nativeCoverage.keySet().iterator().next());
                 nativeCoverage.put(key,result);
+                if(RUNTIME_DIAGNOSTICS&&nativeDecisionLogs<256){
+                    nativeDecisionLogs++;
+                    org.slf4j.LoggerFactory.getLogger("EFPI Native Animation Coverage").info(
+                            "[EFPI-RUNTIME-ELIGIBILITY] generation={} target={} rig={} supported={} selected={} missing={}",
+                            generation,patch.getOriginal().getType(),key.skeleton(),result.supported(),
+                            result.selected(),result.missing());
+                }
             }
             if(result.supported())return NativeStatus.READY;
             for(var action:AnimationAssetRegistry.Action.values()){
