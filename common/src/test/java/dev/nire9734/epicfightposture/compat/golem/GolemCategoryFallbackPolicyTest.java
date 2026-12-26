@@ -79,24 +79,68 @@ class GolemCategoryFallbackPolicyTest {
     }
 
     @Test
-    void reviewedDawnDayPairsAndRestrictedItemRoute() {
+    void exactReviewedPairsRemainUnchangedAcrossRoutes() {
         String p = "epicfight_dd:biped/execution/";
         assertEquals(GolemCategoryFallbackPolicy.Pair.SWORD,
-                GolemCategoryFallbackPolicy.observedItemPair(p+"light_greatsword_execute", p+"light_greatsword_executed"));
+                GolemCategoryFallbackPolicy.observedPair(p+"light_greatsword_execute", p+"light_greatsword_executed"));
         assertEquals(GolemCategoryFallbackPolicy.Pair.COLOSSALSWORD,
-                GolemCategoryFallbackPolicy.observedItemPair(p+"rusty_axe_execute", p+"rusty_axe_executed"));
+                GolemCategoryFallbackPolicy.observedPair(p+"rusty_axe_execute", p+"rusty_axe_executed"));
         assertEquals(GolemCategoryFallbackPolicy.Pair.SWORD,
-                GolemCategoryFallbackPolicy.observedItemPair(p+"iron_fist_execute", p+"iron_fist_executed"));
+                GolemCategoryFallbackPolicy.observedPair(p+"iron_fist_execute", p+"iron_fist_executed"));
         assertEquals(GolemCategoryFallbackPolicy.Pair.GREATSWORD,
                 GolemCategoryFallbackPolicy.observedPair(p+"scythe_execute", p+"scythe_executed"));
         assertEquals(GolemCategoryFallbackPolicy.Pair.SPEAR,
                 GolemCategoryFallbackPolicy.observedPair(p+"twinblade_execute", p+"twinblade_executed"));
-        assertNull(GolemCategoryFallbackPolicy.observedItemPair(p+"scythe_execute", p+"scythe_executed"));
-        assertNull(GolemCategoryFallbackPolicy.observedItemPair(p+"rusty_axe_execute", p+"rusty_axe_executed_killed"));
-        assertNull(GolemCategoryFallbackPolicy.observedItemPair(p+"iron_fist_execute", p+"rusty_axe_executed"));
-        assertNull(GolemCategoryFallbackPolicy.observedItemPair("combat_evolution_resurrection:biped/cdmoveset_clone/fist_execute",
-                "combat_evolution_resurrection:biped/cdmoveset_clone/fist_execute_hit"));
-        assertNull(GolemCategoryFallbackPolicy.observedPair(p+"unknown_execute", p+"unknown_executed"));
+        assertNull(GolemCategoryFallbackPolicy.observedPair(p+"rusty_axe_execute", p+"rusty_axe_executed_killed"));
+        assertNull(GolemCategoryFallbackPolicy.observedPair(p+"grimm_execute", p+"rusty_axe_executed"));
+    }
+
+    @Test
+    void sharedVictimRequiresExactRegisteredPlacementEvidence() {
+        String p = "epicfight_dd:biped/execution/";
+        String a = p+"grimm_execute", v = p+"rusty_axe_executed";
+        var known = (java.util.function.Predicate<String>) id -> id.equals(p+"rusty_axe_execute");
+        assertTrue(GolemCategoryFallbackPolicy.hasKnownVictim(v));
+        assertEquals(GolemCategoryFallbackPolicy.Pair.COLOSSALSWORD,
+                GolemCategoryFallbackPolicy.sharedVictimPair(a, v, null, known));
+        assertNull(GolemCategoryFallbackPolicy.sharedVictimPair(a, v, null, id -> false));
+        assertNull(GolemCategoryFallbackPolicy.sharedVictimPair(a, v, GolemCategoryFallbackPolicy.Pair.DAGGER, known));
+        assertNull(GolemCategoryFallbackPolicy.sharedVictimPair("another:biped/execution/grimm_execute", v, null, known));
+        assertNull(GolemCategoryFallbackPolicy.sharedVictimPair(p+"scythe_execute", v, null, known));
+        assertNull(GolemCategoryFallbackPolicy.sharedVictimPair(a, v+"_killed", null, known));
+    }
+
+    @Test
+    void newPairsRequireIndependentCategoryAndMatchingClipStems() {
+        String p = "epicfight_dd:biped/execution/";
+        var spear = GolemCategoryFallbackPolicy.Pair.SPEAR;
+        var dagger = GolemCategoryFallbackPolicy.Pair.DAGGER;
+        assertEquals(spear, GolemCategoryFallbackPolicy.semanticPair("SPEAR", spear, p+"battlestaff_execute", p+"battlestaff_executed"));
+        assertEquals(spear, GolemCategoryFallbackPolicy.semanticPair("POLEBLADE", null, p+"poleblade_execute", p+"poleblade_executed"));
+        assertEquals(spear, GolemCategoryFallbackPolicy.semanticPair("SPEAR", spear, p+"poleblade_execute", p+"poleblade_executed"));
+        assertEquals(dagger, GolemCategoryFallbackPolicy.semanticPair("RITUS_DAGGER", null, p+"ritus_dagger_execute", p+"ritus_dagger_executed"));
+        assertEquals(dagger, GolemCategoryFallbackPolicy.semanticPair("DAGGER", dagger, p+"ritus_dagger_execute", p+"ritus_dagger_executed"));
+        assertEquals(dagger, GolemCategoryFallbackPolicy.semanticPair("MAGIC_KNIFE", null,
+                "other:animations/execution/magic_knife_execute", "other:animations/execution/magic_knife_execute_hit"));
+        assertNull(GolemCategoryFallbackPolicy.semanticPair("DAGGER", dagger, p+"poleblade_execute", p+"poleblade_executed"));
+        assertNull(GolemCategoryFallbackPolicy.semanticPair("UNKNOWN", null, p+"poleblade_execute", p+"poleblade_executed"));
+        assertNull(GolemCategoryFallbackPolicy.semanticPair("SPEAR", spear, p+"poleblade_execute", p+"battlestaff_executed"));
+        assertNull(GolemCategoryFallbackPolicy.semanticPair("SPEAR", spear, p+"poleblade_execute", "other:biped/execution/poleblade_executed"));
+        assertNull(GolemCategoryFallbackPolicy.semanticPair("SPEAR", spear, p+"dual_spear_execute", p+"dual_spear_executed"));
+        assertNull(GolemCategoryFallbackPolicy.semanticPair("SPEAR", spear, p+"spear_dagger_execute", p+"spear_dagger_executed"));
+        assertNull(GolemCategoryFallbackPolicy.semanticPair("UNKNOWN", null, p+"unknown_execute", p+"unknown_executed"));
+    }
+
+    @Test
+    void newInferenceRejectsInvalidOrReversePlacementMetadata() {
+        assertTrue(GolemCategoryFallbackPolicy.validInferenceMetadata(3.3, 0, 0, 0, 172));
+        assertTrue(GolemCategoryFallbackPolicy.validInferenceMetadata(0.6, 0, 0, 0, 112));
+        assertFalse(GolemCategoryFallbackPolicy.validInferenceMetadata(-1, 0, 0, 0, 100));
+        assertFalse(GolemCategoryFallbackPolicy.validInferenceMetadata(0, 0, 0, 0, 100));
+        assertFalse(GolemCategoryFallbackPolicy.validInferenceMetadata(Double.NaN, 0, 0, 0, 100));
+        assertFalse(GolemCategoryFallbackPolicy.validInferenceMetadata(1, 0, Double.POSITIVE_INFINITY, 0, 100));
+        assertFalse(GolemCategoryFallbackPolicy.validInferenceMetadata(1, 0, 0, Float.NaN, 100));
+        assertFalse(GolemCategoryFallbackPolicy.validInferenceMetadata(1, 0, 0, 0, 0));
     }
 
     @Test

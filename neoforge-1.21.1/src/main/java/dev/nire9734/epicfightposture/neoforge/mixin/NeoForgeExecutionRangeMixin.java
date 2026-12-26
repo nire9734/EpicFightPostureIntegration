@@ -221,12 +221,15 @@ public abstract class NeoForgeExecutionRangeMixin {
             LivingEntityPatch<?> executor, LivingEntityPatch<?> target,
             Operation<ExecutionTypeManager.Type> original,
             @Share("efpiCandidate") LocalRef<ExecutionTypeManager.Type> observedCandidate,
-            @Share("efpiItemCandidate") LocalBooleanRef itemCandidate) {
+            @Share("efpiItemCandidate") LocalBooleanRef itemCandidate,
+            @Share("efpiCategory") LocalRef<WeaponCategory> observedCategory,
+            @Local(ordinal = 0) WeaponCategory category) {
         ExecutionTypeManager.Type selected = original.call(item, style, executor, target);
+        observedCategory.set(category);
         observedCandidate.set(selected);
         itemCandidate.set(selected != null);
         if (selected != null)
-            GolemExecutionDiagnostics.resolution(executor, target, "ITEM_CAPTURED", null, selected);
+            GolemExecutionDiagnostics.resolution(executor, target, "ITEM_CAPTURED", category, selected);
         return selected;
     }
 
@@ -280,7 +283,7 @@ public abstract class NeoForgeExecutionRangeMixin {
                 observedCategory.get(), selected);
         if (!eligible) return;
         ExecutionTypeManager.Type replacement =
-                itemCandidate.get() ? GolemExecutionSupport.itemCandidate(executor, target, selected)
+                itemCandidate.get() ? GolemExecutionSupport.itemCandidate(observedCategory.get(), executor, target, selected)
                         : GolemExecutionSupport.categoryCandidate(observedCategory.get(), executor, target, selected);
         if (replacement != selected) cir.setReturnValue(replacement);
     }
