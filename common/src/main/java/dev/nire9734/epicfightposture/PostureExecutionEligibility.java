@@ -4,6 +4,7 @@ import java.util.ArrayDeque;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.Set;
+import dev.nire9734.epicfightposture.animation.registry.RuntimeAnimationRegistry;
 import net.shelmarow.combat_evolution.execution.ExecutionHandler;
 import net.shelmarow.combat_evolution.gameassets.animation.ExecutionHitAnimation;
 import yesman.epicfight.api.animation.Joint;
@@ -40,7 +41,12 @@ public final class PostureExecutionEligibility {
         INCOMPATIBLE_ARMATURE,
         INVALID_ARMATURE_STRUCTURE,
         ANIMATOR_NOT_READY,
-        ANIMATION_PLAYER_NOT_READY
+        ANIMATION_PLAYER_NOT_READY,
+        AUTO_ANIMATION_INVENTORY_PENDING,
+        AUTO_GUARD_BREAK_UNAVAILABLE,
+        AUTO_EXECUTION_UNAVAILABLE,
+        AUTO_ASSASSINATION_UNAVAILABLE,
+        AUTO_ANIMATION_BIND_INCOMPATIBLE
     }
 
     public record Result(Status status, Reason reason) {
@@ -65,6 +71,23 @@ public final class PostureExecutionEligibility {
         return spiderCompatible
                 ? inspect(patch, initialized, customExecution)
                 : unsupported(Reason.SPIDER_EXECUTION_UNAVAILABLE);
+    }
+
+    /** Only the explicitly EFPI-owned automatic humanoid path uses this new gate.
+     * Native external patches and explicit spider/golem contracts remain unchanged. */
+    public static Result evaluate(LivingEntityPatch<?> patch, boolean initialized,
+                                  boolean customExecution, Reason baseExclusion,
+                                  boolean spiderCompatible, boolean automaticHumanoid) {
+        var legacy=evaluate(patch,initialized,customExecution,baseExclusion,spiderCompatible);
+        if(!legacy.supported()||!automaticHumanoid)return legacy;
+        return switch(RuntimeAnimationRegistry.nativeAutoHumanoidCoverage(patch)){
+            case READY -> READY;
+            case PENDING -> pending(Reason.AUTO_ANIMATION_INVENTORY_PENDING);
+            case GUARD_BREAK_UNAVAILABLE -> unsupported(Reason.AUTO_GUARD_BREAK_UNAVAILABLE);
+            case EXECUTION_UNAVAILABLE -> unsupported(Reason.AUTO_EXECUTION_UNAVAILABLE);
+            case ASSASSINATION_UNAVAILABLE -> unsupported(Reason.AUTO_ASSASSINATION_UNAVAILABLE);
+            case INCOMPATIBLE_BIND -> unsupported(Reason.AUTO_ANIMATION_BIND_INCOMPATIBLE);
+        };
     }
 
     /**

@@ -366,7 +366,7 @@ public final class PostureManager {
                         || SpiderExecutionSupport.isCompatible(targetPatch);
                 PostureExecutionEligibility.Result result = PostureExecutionEligibility.evaluate(
                         targetPatch, targetPatch != null && targetPatch.isInitialized(),
-                        targetPatch instanceof CustomExecuteEntity, exclusion, spiderCompatible);
+                        targetPatch instanceof CustomExecuteEntity, exclusion, spiderCompatible, targetPatch instanceof LightweightHumanoidPatch);
                 try {
                     ForgePostureCoverage.observe(entity, targetPatch, result);
                 } catch (RuntimeException | LinkageError ignored) {

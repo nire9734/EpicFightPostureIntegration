@@ -12,12 +12,13 @@ import yesman.epicfight.api.animation.types.StaticAnimation;
 import yesman.epicfight.api.asset.AssetAccessor;
 import yesman.epicfight.api.model.Armature;
 import yesman.epicfight.gameasset.Animations;
+import yesman.epicfight.gameasset.Armatures;
 import yesman.epicfight.world.capabilities.entitypatch.LivingEntityPatch;
 import yesman.epicfight.world.damagesource.StunType;
 
 import java.util.*;
 
-/** Read-only server inventory. Clip loading is limited to explicit discovery; no playback or additional CE callbacks. */
+/** Read-only server inventory. Clip loading is bounded to stock admission assets and explicit discovery; no playback or additional CE callbacks. */
 public final class RuntimeAnimationRegistry {
     private static long generation;
     private static AnimationAssetRegistry registry = new AnimationAssetRegistry(0);
@@ -32,6 +33,15 @@ public final class RuntimeAnimationRegistry {
     private record VisualDigest(AnimationClip clip,Armature rig,String digest) {}
     private static final Map<StaticAnimation,VisualDigest> visualDigests=new IdentityHashMap<>();
 
+    // Bounded stock-only baseline; not the expanding discovery/observed-pair index.
+    private static final List<NativeActionCoverage.Candidate> nativeCandidates=new ArrayList<>();
+    private static final Set<ExecutionTypeManager.Type> nativeStockSeen=Collections.newSetFromMap(new IdentityHashMap<>());
+    private static SkeletonProfile nativeActorRig;
+    private static boolean nativeInventoryReady;
+    private record NativeKey(String skeleton,String guard) {}
+    private static final Map<NativeKey,NativeActionCoverage.Decision> nativeCoverage=new LinkedHashMap<>(16,.75f,true);
+    public enum NativeStatus { READY, PENDING, GUARD_BREAK_UNAVAILABLE, EXECUTION_UNAVAILABLE, ASSASSINATION_UNAVAILABLE, INCOMPATIBLE_BIND }
+
     private RuntimeAnimationRegistry() {}
 
     public static synchronized AnimationAssetRegistry.Snapshot snapshot() { return registry.snapshot(); }
@@ -40,6 +50,7 @@ public final class RuntimeAnimationRegistry {
         active = false;
         registry = new AnimationAssetRegistry(++generation);
         skeletonCache.clear();
+        nativeCandidates.clear(); nativeStockSeen.clear(); nativeCoverage.clear(); nativeActorRig=null; nativeInventoryReady=false;
         observed.clear();
         candidateIndex = null;
         indexRevision = -1;
@@ -91,6 +102,16 @@ public final class RuntimeAnimationRegistry {
             }
         } catch (RuntimeException | LinkageError failure) { registry.reject(); complete = false; }
         registry.finishInventory(complete);
+        // Only the built-in guard and bounded set of known CE native pair types
+        // are inspected automatically. Optional addon inventory failures do not
+        // invalidate a separately verified stock candidate.
+        try {
+            nativeActorRig=profile(Armatures.BIPED.get());
+            var guard=nativeClip(Animations.BIPED_COMMON_NEUTRALIZED);
+            if(guard!=null)nativeCandidates.add(new NativeActionCoverage.Candidate(
+                    AnimationAssetRegistry.Action.GUARD_BREAK,guard.id(),null,guard));
+            nativeInventoryReady=true;
+        } catch(RuntimeException | LinkageError unavailable) { nativeInventoryReady=false; }
     }
 
     private static void collectPair(String id, AnimationAssetRegistry.Action action, ExecutionTypeManager.Type type) {
@@ -101,7 +122,84 @@ public final class RuntimeAnimationRegistry {
         var offset = type.offset();
         if (offset == null || !registry.addPair(new AnimationAssetRegistry.Pair(id, action,
                 type.executionAnimation().registryName().toString(), type.executedAnimation().registryName().toString(),
-                offset.x, offset.y, offset.z, type.rotationOffset(), type.totalTick()))) registry.reject();
+                offset.x, offset.y, offset.z, type.rotationOffset(), type.totalTick()))) {
+            registry.reject();
+            return;
+        }
+        // Identity, not weapon/Mob names or similarity guesses. This is the
+        // CE native default contract for EFPI's existing auto-biped path.
+        if(stockPair(action,type) && nativeStockSeen.add(type)){
+            var actor=nativeClip(type.executionAnimation());
+            var victim=nativeClip(type.executedAnimation());
+            if(actor!=null && victim!=null
+                    && type.executionAnimation().get().getClass()==ExecutionAttackAnimation.class
+                    && type.executedAnimation().get().getClass()==ExecutionHitAnimation.class)
+                nativeCandidates.add(new NativeActionCoverage.Candidate(action,id,actor,victim));
+        }
+    }
+
+    private static boolean stockPair(AnimationAssetRegistry.Action action,ExecutionTypeManager.Type type){
+        return switch(action){
+            case EXECUTION -> type==ExecutionTypeManager.SWORD_TYPE || type==ExecutionTypeManager.DAGGER_TYPE
+                    || type==ExecutionTypeManager.TACHI_TYPE || type==ExecutionTypeManager.SPEAR_TYPE
+                    || type==ExecutionTypeManager.GREATSWORD_TYPE || type==ExecutionTypeManager.COLOSSALSWORD_TYPE;
+            case ASSASSINATION -> type==ExecutionTypeManager.ASSASSINATION_DAGGER_TYPE
+                    || type==ExecutionTypeManager.ASSASSINATION_COLOSSALSWORD_TYPE;
+            default -> false;
+        };
+    }
+
+    private static NativeActionCoverage.Clip nativeClip(AssetAccessor<? extends StaticAnimation> accessor){
+        try {
+            if(accessor==null||accessor.isEmpty()||accessor.registryName()==null
+                    ||AnimationManager.byKey(accessor.registryName().toString())!=accessor)return null;
+            var animation=accessor.get();
+            if(animation==null||animation.isInvalid()||animation.getArmature()==null
+                    ||animation.getArmature().isEmpty())return null;
+            var rig=profile(animation.getArmature().get());
+            var inspected=EpicFightClipAdapter.inspect(rig.fingerprint(),animation.getAnimationClip());
+            if(!inspected.available())return null;
+            return new NativeActionCoverage.Clip(accessor.registryName().toString(),rig,inspected.clip().tracks().keySet());
+        }catch(RuntimeException | LinkageError unavailable){return null;}
+    }
+
+    /** Bounded startup/reload diagnostics, no per-entity logging. */
+    public static synchronized String nativeBaselineSummary(){
+        return "ready="+nativeInventoryReady+" candidates="+nativeCandidates.stream()
+                .map(c->c.action()+":"+c.id()).sorted().toList();
+    }
+
+    /** Server-authoritative basic coverage, separate from CE's actual weapon,
+     * state, pair resolver and terrain preflight. No animation is reassigned. */
+    public static synchronized NativeStatus nativeAutoHumanoidCoverage(LivingEntityPatch<?> patch){
+        if(!active||!nativeInventoryReady)return NativeStatus.PENDING;
+        try{
+            if(!serverPatch(patch))return NativeStatus.PENDING;
+            var guard=patch.getHitAnimation(StunType.NEUTRALIZE);
+            if(guard==null||guard!=Animations.BIPED_COMMON_NEUTRALIZED||guard.registryName()==null
+                    ||AnimationManager.byKey(guard.registryName().toString())!=guard)
+                return NativeStatus.GUARD_BREAK_UNAVAILABLE;
+            var target=profile(patch.getArmature());
+            var key=new NativeKey(target.fingerprint(),guard.registryName().toString());
+            var result=nativeCoverage.get(key);
+            if(result==null){
+                result=NativeActionCoverage.evaluate(target,nativeActorRig,key.guard(),nativeCandidates);
+                if(nativeCoverage.size()>=512)nativeCoverage.remove(nativeCoverage.keySet().iterator().next());
+                nativeCoverage.put(key,result);
+            }
+            if(result.supported())return NativeStatus.READY;
+            for(var action:AnimationAssetRegistry.Action.values()){
+                var failure=result.missing().get(action);
+                if(failure==null)continue;
+                if(failure==NativeActionCoverage.Failure.INCOMPATIBLE_BIND)return NativeStatus.INCOMPATIBLE_BIND;
+                return switch(action){
+                    case GUARD_BREAK -> NativeStatus.GUARD_BREAK_UNAVAILABLE;
+                    case EXECUTION -> NativeStatus.EXECUTION_UNAVAILABLE;
+                    case ASSASSINATION -> NativeStatus.ASSASSINATION_UNAVAILABLE;
+                };
+            }
+            return NativeStatus.INCOMPATIBLE_BIND;
+        }catch(RuntimeException | LinkageError unavailable){return NativeStatus.PENDING;}
     }
 
     private static boolean collect(AssetAccessor<? extends StaticAnimation> accessor) {
@@ -279,7 +377,12 @@ public final class RuntimeAnimationRegistry {
                     AnimationEligibility.Policy.PRESERVE_NATIVE);
             var verdict=AnimationEligibility.evaluate(new AnimationEligibility.Stamp(generation,registry.revision()),
                     context,new AnimationEligibility.Catalogue(0,Map.of()),search,RuntimeAnimationRegistry::clipDigest);
-            lines.add("newEligibility="+verdict.outcome()+" (model/provider review unavailable; legacy policy unchanged)");
+            lines.add("newEligibility="+verdict.outcome()+" (full reviewed catalogue unavailable; separate from native baseline)");
+            var stockGuard=Animations.BIPED_COMMON_NEUTRALIZED;
+            var nativeDecision=stockGuard==null||stockGuard.registryName()==null?null:
+                    nativeCoverage.get(new NativeKey(t.fingerprint(),stockGuard.registryName().toString()));
+            if(nativeDecision!=null)lines.add("nativeAutoHumanoidCached selected="+nativeDecision.selected()
+                    +" missing="+nativeDecision.missing());
             for(var action:AnimationAssetRegistry.Action.values()){
                 var candidates=search.byAction().getOrDefault(action,List.of());
                 lines.add(action+" candidates="+candidates.size()+" preliminary="+search.candidates(action).size());

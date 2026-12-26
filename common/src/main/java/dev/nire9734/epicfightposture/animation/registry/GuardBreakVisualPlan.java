@@ -39,24 +39,9 @@ final class GuardBreakVisualPlan {
             return reject("INVALID_SOURCE");
         if(source.fingerprint().equals(target.fingerprint()))return reject("IDENTICAL_BIND_RIG");
         if(clip.seconds()>20)return reject("DURATION_LIMIT");
+        String issue=structureIssue(source,target);
+        if(issue!=null)return reject(issue);
         var a=SkeletonFeatures.of(source); var b=SkeletonFeatures.of(target);
-        if(!a.geometryValid()||!b.geometryValid())return reject("INVALID_GEOMETRY");
-        var targets=new HashMap<String,SkeletonProfile.Bone>();
-        for(var bone:target.bones())targets.put(bone.name(),bone);
-        // All source joints must correspond by name/parent and local basis.
-        // Extra target branches remain native; no guessed mappings are introduced.
-        for(var bone:source.bones()){
-            var other=targets.get(bone.name());
-            if(other==null||!Objects.equals(bone.parent(),other.parent()))
-                return reject("STRUCTURE_MISMATCH:"+bone.name());
-            var x=a.node(bone.name()); var y=b.node(bone.name());
-            if(!RetargetPlan.properUniform(x.localBasis())||!RetargetPlan.properUniform(y.localBasis()))
-                return reject("UNSUPPORTED_BASIS:"+bone.name());
-            for(int i=0;i<12;i++)if(Math.abs(bone.bindLocal().get(i)-other.bindLocal().get(i))>AXIS_EPS)
-                return reject("AXIS_MISMATCH:"+bone.name());
-            // Translation (including Root bind translation) may differ. This
-            // does not authorize changing the Root animation or entity motion.
-        }
         int keys=0;
         Map<String,Double> ratios=new TreeMap<>();
         Map<String,String> nativeTracks=new TreeMap<>();
@@ -99,6 +84,28 @@ final class GuardBreakVisualPlan {
         return new Assessment(Optional.of(new GuardBreakVisualPlan(ratios,
                 paired?PAIRED_TOTAL_DELTA:Double.POSITIVE_INFINITY)),
                 paired?"BOUNDED_PAIRED_TRANSLATION_SUBSET":"SAFE_TRANSLATION_SUBSET",nativeTracks);
+    }
+    /** Shared native-bind contract for the limited visual/runtime path. */
+    static String structureIssue(SkeletonProfile source,SkeletonProfile target){
+        var a=SkeletonFeatures.of(source); var b=SkeletonFeatures.of(target);
+        if(!a.geometryValid()||!b.geometryValid())return "INVALID_GEOMETRY";
+        var targets=new HashMap<String,SkeletonProfile.Bone>();
+        for(var bone:target.bones())targets.put(bone.name(),bone);
+        // All source joints must correspond by name/parent and local basis.
+        // Extra target branches remain native; no guessed mappings are introduced.
+        for(var bone:source.bones()){
+            var other=targets.get(bone.name());
+            if(other==null||!Objects.equals(bone.parent(),other.parent()))
+                return "STRUCTURE_MISMATCH:"+bone.name();
+            var x=a.node(bone.name()); var y=b.node(bone.name());
+            if(!RetargetPlan.properUniform(x.localBasis())||!RetargetPlan.properUniform(y.localBasis()))
+                return "UNSUPPORTED_BASIS:"+bone.name();
+            for(int i=0;i<12;i++)if(Math.abs(bone.bindLocal().get(i)-other.bindLocal().get(i))>AXIS_EPS)
+                return "AXIS_MISMATCH:"+bone.name();
+            // Translation (including Root bind translation) may differ. This
+            // does not authorize changing the Root animation or entity motion.
+        }
+        return null;
     }
     static boolean allowedDelta(float x,float y,float z,double ratio){
         return Float.isFinite(x)&&Float.isFinite(y)&&Float.isFinite(z)&&Double.isFinite(ratio)

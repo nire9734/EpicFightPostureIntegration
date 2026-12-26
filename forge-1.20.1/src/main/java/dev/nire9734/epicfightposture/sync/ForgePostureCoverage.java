@@ -116,6 +116,7 @@ public final class ForgePostureCoverage {
         LOGGER.info("EFPI animation inventory: generation={}, skeletons={}, assets={}, roles={}, pairs={}, rejected={}, complete={}",
                 inventory.generation(), inventory.skeletons().size(), inventory.assets().size(),
                 inventory.roles().size(), inventory.pairs().size(), inventory.rejected(), inventory.inventoryComplete());
+        LOGGER.info("EFPI native auto-humanoid animation coverage: {}", RuntimeAnimationRegistry.nativeBaselineSummary());
     }
 
     private static void flush(boolean force) {

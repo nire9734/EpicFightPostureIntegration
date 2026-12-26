@@ -8,6 +8,7 @@ import dev.nire9734.epicfightposture.neoforge.NeoForgePostureCoverage;
 import dev.nire9734.epicfightposture.neoforge.NeoForgeServerSettings;
 import dev.nire9734.epicfightposture.neoforge.compat.NeoForgeAutoCompatibility;
 import dev.nire9734.epicfightposture.neoforge.compat.NeoForgeLightweightSpiderPatch;
+import dev.nire9734.epicfightposture.neoforge.compat.NeoForgeLightweightHumanoidPatch;
 import dev.nire9734.epicfightposture.neoforge.compat.NeoForgeSpiderExecutionSupport;
 import dev.nire9734.epicfightposture.neoforge.network.NeoForgePostureSync;
 import net.minecraft.core.Holder;
@@ -311,7 +312,7 @@ public final class NeoForgePostureServerEvents {
                         || NeoForgeSpiderExecutionSupport.isCompatible(patch);
                 PostureExecutionEligibility.Result result = PostureExecutionEligibility.evaluate(
                         patch, patch != null && !patch.uninitialized(),
-                        patch instanceof CustomExecuteEntity, exclusion, spiderCompatible);
+                        patch instanceof CustomExecuteEntity, exclusion, spiderCompatible, patch instanceof NeoForgeLightweightHumanoidPatch<?>);
                 try {
                     NeoForgePostureCoverage.observe(mob, patch, result);
                 } catch (RuntimeException | LinkageError ignored) {
