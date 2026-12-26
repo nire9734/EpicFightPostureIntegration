@@ -29,8 +29,8 @@ public final class HookGuard {
         }
     }
 
-    /** True the first time a hook fails, so tests can observe the log-once rule. */
-    static boolean report(String hook, Throwable failure) {
+    /** Report a caught nonfatal hook failure once, including from common subpackages. */
+    public static boolean report(String hook, Throwable failure) {
         if (!REPORTED.add(hook)) return false;
         LOGGER.error("Posture hook '{}' failed and was skipped; further failures of this hook are not logged",
                 hook, failure);
