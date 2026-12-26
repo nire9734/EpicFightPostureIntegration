@@ -120,7 +120,7 @@ public final class RetargetPlan {
                 bindings,conversions,extra,median),"dimension plan only; rotation, root motion and playback not validated");
     }
 
-    private static boolean properUniform(SkeletonFeatures.Basis basis) {
+    static boolean properUniform(SkeletonFeatures.Basis basis) {
         if (!basis.valid() || basis.normalizedDeterminant()<=0) return false;
         double x=basis.x().length(),y=basis.y().length(),z=basis.z().length();
         if (Math.max(x,Math.max(y,z))/Math.min(x,Math.min(y,z))-1>BASIS_TOLERANCE) return false;

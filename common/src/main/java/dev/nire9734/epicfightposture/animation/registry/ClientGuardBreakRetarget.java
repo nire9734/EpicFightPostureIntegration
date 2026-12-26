@@ -24,7 +24,7 @@ public final class ClientGuardBreakRetarget {
     private static final boolean DIAGNOSTICS=Boolean.getBoolean("efpi.guardBreakVisualRetargetDiagnostics");
     private static final int MAX_MODELS=128,MAX_RIGS=1024;
     private static final Map<Armature,Optional<SkeletonProfile>> rigs=new WeakHashMap<>();
-    private static final Map<String,Optional<GuardBreakVisualPlan>> models=new LinkedHashMap<>(16,.75f,true);
+    private static final Map<String,GuardBreakVisualPlan.Assessment> models=new LinkedHashMap<>(16,.75f,true);
     private static final Set<GuardBreakVisualPlan> drew=Collections.newSetFromMap(new WeakHashMap<>());
     private static AnimationClip sourceClip;
     private static Armature sourceRig;
@@ -78,18 +78,19 @@ public final class ClientGuardBreakRetarget {
         var sourceShape=profile(source);var targetShape=profile(target);
         if(sourceShape.isEmpty()||targetShape.isEmpty())return null;
         String key=targetShape.get().fingerprint();
-        var plan=models.get(key);
-        if(plan==null){
+        var assessment=models.get(key);
+        if(assessment==null){
             if(work>=4)return null;
             work++;
-            plan=GuardBreakVisualPlan.prepare(sourceShape.get(),targetShape.get(),sourceChannels);
-            models.put(key,plan);
+            assessment=GuardBreakVisualPlan.assess(sourceShape.get(),targetShape.get(),sourceChannels);
+            models.put(key,assessment);
             if(models.size()>MAX_MODELS)models.remove(models.keySet().iterator().next());
-            if(DIAGNOSTICS)LogUtils.getLogger().info("[EFPI-GUARD-RETARGET] source={} target={} result={} entity={} entityId={}",
-                    sourceShape.get().fingerprint(),key,plan.isPresent()?"AUTO_VISUAL":"NATIVE",
-                    patch.getOriginal().getType(),patch.getOriginal().getId());
+            if(DIAGNOSTICS)LogUtils.getLogger().info("[EFPI-GUARD-RETARGET] source={} target={} result={} entity={} entityId={} reason={} ratios={} nativeTracks={}",
+                    sourceShape.get().fingerprint(),key,assessment.plan().isPresent()?"AUTO_VISUAL":"NATIVE",
+                    patch.getOriginal().getType(),patch.getOriginal().getId(),assessment.reason(),
+                    assessment.plan().map(GuardBreakVisualPlan::ratios).orElse(Map.of()),assessment.nativeTracks());
         }
-        return plan.isPresent()?new Scope(patch,animation,raw,plan.get(),generation):null;
+        return assessment.plan().isPresent()?new Scope(patch,animation,raw,assessment.plan().get(),generation):null;
     }
     public static Pose render(boolean owned,LivingEntityPatch<?> patch,Armature rig,Animator animator,Supplier<Pose> nativeSample){
         Scope prior=SCOPE.get();SCOPE.remove();

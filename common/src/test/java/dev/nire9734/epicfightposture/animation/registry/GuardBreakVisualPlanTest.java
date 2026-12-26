@@ -36,12 +36,40 @@ class GuardBreakVisualPlanTest {
         assertTrue(GuardBreakVisualPlan.prepare(s,rig(1.5f,1),
                 new PoseRetargeter.Clip(s.fingerprint(),1,Map.of("unknown",keys(.1f)))).isEmpty());
     }
+    @Test void differentBindRootAndUnanimatedTargetExtraDoNotReject(){
+        var s=rig(1,1);
+        var bones=new ArrayList<>(rig(1.5f,.75f).bones());
+        bones.removeIf(b->b.name().equals("root"));
+        bones.add(bone(0,"root",null,0,1.1f));
+        bones.add(bone(4,"extra","root",0,1));
+        var assessment=GuardBreakVisualPlan.assess(s,SkeletonProfile.of(bones),clip(s,.1f));
+        assertEquals("SAFE_TRANSLATION_SUBSET",assessment.reason());
+        assertEquals(Map.of("arm",1.5,"leg",.75),assessment.plan().orElseThrow().ratios());
+        assertEquals("ROOT_NATIVE",assessment.nativeTracks().get("root"));
+        assertEquals("UNMEASURABLE_SEGMENT",assessment.nativeTracks().get("helper"));
+    }
+    @Test void unsafeDimensionOrMovementDoesNotDiscardOtherValidTracks(){
+        var s=rig(1,1);
+        var assessment=GuardBreakVisualPlan.assess(s,rig(3,.75f),clip(s,.1f));
+        assertEquals(Map.of("leg",.75),assessment.plan().orElseThrow().ratios());
+        assertTrue(assessment.nativeTracks().get("arm").startsWith("RATIO_LIMIT"));
+        var excessive=GuardBreakVisualPlan.assess(s,rig(2,.75f),clip(s,1));
+        assertEquals(Map.of("leg",.75),excessive.plan().orElseThrow().ratios());
+        assertEquals("DELTA_LIMIT",excessive.nativeTracks().get("arm"));
+    }
+    @Test void rotationOnlyTracksAreNotReportedAsApplied(){
+        var s=rig(1,1);
+        var assessment=GuardBreakVisualPlan.assess(s,rig(1.5f,1),clip(s,0));
+        assertTrue(assessment.plan().isEmpty());
+        assertEquals("NO_SAFE_MOVING_TRACK",assessment.reason());
+        assertEquals("NO_MEANINGFUL_TRANSLATION",assessment.nativeTracks().get("arm"));
+    }
     @Test void axisDifferenceRejectedAndBoundaryWeightReturnsNative(){
         var s=rig(1,1);
         var bones=new ArrayList<>(rig(1.5f,1).bones());
         bones.removeIf(b->b.name().equals("arm"));
         bones.add(new SkeletonProfile.Bone(1,"arm","root",List.of(0f,1f,0f,0f,-1f,0f,0f,0f,0f,0f,1f,0f,1.5f,0f,0f,1f)));
-        assertTrue(GuardBreakVisualPlan.prepare(s,SkeletonProfile.of(bones),clip(s,.1f)).isEmpty());
+        assertEquals("AXIS_MISMATCH:arm",GuardBreakVisualPlan.assess(s,SkeletonProfile.of(bones),clip(s,.1f)).reason());
         assertEquals(0,GuardBreakVisualPlan.weight(0,1),1e-9);
         assertEquals(0,GuardBreakVisualPlan.weight(1,1),1e-9);
         assertEquals(1,GuardBreakVisualPlan.weight(.5f,1),1e-9);
