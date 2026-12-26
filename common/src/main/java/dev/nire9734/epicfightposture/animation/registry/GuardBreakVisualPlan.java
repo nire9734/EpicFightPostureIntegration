@@ -10,8 +10,13 @@ import java.util.*;
 final class GuardBreakVisualPlan {
     static final int MAX_KEYS=8192;
     private static final double MAX_DELTA=.15, AXIS_EPS=.0001, MIN_MOVEMENT=1e-5;
+    private static final double PAIRED_TOTAL_DELTA=.05;
     private final Map<String,Double> ratios;
-    private GuardBreakVisualPlan(Map<String,Double> ratios){this.ratios=Map.copyOf(ratios);}
+    private final double totalDeltaLimit;
+    private GuardBreakVisualPlan(Map<String,Double> ratios,double totalDeltaLimit){
+        this.ratios=Map.copyOf(ratios);this.totalDeltaLimit=totalDeltaLimit;
+    }
+    boolean allowedTotal(double delta){return Double.isFinite(delta)&&delta<=totalDeltaLimit+1e-6;}
     Map<String,Double> ratios(){return ratios;}
 
     record Assessment(Optional<GuardBreakVisualPlan> plan,String reason,Map<String,String> nativeTracks) {
@@ -24,6 +29,12 @@ final class GuardBreakVisualPlan {
         return assess(source,target,clip).plan();
     }
     static Assessment assess(SkeletonProfile source,SkeletonProfile target,PoseRetargeter.Clip clip){
+        return assess(source,target,clip,false);
+    }
+    static Assessment assessPaired(SkeletonProfile source,SkeletonProfile target,PoseRetargeter.Clip clip){
+        return assess(source,target,clip,true);
+    }
+    private static Assessment assess(SkeletonProfile source,SkeletonProfile target,PoseRetargeter.Clip clip,boolean paired){
         if(source==null||target==null||clip==null||!source.fingerprint().equals(clip.skeleton()))
             return reject("INVALID_SOURCE");
         if(source.fingerprint().equals(target.fingerprint()))return reject("IDENTICAL_BIND_RIG");
@@ -50,6 +61,7 @@ final class GuardBreakVisualPlan {
         Map<String,Double> ratios=new TreeMap<>();
         Map<String,String> nativeTracks=new TreeMap<>();
         double sourceEps=Math.max(1e-9,a.extent()*1e-7), targetEps=Math.max(1e-9,b.extent()*1e-7);
+        double totalCorrection=0;
         for(var entry:clip.tracks().entrySet()){
             String name=entry.getKey();
             keys+=entry.getValue().size();
@@ -74,10 +86,19 @@ final class GuardBreakVisualPlan {
             if(!safe){nativeTracks.put(name,"DELTA_LIMIT");continue;}
             if(maxCorrection<MIN_MOVEMENT){nativeTracks.put(name,"NO_MEANINGFUL_TRANSLATION");continue;}
             ratios.put(name,ratio);
+            totalCorrection+=maxCorrection;
         }
-        return ratios.isEmpty()
-                ?new Assessment(Optional.empty(),"NO_SAFE_MOVING_TRACK",nativeTracks)
-                :new Assessment(Optional.of(new GuardBreakVisualPlan(ratios)),"SAFE_TRANSLATION_SUBSET",nativeTracks);
+        if(ratios.isEmpty())return new Assessment(Optional.empty(),"NO_SAFE_MOVING_TRACK",nativeTracks);
+        // Preserve the authored pair and use only a small visual correction on
+        // its already-selected victim. This is a sum of local translation deltas,
+        // not a physical/world contact certificate. It deliberately excludes Root.
+        if(paired&&totalCorrection>PAIRED_TOTAL_DELTA){
+            double factor=PAIRED_TOTAL_DELTA/totalCorrection;
+            ratios.replaceAll((joint,ratio)->1+(ratio-1)*factor);
+        }
+        return new Assessment(Optional.of(new GuardBreakVisualPlan(ratios,
+                paired?PAIRED_TOTAL_DELTA:Double.POSITIVE_INFINITY)),
+                paired?"BOUNDED_PAIRED_TRANSLATION_SUBSET":"SAFE_TRANSLATION_SUBSET",nativeTracks);
     }
     static boolean allowedDelta(float x,float y,float z,double ratio){
         return Float.isFinite(x)&&Float.isFinite(y)&&Float.isFinite(z)&&Double.isFinite(ratio)

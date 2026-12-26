@@ -20,6 +20,19 @@ class GuardBreakVisualPlanTest {
     static PoseRetargeter.Clip clip(SkeletonProfile source,float x){
         return new PoseRetargeter.Clip(source.fingerprint(),1,Map.of("root",keys(1),"helper",keys(1),"arm",keys(x),"leg",keys(.1f)));
     }
+    @Test void pairedBudgetPreservesDirectionAndLimitsTotalLocalDelta(){
+        var s=rig(1,1);var target=rig(1.5f,.75f);
+        var guard=GuardBreakVisualPlan.prepare(s,target,clip(s,.1f)).orElseThrow();
+        var pair=GuardBreakVisualPlan.assessPaired(s,target,clip(s,.1f)).plan().orElseThrow();
+        assertTrue(pair.ratios().get("arm")>1&&pair.ratios().get("arm")<guard.ratios().get("arm"));
+        assertTrue(pair.ratios().get("leg")<1&&pair.ratios().get("leg")>guard.ratios().get("leg"));
+        double total=pair.ratios().values().stream().mapToDouble(r->Math.abs(r-1)*.1).sum();
+        assertEquals(.05,total,1e-6);
+        assertTrue(pair.allowedTotal(total));
+        assertFalse(pair.allowedTotal(.051));
+        assertTrue(guard.allowedTotal(.075));
+        assertFalse(pair.ratios().containsKey("root"));
+    }
     @Test void onlyMeasuredTranslationWithBoundedRatioIsSelected(){
         var source=rig(1,1);var target=rig(1.5f,.75f);var clip=clip(source,.1f);
         var plan=GuardBreakVisualPlan.prepare(source,target,clip).orElseThrow();
