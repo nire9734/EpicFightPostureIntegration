@@ -100,7 +100,8 @@ public final class ClientGuardBreakRetarget {
                             &&rig==patch.getArmature()){
                         var state=ClientPostureStore.get(entity.getId(),entity.getUUID());
                         var player=animator.getPlayerFor(null);
-                        var guard=Animations.BIPED_COMMON_NEUTRALIZED;
+                        // Widen the generic view only; retain exact accessor identity below.
+                        AnimationManager.AnimationAccessor<? extends StaticAnimation> guard=Animations.BIPED_COMMON_NEUTRALIZED;
                         if(state!=null&&state.broken&&player!=null&&!player.isEmpty()&&!player.isEnd()
                                 &&guard!=null&&!guard.isEmpty()&&player.getAnimation()==guard
                                 &&player.getRealAnimation()==guard&&patch.getHitAnimation(StunType.NEUTRALIZE)==guard
