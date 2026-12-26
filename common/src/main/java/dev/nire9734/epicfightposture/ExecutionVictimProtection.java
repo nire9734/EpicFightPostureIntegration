@@ -345,6 +345,10 @@ public final class ExecutionVictimProtection {
                     ||!exactRealClip(victim,type.executedAnimation())
                     ||!exactRealClip(executor,type.executionAnimation()))return null;
             var proof=RuntimeAnimationRegistry.nativeVisualBinding(type);
+            if(proof!=null){
+                var executorDigest=RuntimeAnimationRegistry.executorVisualDigest(type);
+                if(executorDigest!=null)proof=proof.withExecutor(executor.getId(),executor.getUUID(),executorDigest);
+            }
             if(proof!=null&&!lease.visualBindingReported&&ExecutionDiagnostics.enabled()){
                 lease.visualBindingReported=true;
                 LOGGER.info("[EFPI-PAIR-RETARGET] server proof targetId={} executor={} victim={} digest={}",

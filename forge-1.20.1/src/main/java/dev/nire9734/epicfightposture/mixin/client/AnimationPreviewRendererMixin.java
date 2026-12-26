@@ -31,7 +31,7 @@ public abstract class AnimationPreviewRendererMixin {
             target = "Lyesman/epicfight/api/animation/Animator;getPose(F)Lyesman/epicfight/api/animation/Pose;"), require = 0)
     private Pose efpi$previewDraw(Animator animator, float partial, Operation<Pose> original,
             @Local(argsOnly = true) LivingEntityPatch<?> patch, @Local(argsOnly = true) Armature armature) {
-        return ClientAnimationPreview.override(patch, armature, ClientCombatPoseTrial.render(patch, armature, animator, () -> ClientGuardBreakRetarget.render(patch instanceof LightweightHumanoidPatch, patch, armature, animator, () -> efpi$contactMesh(patch), () -> original.call(animator, partial))));
+        return ClientAnimationPreview.override(patch, armature, ClientCombatPoseTrial.render(patch, armature, animator, () -> ClientGuardBreakRetarget.render(patch instanceof LightweightHumanoidPatch, patch, armature, animator, partial, () -> efpi$contactMesh(patch), () -> original.call(animator, partial))));
     }
     @Unique
     @SuppressWarnings({"rawtypes","unchecked"})

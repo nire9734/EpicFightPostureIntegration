@@ -130,30 +130,48 @@ public final class RuntimeAnimationRegistry {
             var a=attack.get();var v=victim.get();
             if(a==null||v==null||a.isInvalid()||v.isInvalid()
                     ||a.getClass()!=ExecutionAttackAnimation.class||v.getClass()!=ExecutionHitAnimation.class)return null;
-            var raw=v.getAnimationClip();var accessor=v.getArmature();
-            if(raw==null||accessor==null||accessor.isEmpty()||accessor.get()==null)return null;
-            var rig=accessor.get();var known=visualDigests.get(v);
-            if(known==null||known.clip()!=raw||known.rig()!=rig){
-                String digest=null;
-                long keys=0;
-                boolean bounded=raw.getJointTransforms().size()<=PoseRetargeter.MAX_TRACKS;
-                if(bounded)for(var sheet:raw.getJointTransforms().values()){
-                    if(sheet==null||sheet.getKeyframes()==null){bounded=false;break;}
-                    keys+=sheet.getKeyframes().length;
-                    if(keys>GuardBreakVisualPlan.MAX_KEYS){bounded=false;break;}
-                }
-                if(bounded){
-                    var checked=EpicFightClipAdapter.inspect(profile(rig).fingerprint(),raw);
-                    if(checked.available())digest=AnimationEvidenceDigest.clip(checked.clip());
-                }
-                known=new VisualDigest(raw,rig,digest);
-                if(visualDigests.size()>=128&&!visualDigests.containsKey(v))
-                    visualDigests.remove(visualDigests.keySet().iterator().next());
-                visualDigests.put(v,known);
-            }
-            return known.digest()==null?null:new ExecutionVisualBinding(
-                    attack.registryName().toString(),victim.registryName().toString(),known.digest());
+            String digest=visualDigest(v);
+            return digest==null?null:new ExecutionVisualBinding(
+                    attack.registryName().toString(),victim.registryName().toString(),digest);
         }catch(RuntimeException|LinkageError unavailable){return null;}
+    }
+
+    /** Actor proof uses the same bounded plain clip digest cache as the victim.
+     * Null leaves the existing victim-only visual binding intact. */
+    public static synchronized String executorVisualDigest(ExecutionTypeManager.Type type){
+        if(!active||type==null)return null;
+        try{
+            var a=type.executionAnimation();
+            if(a==null||a.isEmpty()||a.registryName()==null||AnimationManager.byKey(a.registryName().toString())!=a
+                    ||a.get().getClass()!=ExecutionAttackAnimation.class)return null;
+            return visualDigest(a.get());
+        }catch(RuntimeException|LinkageError unavailable){return null;}
+    }
+
+    private static String visualDigest(StaticAnimation v){
+        if(v==null||v.isInvalid())return null;
+        var raw=v.getAnimationClip();var accessor=v.getArmature();
+        if(raw==null||accessor==null||accessor.isEmpty()||accessor.get()==null)return null;
+        var rig=accessor.get();var known=visualDigests.get(v);
+        if(known==null||known.clip()!=raw||known.rig()!=rig){
+            String digest=null;
+            long keys=0;
+            boolean bounded=raw.getJointTransforms().size()<=PoseRetargeter.MAX_TRACKS;
+            if(bounded)for(var sheet:raw.getJointTransforms().values()){
+                if(sheet==null||sheet.getKeyframes()==null){bounded=false;break;}
+                keys+=sheet.getKeyframes().length;
+                if(keys>GuardBreakVisualPlan.MAX_KEYS){bounded=false;break;}
+            }
+            if(bounded){
+                var checked=EpicFightClipAdapter.inspect(profile(rig).fingerprint(),raw);
+                if(checked.available())digest=AnimationEvidenceDigest.clip(checked.clip());
+            }
+            known=new VisualDigest(raw,rig,digest);
+            if(visualDigests.size()>=128&&!visualDigests.containsKey(v))
+                visualDigests.remove(visualDigests.keySet().iterator().next());
+            visualDigests.put(v,known);
+        }
+        return known.digest();
     }
 
     /** Observe a native patch's distinct neutralize, before EFPI's fallback is installed.

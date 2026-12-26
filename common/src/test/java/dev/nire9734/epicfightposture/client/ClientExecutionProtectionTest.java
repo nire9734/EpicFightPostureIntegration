@@ -33,12 +33,15 @@ class ClientExecutionProtectionTest {
         assertFalse(ClientExecutionProtection.active(42, replacement, 2_300_000_001L));
     }
     @Test void visualProofIsScopedToCurrentHeartbeatAndIdentity() {
-        var proof=new ExecutionVisualBinding("addon:attack","addon:victim","a".repeat(64));
+        var base=new ExecutionVisualBinding("addon:attack","addon:victim","a".repeat(64));
+        var proof=base.withExecutor(7,new UUID(5,6),"b".repeat(64));
         ClientExecutionProtection.receive(42,identity,true,proof,100);
         assertEquals(proof,ClientExecutionProtection.visualBinding(42,identity,101));
         assertNull(ClientExecutionProtection.visualBinding(42,replacement,101));
         assertNull(ClientExecutionProtection.visualBinding(42,identity,100+ClientExecutionProtection.TTL_NANOS));
         ClientExecutionProtection.receive(42,identity,true,proof,200);
+        ClientExecutionProtection.receive(42,identity,true,base,201);
+        assertNull(ClientExecutionProtection.visualBinding(42,identity,202).executor());
         ClientExecutionProtection.receive(42,identity,true,201);
         assertNull(ClientExecutionProtection.visualBinding(42,identity,202));
         assertTrue(ClientExecutionProtection.active(42,identity,202));

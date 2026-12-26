@@ -19,12 +19,19 @@ public record ExecutionProtectionPacket(int entityId, UUID uuid, boolean active,
             buf.writeUtf(binding.executorClip(),ExecutionVisualBinding.MAX_ID);
             buf.writeUtf(binding.victimClip(),ExecutionVisualBinding.MAX_ID);
             buf.writeUtf(binding.victimDigest(),64);
+            var executor=binding.executor();
+            buf.writeBoolean(executor!=null);
+            if(executor!=null){
+                buf.writeVarInt(executor.entityId());buf.writeUUID(executor.uuid());buf.writeUtf(executor.digest(),64);
+            }
         }
     }
     public static ExecutionProtectionPacket decode(FriendlyByteBuf buf) {
         int id=buf.readVarInt();UUID uuid=buf.readUUID();boolean active=buf.readBoolean();
         ExecutionVisualBinding binding=buf.readBoolean()?new ExecutionVisualBinding(
                 buf.readUtf(ExecutionVisualBinding.MAX_ID),buf.readUtf(ExecutionVisualBinding.MAX_ID),buf.readUtf(64)):null;
+        if(binding!=null&&buf.readBoolean())
+            binding=binding.withExecutor(buf.readVarInt(),buf.readUUID(),buf.readUtf(64));
         return new ExecutionProtectionPacket(id,uuid,active,active?binding:null);
     }
     public static void handle(ExecutionProtectionPacket packet, Supplier<NetworkEvent.Context> context) {
