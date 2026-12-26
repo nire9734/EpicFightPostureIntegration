@@ -7,7 +7,6 @@ import dev.nire9734.epicfightposture.compat.humanoid.rig.HumanoidSkeletonResolve
 import dev.nire9734.epicfightposture.compat.humanoid.skeleton.HumanoidSkeletonDescriptor;
 import dev.nire9734.epicfightposture.compat.humanoid.skeleton.SkeletonKey;
 import dev.nire9734.epicfightposture.compat.humanoid.skeleton.SkeletonVec3;
-import it.unimi.dsi.fastutil.ints.IntArrayList;
 import it.unimi.dsi.fastutil.ints.IntList;
 import net.minecraft.client.model.HierarchicalModel;
 import net.minecraft.client.model.geom.ModelPart;
@@ -18,8 +17,6 @@ import yesman.epicfight.api.client.model.MeshPartDefinition;
 import yesman.epicfight.api.client.model.SingleGroupVertexBuilder;
 import yesman.epicfight.api.client.model.SkinnedMesh;
 import yesman.epicfight.api.utils.math.OpenMatrix4f;
-import yesman.epicfight.api.utils.math.Vec2f;
-import yesman.epicfight.api.utils.math.Vec3f;
 
 import java.lang.reflect.Array;
 import java.lang.reflect.Field;
@@ -146,19 +143,19 @@ public final class ModelPartHumanoidMeshAdapter {
                 normal.normalize();
             }
 
-            int first = vertices.size();
-            List<SingleGroupVertexBuilder> built = new ArrayList<>(4);
+            var corners = new SkinningSubdivision.Corner[4];
+            boolean complete=true;
             for (int v = 0; v < 4; v++) {
                 Object sourceVertex = Array.get(sourceVertices, v);
                 if (sourceVertex == null) {
-                    built.clear();
+                    complete=false;
                     break;
                 }
 
                 VertexFields vertexFields = vertexFields(sourceVertex.getClass());
                 Object positionValue = vertexFields.position().get(sourceVertex);
                 if (!(positionValue instanceof Vector3f sourcePosition)) {
-                    built.clear();
+                    complete=false;
                     break;
                 }
 
@@ -170,43 +167,15 @@ public final class ModelPartHumanoidMeshAdapter {
                 );
                 position4.mul(entry.pose());
                 SkeletonVec3 position = new SkeletonVec3(position4.x(), position4.y(), position4.z());
-                HumanoidSkinWeightResolver.SkinWeights skin = weights.weights(entry.nodeId(), position);
-
-                built.add(new SingleGroupVertexBuilder()
-                        .setPosition(new Vec3f(position.x(), position.y(), position.z()))
-                        .setNormal(new Vec3f(normal.x(), normal.y(), normal.z()))
-                        .setTextureCoordinate(new Vec2f(
-                                vertexFields.u().getFloat(sourceVertex),
-                                vertexFields.v().getFloat(sourceVertex)
-                        ))
-                        .setEffectiveJointIDs(new Vec3f(skin.firstJoint(), skin.secondJoint(), 0.0F))
-                        .setEffectiveJointWeights(new Vec3f(skin.firstWeight(), skin.secondWeight(), 0.0F))
-                        .setEffectiveJointNumber(skin.count()));
+                corners[v]=new SkinningSubdivision.Corner(position,
+                        vertexFields.u().getFloat(sourceVertex),vertexFields.v().getFloat(sourceVertex));
             }
-
-            if (built.size() != 4) {
-                continue;
-            }
-            vertices.addAll(built);
-            triangulateQuad(indices, first);
+            if(!complete)continue;
+            HumanoidQuadBaker.bakeGrid(corners,normal,entry.nodeId(),weights,vertices,indices,PART);
         }
     }
 
-    private static void triangulateQuad(Map<MeshPartDefinition, IntList> indices, int first) {
-        IntList list = indices.computeIfAbsent(PART, ignored -> new IntArrayList());
-        add3(list, first);
-        add3(list, first + 1);
-        add3(list, first + 3);
-        add3(list, first + 3);
-        add3(list, first + 1);
-        add3(list, first + 2);
-    }
 
-    private static void add3(IntList list, int value) {
-        list.add(value);
-        list.add(value);
-        list.add(value);
-    }
 
     private static Field cubePolygonsField() throws ReflectiveOperationException {
         if (cubePolygonsField != null) {

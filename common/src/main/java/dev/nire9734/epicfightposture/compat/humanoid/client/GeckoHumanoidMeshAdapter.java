@@ -6,7 +6,6 @@ import dev.nire9734.epicfightposture.compat.humanoid.rig.SourceNodeHeuristics;
 import dev.nire9734.epicfightposture.compat.humanoid.skeleton.HumanoidSkeletonDescriptor;
 import dev.nire9734.epicfightposture.compat.humanoid.skeleton.SkeletonKey;
 import dev.nire9734.epicfightposture.compat.humanoid.skeleton.SkeletonVec3;
-import it.unimi.dsi.fastutil.ints.IntArrayList;
 import it.unimi.dsi.fastutil.ints.IntList;
 import org.joml.Vector3f;
 import software.bernie.geckolib.cache.object.BakedGeoModel;
@@ -19,8 +18,6 @@ import yesman.epicfight.api.client.model.MeshPartDefinition;
 import yesman.epicfight.api.client.model.SingleGroupVertexBuilder;
 import yesman.epicfight.api.client.model.SkinnedMesh;
 import yesman.epicfight.api.utils.math.OpenMatrix4f;
-import yesman.epicfight.api.utils.math.Vec2f;
-import yesman.epicfight.api.utils.math.Vec3f;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -159,23 +156,13 @@ public final class GeckoHumanoidMeshAdapter {
 
             Vector3f normal = operations.transformNormal(stack, quad.normal());
 
-            int first = vertices.size();
-            for (GeoVertex vertex : quad.vertices()) {
-                SkeletonVec3 position = operations.transformPosition(
-                        stack,
-                        new Vector3f(vertex.position())
-                );
-                HumanoidSkinWeightResolver.SkinWeights skin = weights.weights(nodeId, position);
-
-                vertices.add(new SingleGroupVertexBuilder()
-                        .setPosition(new Vec3f(position.x(), position.y(), position.z()))
-                        .setNormal(new Vec3f(normal.x(), normal.y(), normal.z()))
-                        .setTextureCoordinate(new Vec2f(vertex.texU(), vertex.texV()))
-                        .setEffectiveJointIDs(new Vec3f(skin.firstJoint(), skin.secondJoint(), 0.0F))
-                        .setEffectiveJointWeights(new Vec3f(skin.firstWeight(), skin.secondWeight(), 0.0F))
-                        .setEffectiveJointNumber(skin.count()));
+            var corners = new SkinningSubdivision.Corner[4];
+            for (int i=0;i<4;i++) {
+                GeoVertex vertex=quad.vertices()[i];
+                SkeletonVec3 position=operations.transformPosition(stack,new Vector3f(vertex.position()));
+                corners[i]=new SkinningSubdivision.Corner(position,vertex.texU(),vertex.texV());
             }
-            triangulateQuad(indices, first);
+            HumanoidQuadBaker.bakeGrid(corners,normal,nodeId,weights,vertices,indices,PART);
         }
 
         stack.popPose();
@@ -197,21 +184,7 @@ public final class GeckoHumanoidMeshAdapter {
         return true;
     }
 
-    private static void triangulateQuad(Map<MeshPartDefinition, IntList> indices, int first) {
-        IntList list = indices.computeIfAbsent(PART, ignored -> new IntArrayList());
-        add3(list, first);
-        add3(list, first + 1);
-        add3(list, first + 3);
-        add3(list, first + 3);
-        add3(list, first + 1);
-        add3(list, first + 2);
-    }
 
-    private static void add3(IntList list, int value) {
-        list.add(value);
-        list.add(value);
-        list.add(value);
-    }
 
     public record Result(
             boolean supported,

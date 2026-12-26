@@ -68,4 +68,25 @@ class SkinningSubdivisionTest {
     void pathologicalLongEdgesAreCapped() {
         assertEquals(32, SkinningSubdivision.segmentCount(1000.0F, true));
     }
+    @Test
+    void bindSpaceGridAddsIntermediateBendVerticesAndKeepsUv(){
+        var c=new SkinningSubdivision.Corner[]{
+            new SkinningSubdivision.Corner(new dev.nire9734.epicfightposture.compat.humanoid.skeleton.SkeletonVec3(0,0,0),0,0),
+            new SkinningSubdivision.Corner(new dev.nire9734.epicfightposture.compat.humanoid.skeleton.SkeletonVec3(.25f,0,0),1,0),
+            new SkinningSubdivision.Corner(new dev.nire9734.epicfightposture.compat.humanoid.skeleton.SkeletonVec3(.25f,1,0),1,1),
+            new SkinningSubdivision.Corner(new dev.nire9734.epicfightposture.compat.humanoid.skeleton.SkeletonVec3(0,1,0),0,1)};
+        var grid=SkinningSubdivision.grid(c,p->HumanoidSkinWeightResolver.SkinWeights.rigid(
+                p.y()<.5f?HumanoidSkinWeightResolver.ARM_RIGHT:HumanoidSkinWeightResolver.HAND_RIGHT));
+        assertEquals(1,grid.uSegments());
+        assertEquals(16,grid.vSegments());
+        assertEquals(34,grid.vertices());
+        var middle=SkinningSubdivision.sample(c,.5f,.5f);
+        assertEquals(.125f,middle.position().x(),1e-6f);
+        assertEquals(.5f,middle.position().y(),1e-6f);
+        assertEquals(.5f,middle.u(),1e-6f);
+        assertEquals(.5f,middle.v(),1e-6f);
+        assertEquals(c[2],SkinningSubdivision.sample(c,1,1));
+        var rigid=SkinningSubdivision.grid(c,p->HumanoidSkinWeightResolver.SkinWeights.rigid(0));
+        assertEquals(4,rigid.vertices());
+    }
 }
