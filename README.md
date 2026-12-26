@@ -10,13 +10,13 @@ This README is for developers. Player documentation lives on the distribution pa
 | --- | --- | --- |
 | Minecraft | 1.20.1 | 1.21.1 |
 | Loader | Forge 47.4.10+ (47.x) | NeoForge 21.1.219+ (21.1.x) |
-| Epic Fight | 20.14.17–20.14.x, 20.15.1–20.15.x | 21.17.3.1–21.17.x |
+| Epic Fight | 20.14.17–20.14.x, 20.15.1–20.15.x | 21.17.3.1–21.18.0 |
 | Combat Evolution | 2.3.6–2.3.x | 2.3.2–2.3.x |
 | Optional | GeckoLib 4.8.4, Lionfish API 3.0 | GeckoLib 4.9.3, Lionfish API 3.1 |
 | JDK | 17 | 21 |
 | Project | `forge-1.20.1/` | `neoforge-1.21.1/` |
 
-Epic Fight 20.15.0 is excluded on Forge because it lacks a required API. The compile-time dependency pins are in each project's `gradle.properties` and `build.gradle`.
+Epic Fight 20.15.0 is excluded on Forge because it lacks a required API. The compile-time Epic Fight pins are 20.15.5 (Forge) and 21.18.0 (NeoForge). Dependency pins are in each project's `gradle.properties` and `build.gradle`.
 
 ## Repository layout
 

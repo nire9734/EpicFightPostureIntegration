@@ -124,6 +124,21 @@ public final class NeoForgePostureServerEvents {
         DEFENSE.onParried(attacker, defender, source, damage);
     }
 
+    /** Receipt for this event only; no persistent flag, no additional posture reduction. */
+    public static LivingEntityPatch<?> onParriedAndGetBreakPatch(LivingEntity attacker, LivingEntity defender,
+                                                                 DamageSource source, float damage) {
+        LivingEntityPatch<?> patch = attacker instanceof Player ? null : getPatch(attacker);
+        if (!DEFENSE.onParriedAndReportMobBreak(attacker, defender, source, damage)) return null;
+        return canProtectParryBreak(patch) ? patch : null;
+    }
+
+    public static boolean canProtectParryBreak(LivingEntityPatch<?> patch) {
+        if (patch == null) return false;
+        LivingEntity entity = patch.getOriginal();
+        if (entity == null || entity instanceof Player || getPatch(entity) != patch) return false;
+        return ENGINE.hasActiveConfirmedBreak(entity);
+    }
+
     /** Diagnostic only; a failed CE start must not allocate or modify posture. */
     public static void onExecutionStartFailed(LivingEntity target) {
         if (target == null || target instanceof Player || target.isRemoved()
