@@ -38,6 +38,10 @@ Epic Fight 20.15.0 is excluded on Forge because it lacks a required API. The com
 
 Keep game-independent logic in `common/` so both loaders behave the same and it can be unit-tested. Loader-specific API calls stay in the adapters.
 
+## 3.5.0 development status (unreleased)
+
+See [the cumulative audit and remaining gates](docs/3.5.0/FINAL.CLEANUP.md) and [the in-game test plan](docs/3.5.0/FINAL.1-TEST-PLAN.md). Actual native execution input, heading, golem pair fallback and parry compatibility improvements are distinct from experimental registry/matching, render-only retargeting, contact, pair motion and terrain/session planning. The latter do not automatically authorize new Posture targets, install converted gameplay clips or reroute native tasks. EF and CE remain the core combat dependencies; MEA and weapon addons are optional.
+
 ## Building and testing
 
 ```sh
@@ -47,7 +51,7 @@ cd neoforge-1.21.1 && ./gradlew clean build   # Java 21, Gradle 9.2.1 bootstrap
 
 The wrappers download and verify their pinned Gradle versions; on Windows use `gradlew.bat`. `build` runs the tests, and JARs are written to each project's `build/libs/`.
 
-For 3.4.1, the distributable JARs are `epicfight-posture-integration-forge-1.20.1-3.4.1.jar` and `epicfight-posture-integration-neoforge-1.21.1-3.4.1.jar`. Do not distribute the Forge slim intermediate or source/Javadoc jars. Both release builds are checked by CI before publication.
+For the unreleased 3.5.0 branch, the candidate JARs are `epicfight-posture-integration-forge-1.20.1-3.5.0.jar` and `epicfight-posture-integration-neoforge-1.21.1-3.5.0.jar`. Do not distribute the Forge slim intermediate or source/Javadoc jars. Both release builds are checked by CI before publication.
 
 CI (`.github/workflows/build-neoforge-port.yml`) runs on pull requests, pushes to `main`, version-named release branches (for example `3.4.0`), and `diagnostics/assassination`; it also supports manual dispatch. Shared tests cover range and placement math, rear-angle grace, target retention, automatic patch preparation and PvP recovery. Build success and pure math tests do not establish in-world collision, animation, or third-party compatibility.
 

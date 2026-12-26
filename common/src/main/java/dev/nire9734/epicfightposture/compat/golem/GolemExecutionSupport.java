@@ -177,6 +177,7 @@ public final class GolemExecutionSupport {
             // alias, then an audited external pair family. Do not call CE's
             // category resolver again, or infer from an item's name.
             GolemCategoryFallbackPolicy.Pair pair = itemSpecific ? null : standardPair(category);
+            String selectionReason = "STANDARD_CATEGORY";
             if (pair == null) {
                 var originalAttack = selected.executionAnimation();
                 if (available(originalAttack)
@@ -186,7 +187,11 @@ public final class GolemExecutionSupport {
                     String attackId = originalAttack.registryName().toString();
                     String victimId = originalVictim.registryName().toString();
                     pair = nativeAlias(selected);
-                    if (pair == null) pair = GolemCategoryFallbackPolicy.observedPair(attackId, victimId);
+                    selectionReason = "NATIVE_ALIAS";
+                    if (pair == null) {
+                        pair = GolemCategoryFallbackPolicy.observedPair(attackId, victimId);
+                        selectionReason = "OBSERVED_PAIR";
+                    }
                     if (pair == null) {
                         var offset = selected.offset();
                         if (GolemCategoryFallbackPolicy.validInferenceMetadata(offset.x, offset.y, offset.z,
@@ -203,30 +208,27 @@ public final class GolemExecutionSupport {
                                 var sources = registeredSamePlacementAttacks(selected, originalVictim);
                                 pair = GolemCategoryFallbackPolicy.sharedVictimPair(attackId, victimId,
                                         categoryEvidence, sources::contains);
-                                if (pair != null)
-                                    GolemExecutionDiagnostics.resolution(executor, target,
-                                            "INFERRED_SHARED_VICTIM_" + pair, category, selected);
+                                selectionReason = "INFERRED_SHARED_VICTIM";
                             } else {
                                 pair = GolemCategoryFallbackPolicy.semanticPair(categoryName, standard, attackId, victimId);
-                                if (pair != null)
-                                    GolemExecutionDiagnostics.resolution(executor, target,
-                                            "INFERRED_CATEGORY_CLIPS_" + pair, category, selected);
+                                selectionReason = "INFERRED_CATEGORY_CLIPS";
                             }
                         }
                     }
                     // CE's built-in GREATSWORD category has two native
                     // alternatives. When a declined addon pair cannot be
                     // mapped more precisely, use its deterministic native family.
-                    if (!itemSpecific && pair == null && category == CapabilityItem.WeaponCategories.GREATSWORD)
+                    if (!itemSpecific && pair == null && category == CapabilityItem.WeaponCategories.GREATSWORD) {
                         pair = GolemCategoryFallbackPolicy.Pair.GREATSWORD;
-                    if (pair != null)
-                        GolemExecutionDiagnostics.resolution(executor, target, "OBSERVED_PAIR_" + pair, category, selected);
+                        selectionReason = "DEFAULT_GREATSWORD";
+                    }
                 }
             }
             if (pair == null) {
                 GolemExecutionDiagnostics.resolution(executor, target, itemSpecific ? "ITEM_PAIR_UNSUPPORTED" : "CATEGORY_UNSUPPORTED", category, selected);
                 return selected;
             }
+            GolemExecutionDiagnostics.resolution(executor, target, selectionReason + "_" + pair, category, selected);
             var result = GolemCategoryFallbackPolicy.choose(selected, pair, standard -> {
                 ExecutionTypeManager.Type canonical = canonicalType(standard);
                 var attack = canonical.executionAnimation();

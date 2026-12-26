@@ -1,12 +1,12 @@
 # 3.5.0 actual-game evidence collection / regression gate
 
 Baseline RUNTIME.3–4: 333b84d3624e376d478474664d3c42cf24f28cc7.
-CI 50914520716 completed successfully. This plan is NOT a certification of new coverage.
+CI 50914520716 completed successfully at that historical baseline. Updated for the cumulative audit of 5c63672b916a44822d64ddf0e7d8014022f52bbf (CI 51879020459). This plan is NOT a certification of new coverage.
 
 ## Versions
 
-- Forge 1.20.1: Epic Fight 20.15.4, Combat Evolution 2.3.8.1.
-- NeoForge 1.21.1: Epic Fight 21.17.3.1, Combat Evolution 2.3.8.
+- Forge 1.20.1: Epic Fight 20.15.5, Combat Evolution 2.3.8.1.
+- NeoForge 1.21.1: Epic Fight 21.18.0, Combat Evolution 2.3.8.
 - Start with only EF, CE and the current EFPI 3.5.0 CI JAR plus required platform dependencies.
 - Optional addons are later test variants, not mandatory requirements.
 
@@ -75,9 +75,16 @@ damage guarantee/suppression, proprietary Mob attack/motion/effect suppression,
 riding/grab cleanup; Legendary Monsters and Cataclysm; sound selector/volume;
 debugging and posture HUD. Check MEA absent first, optional addon matrix later.
 
+## Addon and dependency regression (current baseline)
+
+- Forge: repeat WoM Antitheus, Satsujin, Herrscher, Torment, Solar, Napoleon and Ender Blaster, and the nine previously rejected Dawn Day weapons from [GOLEM-ADDON.2](GOLEM-ADDON.2.md). The user reported WoM resolved and all nine Dawn Day weapons working; repeat representative cases on the final JAR, not every optional combination. Check native humanoid choreography, whole canonical golem fallback where necessary, ordinary right-click skills, single recovery press, aim/weapon swap and cancellation. MEA is not required; test a relevant optional installation separately.
+- With `-Defpi.golemExecutionDiagnostics=true`, distinguish inference source from applied result (`FALLBACK_APPLIED`, `POSITION_OK`, `VICTIM_REJECTED`, `CE_POSITION_NULL`, `TRAVEL_REJECTED`). A compatible paired clip is not proof of safe placement. The current localized animation incompatibility message covers the normal golem victim rejection; other guard-break/assassination failures have not received a general new user-facing error system.
+- Both loaders: latest EF parry, melee break vs ordinary SHORT/knockback, projectile/PvP/Impact Guard, no stale receipt, exact native task cleanup. NeoForge 21.18.0 repel hook is especially important; also smoke-test prior supported EF 21.17.3.1 for optional-hook absence (see [EF-DEPENDENCY.1](EF-DEPENDENCY.1.md)).
+- Compare camera yaw changes with native and addon exact CE executor animations in first/third person; do not equate a synthetic heading test with remote-client synchronization.
+
 ## Acceptance and remaining implementation
 
-This iteration adds bounded diagnostic and native playback comparison integration.
+The original comparison iteration adds bounded diagnostic and native playback comparison integration. Later native input, heading, golem fallback and parry fixes are live, but do not activate the experimental managed runtime described below.
 It does not enable a new automatically selected gameplay clip, install a real
 eligibility catalogue, register the eligibility transport, apply support correction
 without mesh/material anchors, apply coordinated root/terrain motion, or cancel an
