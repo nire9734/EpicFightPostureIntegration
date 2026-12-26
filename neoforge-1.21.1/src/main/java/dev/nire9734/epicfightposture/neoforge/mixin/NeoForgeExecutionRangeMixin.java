@@ -5,6 +5,7 @@ import dev.nire9734.epicfightposture.ExecutionRideSafety;
 import dev.nire9734.epicfightposture.compat.golem.GolemExecutionSupport;
 import dev.nire9734.epicfightposture.compat.golem.GolemExecutionDiagnostics;
 import dev.nire9734.epicfightposture.compat.golem.GolemCategoryFallbackPolicy;
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
@@ -338,8 +339,10 @@ public abstract class NeoForgeExecutionRangeMixin {
             require = 0)
     private static ExecutionHandler.ExecutionTransform efpi$placement(Level level, LivingEntity executor,
             LivingEntity target, Vec3 offset, Operation<ExecutionHandler.ExecutionTransform> original,
-            @Local ExecutionTypeManager.Type type) {
+            @Local ExecutionTypeManager.Type type,
+            @Share("efpiGolemVictimRejected") LocalBooleanRef victimRejected) {
         if (!GolemExecutionSupport.allowsPlacement(target, type)) {
+            victimRejected.set(true);
             GolemExecutionDiagnostics.placement(executor, target, "VICTIM_REJECTED", type);
             return null;
         }
@@ -355,6 +358,17 @@ public abstract class NeoForgeExecutionRangeMixin {
         GolemExecutionDiagnostics.placement(executor, target,
                 transform == null ? "CE_POSITION_NULL" : allowed ? "POSITION_OK" : "TRAVEL_REJECTED", type);
         return allowed ? transform : null;
+    }
+
+    // Change only CE's existing normal-execution action-bar text after our
+    // own victim veto. Genuine space failures retain the native message.
+    @ModifyExpressionValue(method = "tryExecute",
+            at = @At(value = "CONSTANT", args = "stringValue=text.combat_evolution.not_available_pos"),
+            require = 0)
+    private static String efpi$golemExecutionFailureMessage(String original,
+            @Share("efpiGolemVictimRejected") LocalBooleanRef victimRejected) {
+        return victimRejected.get()
+                ? "epicfight_posture_integration.execution.no_compatible_animation" : original;
     }
 
     // CE's forced-execution overloads also create tasks using their own local type.

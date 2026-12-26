@@ -18,5 +18,6 @@
   "epicfight_posture_integration.discovery.disabled": "%s mob types disabled",
   "epicfight_posture_integration.discovery.conflicts": "%s renderer conflicts",
   "epicfight_posture_integration.discovery.skipped": "%s registrations skipped",
-  "epicfight_posture_integration.discovery.failures": "%s patch failures"
+  "epicfight_posture_integration.discovery.failures": "%s patch failures",
+  "epicfight_posture_integration.execution.no_compatible_animation": "No compatible execution animation for this weapon and enemy."
 }

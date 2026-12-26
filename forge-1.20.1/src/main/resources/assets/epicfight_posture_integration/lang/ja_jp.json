@@ -18,5 +18,6 @@
   "epicfight_posture_integration.discovery.disabled": "%s種類のMobを無効化",
   "epicfight_posture_integration.discovery.conflicts": "描画の競合 %s件",
   "epicfight_posture_integration.discovery.skipped": "登録のスキップ %s件",
-  "epicfight_posture_integration.discovery.failures": "適用の失敗 %s件"
+  "epicfight_posture_integration.discovery.failures": "適用の失敗 %s件",
+  "epicfight_posture_integration.execution.no_compatible_animation": "この武器でこの敵に使える処刑アニメーションがありません。"
 }
